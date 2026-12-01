@@ -356,7 +356,8 @@ export function completeSession(state, sess) {
     decisions.push({ path: it.path, id: it.id, ...it.decision });
   }
   if (sess.finisher) sess.finisher.decision = decideFinisher(state, sess.finisher);
-  state.rotation += 1;
+  const tk = templates(state.profile).findIndex(t => t.key === sess.template);
+  state.rotation = tk >= 0 ? tk + 1 : state.rotation + 1;
   const record = { ...sess, date: iso(today(state._dayOffset || 0)), pday: programDay(state), done: true };
   delete record.cursor;
   state.sessions.push(record);

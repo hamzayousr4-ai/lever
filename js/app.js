@@ -11,6 +11,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const app = $('#app'), tabs = $('#tabs'), sheet = $('#sheet'), player = $('#player');
 let S = null;
+const wideMQ = matchMedia('(min-width:1000px)');
 const save = () => { store.set(S); };
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
 const unitOf = id => EX[id].type === 'hold' ? 's' : '';
@@ -36,9 +37,31 @@ async function boot() {
   if (S) voice.configure(S.settings);
   route();
   window.addEventListener('hashchange', route);
+  const sp = $('#splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }
   store.connect(remote => { S = E.migrate(remote); voice.configure(S.settings); toast('Synced from your account'); route(); });
+  store.cloudConnect(remote => { S = E.migrate(remote); voice.configure(S.settings); toast('Updated from your other device'); if (player.hidden) route(); });
 }
+// Screen changes animate like a native app: drill-downs slide, tab switches fade, section tabs swap in place.
+let lastHash = null;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function route() {
+  const to = location.hash.slice(1) || 'train', from = lastHash; lastHash = to;
+  const [ft, fs] = (from || '').split('/'), [tt, ts] = to.split('/');
+  const sameTab = from != null && ft === tt;
+  const keep = sameTab && (tt === 'train' || tt === 'progress');
+  const dir = !sameTab ? 'fade' : ts && !fs ? 'fwd' : !ts && fs ? 'back' : (tt === 'explore' || tt === 'program') && ts !== fs ? 'fwd' : 'none';
+  const y = scrollY;
+  const run = () => { render(keep); if (keep) scrollTo(0, y); };
+  if (from == null || !S || dir === 'none' || reduceMotion.matches || !document.startViewTransition || !player.hidden || (wideMQ.matches && dir !== 'fade')) return run();
+  document.documentElement.dataset.nav = dir;
+  document.startViewTransition(run).finished.finally(() => delete document.documentElement.dataset.nav);
+}
+// Swipe from the left edge to go back (the installed app has no browser back gesture).
+const standaloneApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let swX = null, swY = 0;
+addEventListener('touchstart', e => { const t = e.touches[0]; swX = t.clientX < 30 && standaloneApp() && sheet.hidden && player.hidden && document.querySelector('.pback') ? t.clientX : null; swY = t.clientY; }, { passive: true });
+addEventListener('touchend', e => { if (swX == null) return; const t = e.changedTouches[0], dx = t.clientX - swX, dy = Math.abs(t.clientY - swY); swX = null; const b = document.querySelector('.pback'); if (dx > 70 && dy < 70 && b && getComputedStyle(b).display !== 'none') b.click(); }, { passive: true });
+function render(keepScroll) {
   if (!S) { tabs.hidden = true; return onboarding(0); }
   tabs.hidden = false;
   if (!sheet.hidden) closeSheet();
@@ -48,7 +71,7 @@ function route() {
   ({ train: viewTrain, progress: viewProgress, explore: viewExplore, program: viewProgram }[tab] || viewTrain)(sub);
   const st = app.querySelector('.stabs'), cur = st?.querySelector('[aria-current]'); if (cur) st.scrollLeft = cur.offsetLeft - (st.clientWidth - cur.offsetWidth) / 2;
   if (S.active && player.hidden) resumePrompt();
-  window.scrollTo(0, 0);
+  if (!keepScroll) window.scrollTo(0, 0);
 }
 
 // ---------------- onboarding ----------------
@@ -93,7 +116,9 @@ function onboarding(step) {
   ];
   const last = steps.length - 1;
   app.innerHTML = `<div class="wrap" style="max-width:640px">${steps[step]()}
-    <div class="row" style="margin-top:28px">${step ? `<button class="btn" id="o-back">Back</button>` : ''}<span class="grow"></span><button class="btn pri" id="o-next">${step === 0 ? 'Set up my program' : step === last ? 'Start week 1' : 'Continue'}</button></div></div>`;
+    <div class="row" style="margin-top:28px">${step ? `<button class="btn" id="o-back">Back</button>` : ''}<span class="grow"></span><button class="btn pri" id="o-next">${step === 0 ? 'Set up my program' : step === last ? 'Start week 1' : 'Continue'}</button></div>
+    ${step === 0 && store.cloudAvailable() ? `<div class="panel stack" style="margin-top:28px"><b>Already training with Lever?</b><p class="small mut">Enter your backup code to bring your progress to this device.</p><div class="row"><input type="text" id="c-code" placeholder="ABCDE-12345" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="11" style="flex:1;min-width:160px"><button class="btn sm" id="c-get">Restore</button></div><div id="c-getc"></div></div>` : ''}</div>`;
+  $('#c-get')?.addEventListener('click', () => restoreFlow($('#c-code').value, $('#c-getc')));
   app.querySelectorAll('[data-group]').forEach(g => g.addEventListener('click', e => {
     const b = e.target.closest('.chip'); if (!b) return;
     const k = g.dataset.group, v = b.dataset.v;
@@ -122,7 +147,8 @@ function onboarding(step) {
 function profileFromOb() { return { name: ob.name || 'Hamza', age: ob.age, exp: ob.exp, cap: { ...ob.cap }, days: [...ob.days], minutes: ob.minutes, limits: { ...ob.limits }, equipment: {}, override: {} }; }
 
 // ---------------- Train ----------------
-let trainMode = 'full', trainMinutes = 30;
+let trainMode = 'full', trainMinutes = 30, trainTpl = null;
+const tplOf = k => k ? E.templates(S.profile).find(t => t.key === k) || null : null;
 const ICON = {
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   list: '<svg viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></svg>',
@@ -145,7 +171,7 @@ function viewTrain(sub = trainSub) {
   const nextDay = [1, 2, 3, 4, 5, 6, 7].map(k => (dow + k) % 7).find(d => S.profile.days.includes(d));
   const trainedYesterday = S.sessions.some(s => s.pday === E.programDay(S) - 1);
   const doneToday = S.sessions.some(s => s.pday === E.programDay(S));
-  const sess = E.buildSession(S, trainMode, { minutes: trainMinutes });
+  const sess = S.active?.sess || E.buildSession(S, trainMode, { minutes: trainMinutes, template: tplOf(trainTpl) });
   const first = sess.items[0];
   const progDay = E.programDay(S), weekStart = progDay - (progDay % 7);
   const lastS = S.sessions[S.sessions.length - 1];
@@ -173,7 +199,7 @@ function viewTrain(sub = trainSub) {
     <section class="session">
       <div class="session-txt">
         <span class="kicker">${kicker}</span>
-        <h2>${esc(sess.templateName)}</h2>
+        <div class="row" style="gap:10px;align-items:baseline"><h2>${esc(sess.templateName)}</h2>${S.active ? '' : `<button class="chgbtn" id="chg">${trainTpl ? 'Changed · ' : ''}Change</button>`}</div>
         <div class="meta"><span>${ICON.clock}${sess.est} min</span><span>${ICON.list}${sess.items.length} exercises</span>${sess.finisher ? `<span>${ICON.bolt}${sess.finisher.minutes}-min finisher</span>` : ''}</div>
         <div class="seg" role="group" aria-label="Session mode">${[['full', 'Full'], ['time', 'Short on time'], ['recovery', 'Recovery']].map(([m, l]) => `<button data-mode="${m}" aria-pressed="${trainMode === m}">${l}</button>`).join('')}</div>
         ${trainMode === 'time' ? `<div class="seg sm" role="group" aria-label="Minutes available">${[20, 30, 40].map(m => `<button data-min="${m}" aria-pressed="${trainMinutes === m}">${m} min</button>`).join('')}</div>` : ''}
@@ -190,6 +216,12 @@ function viewTrain(sub = trainSub) {
   app.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { trainMinutes = +b.dataset.min; viewTrain(); });
   app.querySelectorAll('.pcard[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
   $('#start').onclick = () => { voice.unlock(); if (S.active) openPlayer(); else startCheck(); };
+  $('#chg')?.addEventListener('click', () => {
+    const up = E.nextTemplate(S).key, tpls = E.templates(S.profile);
+    openSheet(`<p class="eyebrow">Today's session</p><h2 class="xtitle">Pick a session</h2><p class="mut" style="margin-bottom:14px">Lever rotates these so every movement gets trained each week. Picking a different one is fine — the rotation carries on from the one you do.</p>
+      <div class="stack">${tpls.map(t => `<button class="tplpick" data-t="${t.key}" aria-pressed="${(trainTpl || up) === t.key}"><span class="grow"><b>${esc(t.name)}</b><span class="small mut">${t.slots.map(([p]) => PATHS[p].name).join(' · ')}</span></span>${t.key === up ? '<span class="pill acc">Up next</span>' : ''}</button>`).join('')}</div>`);
+    sheet.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { trainTpl = b.dataset.t === up ? null : b.dataset.t; closeSheet(); viewTrain(); });
+  });
   $('#nextblock')?.addEventListener('click', () => { E.nextBlock(S); save(); toast(`Block ${S.block} started — week 1 calibration`); route(); });
 }
 
@@ -201,7 +233,7 @@ function sessionLines(sess) {
   return t;
 }
 function startCheck() {
-  S.active = { phase: 'check', mode: trainMode, minutes: trainMinutes, r: { sleep: 8, soreness: 1, energy: 3, pain: false, areas: {} }, started: Date.now() };
+  S.active = { phase: 'check', mode: trainMode, minutes: trainMinutes, tpl: trainTpl, r: { sleep: 8, soreness: 1, energy: 3, pain: false, areas: {} }, started: Date.now() };
   save(); openPlayer();
 }
 function resumePrompt() { if (location.hash !== '#train' && location.hash) return; }
@@ -265,7 +297,7 @@ function pCheck() {
     voice.unlock();
     const a = A();
     a.readiness = { ...E.readiness(r), ...r };
-    a.sess = E.buildSession(S, a.mode, { minutes: a.minutes, painAreas: Object.keys(r.areas).filter(k => r.areas[k]) });
+    a.sess = E.buildSession(S, a.mode, { minutes: a.minutes, template: tplOf(a.tpl), painAreas: Object.keys(r.areas).filter(k => r.areas[k]) });
     a.sess.readiness = { score: a.readiness.score, level: a.readiness.level };
     a.i = 0; a.set = 0; a.phase = 'warm'; a.warmEnd = Date.now() + 6 * 60000; save();
     voice.preload(sessionLines(a.sess));
@@ -400,7 +432,7 @@ function logSet(v, l, r) {
   const cam = a.cam; a.cam = null;
   if (info.kind === 'primer') { it.primerDone = true; } else it.log.push({ v, l, r, calib: info.kind === 'calib', t: Date.now(), ...(cam ? { cam } : {}) });
   // calibration adjusts remaining targets in-session
-  if (info.kind === 'calib') { it.target = Math.max(EX[it.id].r[0], Math.min(EX[it.id].r[1], Math.round(v * 0.8))); toast(`Calibrated: working target ${tgt(it.id, it.target)}`); }
+  if (info.kind === 'calib') { it.log[it.log.length - 1].target0 = it.target; it.target = Math.max(EX[it.id].r[0], Math.min(EX[it.id].r[1], Math.round(v * 0.8))); toast(`Calibrated: working target ${tgt(it.id, it.target)}`); }
   const doneSets = it.log.length >= it.sets;
   const P = info.kind === 'primer' ? null : partner(it);
   if (P && P.log.length < P.sets && (P.log.length < it.log.length || doneSets)) {
@@ -435,8 +467,9 @@ function pRest() {
     <div class="ring"><svg viewBox="0 0 220 220"><circle class="tr" cx="110" cy="110" r="100"/><circle class="fg" id="rg" cx="110" cy="110" r="100" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - left / it.rest)}"/></svg><div class="c"><div class="big num" id="rt" style="font-size:72px">${left}</div><span class="mut">seconds</span></div></div>
     <p class="cue" style="text-align:center">${esc(EX[it.id].cues[(it.log.length + 1) % EX[it.id].cues.length])}</p>
     <p class="small mut" style="text-align:center">Last set: ${it.log[it.log.length - 1].v}${EX[it.id].type === 'hold' ? ' s' : ' reps'} · target ${it.target}</p>`,
-    `<div class="row"><button class="btn grow" id="plus">+15 s</button><button class="btn pri grow" id="skip">Start next set</button></div>`);
+    `<div class="row"><button class="btn grow" id="plus">+15 s</button><button class="btn pri grow" id="skip">Start next set</button></div><button class="btn ghost wide" id="undo">Fix last set (${it.log[it.log.length - 1].v}${EX[it.id].type === 'hold' ? ' s' : ' reps'})</button>`);
   $('#plus').onclick = () => { a.restEnd += 15000; save(); };
+  $('#undo').onclick = () => { const l = it.log.pop(); a.val = l.v; a.vl = l.l ?? l.v; a.vr = l.r ?? l.v; a.side1 = null; if (l.calib) it.target = l.target0 ?? it.target; a.phase = 'set'; a.holdStart = null; save(); voice.stop(); renderPlayer(); toast('Last set removed — log it again'); };
   $('#skip').onclick = endRest;
 }
 function endRest() {
@@ -522,7 +555,7 @@ function pSum() {
     ${last.items.map(i => `<div class="dec k-${i.decision.kind}"><b>${label[i.decision.kind]} · ${esc(EX[i.id].name)}</b><span class="small">${esc(i.decision.text)}</span></div>`).join('')}
     ${last.finisher?.decision ? `<div class="dec"><b>Finisher</b><span class="small">${esc(last.finisher.decision)}</span></div>` : ''}`,
     `<button class="btn pri wide" id="ok" style="min-height:56px">Done</button>`);
-  $('#ok').onclick = () => { S.active = null; save(); closePlayer(); location.hash = '#train'; };
+  $('#ok').onclick = () => { S.active = null; trainTpl = null; save(); closePlayer(); location.hash = '#train'; };
 }
 function onTick() {
   const a = A(); if (!a || player.hidden) return;
@@ -596,6 +629,11 @@ function viewExplore(sub = exSub) {
 function openSheet(html) {
   sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><button class="sheet-x" id="sx" aria-label="Close">✕</button>${html}</div>`;
   sheet.hidden = false; $('#sx').onclick = closeSheet; sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
+  // drag down to dismiss on phones
+  const el = sheet.firstElementChild; let y0 = null, dy = 0;
+  el.addEventListener('touchstart', e => { y0 = el.scrollTop <= 0 && innerWidth < 800 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  el.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); el.style.transition = 'none'; el.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  el.addEventListener('touchend', () => { if (y0 == null) return; y0 = null; el.style.transition = 'transform .2s'; if (dy > 120) { el.style.transform = 'translateY(100%)'; setTimeout(closeSheet, 180); } else el.style.transform = ''; });
   document.addEventListener('keydown', escClose);
 }
 const escClose = e => { if (e.key === 'Escape') closeSheet(); };
@@ -638,6 +676,10 @@ function viewProgress(sub = progTab) {
   const techAll = sessTech.filter(Boolean);
   const planned = Math.min(6, week) * S.profile.days.length;
   const got = E.MILESTONES.filter(m => S.milestones[m[0]]).length;
+  const pbMap = {};
+  for (const s of [...(S.pastSessions || []), ...S.sessions]) for (const it of s.items) for (const l of it.log || []) if (l.v != null && (!pbMap[it.id] || l.v > pbMap[it.id].v)) pbMap[it.id] = { id: it.id, v: l.v, date: s.date };
+  const order = Object.keys(PATHS);
+  const pbs = Object.values(pbMap).filter(p => EX[p.id] && p.v > 0).sort((a, b) => order.indexOf(EX[a.id].path) - order.indexOf(EX[b.id].path) || EX[b.id].lv - EX[a.id].lv);
   const report = (r, open) => `<details class="report" ${open ? 'open' : ''}><summary><span class="num rw">W${r.week}</span><span class="grow"><b>${E.PHASES[r.week - 1].name}</b><span class="small mut">${r.sessions}/${r.planned} sessions${r.week === week ? ' · in progress' : ''}</span></span><span class="pill ${r.consistency >= 1 ? 'good' : r.consistency >= 0.67 ? '' : 'warn'}">${Math.round(r.consistency * 100)}%</span></summary>
       ${r.paths.length ? `<div class="rtable">${r.paths.map(p => `<div><span>${PATHS[p.path].name}</span><span class="mut">${esc(EX[p.first].name)}${p.first !== p.last ? ' → ' + esc(EX[p.last].name) : ''}</span><span class="num">${p.best}${unitOf(p.last) || ''}</span><span class="mut">form ${p.tech ? p.tech.toFixed(1) : '–'}</span></div>`).join('')}</div>` : ''}
       <div class="prios">${r.priorities.map(p => `<p>${esc(p)}</p>`).join('')}</div>
@@ -648,6 +690,8 @@ function viewProgress(sub = progTab) {
       <section class="panel"><h3>Quality reps per week</h3><div class="vbars">${reports.map((r, k) => `<div><span class="num">${weekReps[k] || ''}</span><i style="height:${Math.max(3, weekReps[k] / maxReps * 100)}%"></i><em>W${r.week}</em></div>`).join('')}</div></section>
       <section class="panel"><h3>Technique confidence</h3><p class="small mut">Average form rating per session</p><div class="fig" id="techfig">${techAll.length < 2 ? '<p class="mut small">Needs two sessions to draw a trend.</p>' : ''}</div></section>
     </div>
+    <div class="sechead" style="margin-top:28px"><h2>Personal bests</h2><span class="small mut">Best single set on each exercise</span></div>
+    ${pbs.length ? `<div class="pbs">${pbs.map(p => `<button class="pb" data-ex="${p.id}">${demo(p.id)}<span><b>${esc(EX[p.id].name)}</b><span class="tiny mut">${PATHS[EX[p.id].path]?.name || 'Conditioning'} · ${p.date}</span></span><span class="num">${p.v}<small class="tiny mut">${EX[p.id].type === 'hold' ? ' s' : ''}</small></span></button>`).join('')}</div>` : '<div class="empty">Your best sets show up here after your first session.</div>'}
     <div class="sechead" style="margin-top:28px"><h2>This week's report</h2><a class="small linky" href="#progress/reports">All reports →</a></div>
     <div class="reports">${report(reports[reports.length - 1], true)}</div>`;
   if (progTab === 'compare') body = `<p class="small mut tabnote">Calibration on the left, latest on the right. Built only from sets you logged.</p>
@@ -663,6 +707,7 @@ function viewProgress(sub = progTab) {
     ${subnav('progress', [['overview', 'Overview'], ['compare', 'Then vs now'], ['reports', 'Reports', reports.length], ['milestones', 'Milestones', `${got}/${E.MILESTONES.length}`], ['history', 'History', S.sessions.length || '']], progTab)}
     <div class="tabbody">${body}</div></div>`;
   app.querySelectorAll('[data-s]').forEach(r => r.onclick = () => openSessionDetail(S.sessions[+r.dataset.s]));
+  app.querySelectorAll('.pb[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
   const fig = $('#techfig'); const pts = sessTech.map((v, i) => [i, v]).filter(p => p[1] != null);
   if (fig && pts.length >= 2) {
     const draw = () => { const W = fig.clientWidth, H = fig.clientHeight, pad = 24; const x = i => pad + (W - pad * 2) * (i / (sessTech.length - 1 || 1)), y = v => H - pad - (H - pad * 2) * ((v - 1) / 4);
@@ -702,6 +747,28 @@ async function downloadIcs() {
   catch { toast('Downloads are blocked here — try the app in your phone browser'); }
 }
 
+// ---------------- cloud backup helpers ----------------
+function cloudLine() {
+  const c = store.cloud, t = c.last || S?.cloudAt;
+  if (c.status === 'saving') return 'Backing up…';
+  if (c.status === 'offline') return 'Offline — will back up when you reconnect';
+  if (c.status === 'error') return 'Last backup failed — retrying automatically';
+  if (!t) return 'Backs up automatically after every change';
+  const m = Math.round((Date.now() - t) / 60000);
+  return `Backed up ${m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(t).toLocaleDateString()} · saves automatically`;
+}
+function restoreFlow(code, el) {
+  const c = String(code || '').trim();
+  if (!c) return toast('Type your backup code first');
+  const go = async () => {
+    el.innerHTML = '<p class="small mut">Restoring…</p>';
+    try { S = E.migrate(await store.cloudRestore(c)); voice.configure(S.settings); toast(`Welcome back, ${S.profile.name} — progress restored`); location.hash = '#train'; route(); }
+    catch (e) { el.innerHTML = `<p class="small" style="color:var(--warn)">${e.message === 'not-found' ? 'No backup found for that code. Check it and try again.' : e.message === 'bad-code' ? 'That doesn’t look like a backup code (it’s 10 letters and numbers, like ABCDE-12345).' : 'Couldn’t reach the backup service. Check your connection.'}</p>`; }
+  };
+  if (S && S.sessions?.length) { el.innerHTML = `<div class="callout"><b>Replace this device's progress?</b><p>${S.sessions.length} session${S.sessions.length > 1 ? 's' : ''} on this device will be replaced by the backup.</p><div class="row" style="margin-top:10px"><button class="btn sm pri" id="rs-yes">Replace</button><button class="btn ghost sm" id="rs-no">Cancel</button></div></div>`; $('#rs-yes').onclick = go; $('#rs-no').onclick = () => el.innerHTML = ''; }
+  else go();
+}
+
 // ---------------- Program ----------------
 // A hub (grouped menu) with sub-screens at #program/<id>. Phones show one at a time with a back link;
 // wide screens show the menu beside the open screen.
@@ -727,7 +794,6 @@ const PSUB = {
   safety: { t: 'Training safely', d: 'How Lever keeps the hard work safe' },
 };
 let progSub = '';
-const wideMQ = matchMedia('(min-width:1000px)');
 wideMQ.addEventListener?.('change', () => { if ((location.hash.slice(1) || 'train').startsWith('program') && S) viewProgram(); });
 
 function viewProgram(sub = progSub) {
@@ -744,7 +810,7 @@ function viewProgram(sub = progSub) {
     training: `${p.minutes} min${lim ? ` · ${lim} protected` : ''}`,
     voice: S.settings.voice ? 'On' : 'Off',
     alerts: S.settings.push ? 'Notifications on' : 'Off',
-    data: store.sync.status === 'account' ? 'Account + device' : 'This device',
+    data: S.cloudCode ? 'Cloud backup on' : store.sync.status === 'account' ? 'Account + device' : 'This device only',
     safety: '',
   };
   const row = k => `<a class="prow" href="#program/${k}"${cur === k ? ' aria-current="page"' : ''}><span class="pico">${svg(ICO[k])}</span><span class="pt"><b>${PSUB[k].t}</b>${k === 'plan' && adjusted ? '<span class="pill acc">Adjusted</span>' : ''}</span><span class="pv">${esc(val[k])}</span>${svg('<path d="M9 6l6 6-6 6"/>').replace('<svg', '<svg class="chev"')}</a>`;
@@ -783,10 +849,20 @@ function progScreen(k, { week, adj }) {
   if (k === 'alerts') return `<div class="panel stack"><label class="field">Usual training time <input type="time" id="s-time" value="${esc(S.settings.time || '16:30')}"></label><span class="tiny mut">Used by notifications and calendar alerts.</span></div>
     <h3 class="subh">Notifications &amp; app</h3><div class="panel stack" id="pwa-panel"></div>
     <h3 class="subh">Calendar</h3><div class="panel stack"><p class="small mut">Adds your training days to your phone's calendar for the rest of this block, with an alert 15 minutes before.</p><button class="btn sm pri" id="s-ics" style="justify-self:start">Add to my calendar</button></div>`;
-  if (k === 'data') return `<div class="panel stack"><p class="small" id="sync">${store.sync.status === 'account' ? 'Saved to your Claude account and this device.' : 'Saved on this device.'} Back it up any time.</p>
+  if (k === 'data') {
+    const cl = store.cloudAvailable();
+    return `${cl ? `<div class="panel stack" id="cloudpanel">${S.cloudCode ? `<div class="srow" style="padding-top:0"><div><b>Cloud backup is on</b><p class="small mut" id="cloudstat">${cloudLine()}</p></div><span class="pill good">On</span></div>
+        <div class="codebox"><span class="tiny mut">Your backup code</span><b class="num" id="ccode">${esc(S.cloudCode)}</b><span class="tiny mut">Write it down or screenshot it. Enter it on any phone or computer to carry on where you left off.</span></div>
+        <div class="row"><button class="btn sm" id="c-copy">Copy code</button><button class="btn sm" id="c-now">Back up now</button><button class="btn ghost sm" id="c-off">Turn off</button></div><div id="c-offc"></div>`
+      : `<div><b>Cloud backup</b><p class="small mut" style="margin-top:4px">Right now everything lives only on this device. Turn on cloud backup and every session is saved online automatically, so a lost or reset phone doesn't lose six weeks of training. You also get a code to use Lever on another device.</p></div>
+        <button class="btn sm pri" id="c-on" style="justify-self:start">Turn on cloud backup</button>`}</div>
+      <h3 class="subh">Use a backup code</h3><div class="panel stack"><p class="small mut">Bring progress over from another device. This replaces what's on this device.</p>
+        <div class="row"><input type="text" id="c-code" placeholder="ABCDE-12345" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="11" style="flex:1;min-width:160px"><button class="btn sm" id="c-get">Restore</button></div><div id="c-getc"></div></div>` : ''}
+    <h3 class="subh">${cl ? 'Manual backup' : 'Backup'}</h3><div class="panel stack"><p class="small" id="sync">${store.sync.status === 'account' ? 'Saved to your Claude account and this device.' : 'Saved on this device.'} Copy a backup any time.</p>
       <div class="chips"><button class="btn sm" id="s-copy">Copy backup</button><button class="btn sm" id="s-imp">Restore from backup</button></div>
       <div id="imp" hidden class="stack"><textarea id="imp-t" placeholder="Paste a Lever backup here"></textarea><button class="btn sm pri" id="imp-go">Restore</button></div></div>
-    <h3 class="subh">Danger zone</h3><div class="panel stack"><p class="small mut">Deletes every session and starts the six weeks again from onboarding.</p><button class="btn sm" id="s-reset" style="color:var(--warn);justify-self:start">Reset program</button><div id="reset-c"></div></div>`;
+    <h3 class="subh">Danger zone</h3><div class="panel stack"><p class="small mut">Deletes every session and starts the six weeks again from onboarding.${S.cloudCode ? ' Your cloud copy is kept, so you can restore it with your code.' : ''}</p><button class="btn sm" id="s-reset" style="color:var(--warn);justify-self:start">Reset program</button><div id="reset-c"></div></div>`;
+  }
   if (k === 'safety') return `<div class="callout" style="margin-top:0"><b>Training safely at ${p.age}</b><p>Strength training is safe and effective for teens when technique comes first and difficulty climbs gradually. Lever never prescribes sets to failure or max tests, spaces hard sessions with rest days, and swaps out anything that hurts.</p></div>
     <div class="callout quiet"><b>When to stop</b><p>Sharp pain, joint pain, or pain that lingers: stop, tell a parent, and see a physio or doctor. Use the "Something hurt" button after any set and Lever will swap that movement out.</p></div>
     <p class="credit">Illustrations and exercise data: <a href="https://repdb.co" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a>, free tier, used in-app with attribution.</p>`;
@@ -819,10 +895,16 @@ function progBind(k) {
   on('#s-copy', 'onclick', async () => { try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied — paste it somewhere safe'); } catch { $('#imp').hidden = false; $('#imp-t').value = JSON.stringify(S); $('#imp-t').select(); toast('Select all and copy the text below'); } });
   on('#s-imp', 'onclick', () => { $('#imp').hidden = !$('#imp').hidden; });
   on('#imp-go', 'onclick', () => { try { const n = JSON.parse($('#imp-t').value); if (!n.v || !n.profile) throw 0; S = n; save(); toast('Backup restored'); route(); } catch { toast('That does not look like a Lever backup'); } });
+  on('#c-on', 'onclick', async e => { e.target.disabled = true; e.target.textContent = 'Turning on…'; try { await store.cloudEnable(); toast('Cloud backup on — save your code'); } catch { toast('Couldn’t reach the backup service — check your connection'); } re(); });
+  on('#c-copy', 'onclick', async () => { try { await navigator.clipboard.writeText(S.cloudCode); toast('Code copied'); } catch { toast('Copy failed — write the code down instead'); } });
+  on('#c-now', 'onclick', async () => { await store.cloudPush(true); toast(store.cloud.status === 'on' ? 'Backed up' : 'Backup failed — will retry when online'); });
+  on('#c-off', 'onclick', () => { $('#c-offc').innerHTML = `<div class="callout"><b>Turn off cloud backup?</b><p>This device keeps everything. You can keep the online copy (restore later with the code) or delete it.</p><div class="row" style="margin-top:10px"><button class="btn sm" id="co-keep">Turn off, keep copy</button><button class="btn sm" id="co-del" style="color:var(--warn)">Turn off and delete copy</button><button class="btn ghost sm" id="co-no">Cancel</button></div></div>`;
+    $('#co-no').onclick = () => $('#c-offc').innerHTML = ''; $('#co-keep').onclick = async () => { await store.cloudDisable(false); toast('Cloud backup off'); re(); }; $('#co-del').onclick = async () => { await store.cloudDisable(true); toast('Cloud backup off and online copy deleted'); re(); }; });
+  on('#c-get', 'onclick', () => restoreFlow($('#c-code').value, $('#c-getc')));
   on('#s-reset', 'onclick', () => { $('#reset-c').innerHTML = `<div class="callout"><b>Delete all sessions and start over?</b><p>This can't be undone.</p><div class="row" style="margin-top:10px"><button class="btn sm" id="rc-no">Cancel</button><button class="btn sm pri" id="rc-yes">Yes, reset</button></div></div>`; $('#rc-no').onclick = () => $('#reset-c').innerHTML = ''; $('#rc-yes').onclick = () => { store.reset(); S = null; location.hash = ''; route(); }; });
 }
 
-store.sync.listeners.add(() => { const el = $('#sync'); if (el) el.textContent = store.sync.status === 'account' ? 'Saved to your Claude account and this device.' : 'Saved on this device.'; });
+store.sync.listeners.add(() => { const cs = $('#cloudstat'); if (cs) cs.textContent = cloudLine(); const el = $('#sync'); if (el) el.textContent = store.sync.status === 'account' ? 'Saved to your Claude account and this device.' : 'Saved on this device.'; });
 
 // test hooks (time travel for QA)
 window.__lever = { voice, get state() { return S; }, setDayOffset(n) { S._dayOffset = n; save(); route(); }, E };

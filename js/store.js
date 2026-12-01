@@ -16,6 +16,7 @@ export function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
   clearTimeout(saveTimer);
   saveTimer = setTimeout(pushRemote, 1200);
+  if (state.cloudCode) { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => cloudPush().catch(() => {}), 3000); }
 }
 async function pushRemote() {
   if (!docRef || !state) return;
@@ -26,7 +27,72 @@ async function pushRemote() {
   writing = false; emit();
   if (pending) { pending = false; pushRemote(); }
 }
-export function reset() { state = null; try { localStorage.removeItem(KEY); } catch {} if (docRef) docRef.delete().catch(() => {}); }
+// ---------- cloud backup (works on the hosted app; a backup code links devices) ----------
+const API = '/.netlify/functions/sync';
+let cloudTimer = 0, onRemoteCb = null;
+export const cloud = { status: 'off', last: null, error: null };
+const writeLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+const setCloud = (st, err = null) => { cloud.status = st; cloud.error = err; emit(); };
+export const cloudAvailable = () => !(window.claude && window.claude.use) && (location.protocol === 'https:' || location.hostname === 'localhost');
+async function call(method, body, code) {
+  const r = await fetch(API + (code ? '?code=' + encodeURIComponent(code) : ''), { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  const j = r.status === 204 ? {} : await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, j };
+}
+export async function cloudEnable() {
+  if (!state) throw new Error('nothing');
+  const { ok, j } = await call('POST', { state });
+  if (!ok || !j.code) throw new Error('server');
+  state.cloudCode = j.code; state.cloudAt = Date.now(); writeLocal(); setCloud('on'); cloud.last = state.cloudAt;
+  return j.code;
+}
+export async function cloudPush(force = false) {
+  if (!state?.cloudCode) return;
+  if (!navigator.onLine) return setCloud('offline');
+  setCloud('saving');
+  try {
+    const { ok, status, j } = await call('POST', { code: state.cloudCode, state, force });
+    if (status === 409) return cloudPull();
+    if (!ok) throw new Error(j.error || 'server');
+    state.cloudAt = Date.now(); cloud.last = state.cloudAt; writeLocal(); setCloud('on');
+  } catch (e) { setCloud('error', e.message); }
+}
+// Pull a newer copy made on another device.
+export async function cloudPull() {
+  if (!state?.cloudCode || !navigator.onLine) return false;
+  try {
+    const { ok, j } = await call('GET', null, state.cloudCode);
+    if (!ok) { if (j.error === 'not-found') return cloudPush(true).then(() => false); throw new Error(j.error); }
+    cloud.last = Date.now(); setCloud('on');
+    if (j.state && j.updatedAt > (state.updatedAt || 0) && !state.active) {
+      const code = state.cloudCode; state = j.state; state.cloudCode = code; state.cloudAt = Date.now(); writeLocal();
+      onRemoteCb && onRemoteCb(state); return true;
+    }
+    if ((state.updatedAt || 0) > j.updatedAt) cloudPush();
+  } catch (e) { setCloud('error', e.message); }
+  return false;
+}
+export async function cloudRestore(code) {
+  const { ok, j } = await call('GET', null, code.trim());
+  if (!ok) throw new Error(j.error === 'not-found' ? 'not-found' : j.error === 'bad-code' ? 'bad-code' : 'server');
+  state = j.state; state.cloudCode = j.code; state.cloudAt = Date.now(); writeLocal(); cloud.last = state.cloudAt; setCloud('on');
+  return state;
+}
+export async function cloudDisable(deleteCopy) {
+  const code = state?.cloudCode; if (!code) return;
+  delete state.cloudCode; delete state.cloudAt; writeLocal(); setCloud('off');
+  if (deleteCopy) await call('DELETE', null, code).catch(() => {});
+}
+export function cloudConnect(onRemote) {
+  onRemoteCb = onRemote;
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudPull(); });
+  addEventListener('online', () => cloudPull());
+  if (!state?.cloudCode) return;
+  cloud.status = 'on'; cloud.last = state.cloudAt || null;
+  cloudPull();
+}
+
+export function reset() { if (state?.cloudCode) cloudDisable(false); state = null; try { localStorage.removeItem(KEY); } catch {} if (docRef) docRef.delete().catch(() => {}); }
 
 // Connect to the artifact database (per-person private doc). onRemote(newState) when remote is newer.
 export async function connect(onRemote) {

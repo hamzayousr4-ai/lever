@@ -100,6 +100,7 @@ function fallback(text) {
   });
 }
 export function beep(freq = 880, ms = 120, vol = 0.12) {
+  try { navigator.vibrate?.(ms >= 150 ? [40, 30, 40] : 15); } catch {}
   if (!settings.sounds) return;
   try {
     unlock(); const o = ctx.createOscillator(), g = ctx.createGain();
