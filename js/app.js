@@ -54,7 +54,7 @@ function route() {
   const run = () => { render(keep); if (keep) scrollTo(0, y); };
   if (from == null || !S || dir === 'none' || reduceMotion.matches || !document.startViewTransition || !player.hidden || (wideMQ.matches && dir !== 'fade')) return run();
   document.documentElement.dataset.nav = dir;
-  document.startViewTransition(run).finished.finally(() => delete document.documentElement.dataset.nav);
+  const vt = document.startViewTransition(run); vt.ready.catch(() => {}); vt.finished.catch(() => {}).finally(() => delete document.documentElement.dataset.nav);
 }
 // Swipe from the left edge to go back (the installed app has no browser back gesture).
 const standaloneApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -115,10 +115,11 @@ function onboarding(step) {
     }
   ];
   const last = steps.length - 1;
-  app.innerHTML = `<div class="wrap" style="max-width:640px">${steps[step]()}
+  app.innerHTML = `<div class="wrap" style="max-width:640px">${step === 0 ? '<div id="ib"></div>' : ''}${steps[step]()}
     <div class="row" style="margin-top:28px">${step ? `<button class="btn" id="o-back">Back</button>` : ''}<span class="grow"></span><button class="btn pri" id="o-next">${step === 0 ? 'Set up my program' : step === last ? 'Start week 1' : 'Continue'}</button></div>
     ${step === 0 && store.cloudAvailable() ? `<div class="panel stack" style="margin-top:28px"><b>Already training with Lever?</b><p class="small mut">Enter your backup code to bring your progress to this device.</p><div class="row"><input type="text" id="c-code" placeholder="ABCDE-12345" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="11" style="flex:1;min-width:160px"><button class="btn sm" id="c-get">Restore</button></div><div id="c-getc"></div></div>` : ''}</div>`;
   $('#c-get')?.addEventListener('click', () => restoreFlow($('#c-code').value, $('#c-getc')));
+  if (step === 0) pwa.installBanner($('#ib'), { toast, openSheet, force: true });
   app.querySelectorAll('[data-group]').forEach(g => g.addEventListener('click', e => {
     const b = e.target.closest('.chip'); if (!b) return;
     const k = g.dataset.group, v = b.dataset.v;
@@ -193,7 +194,7 @@ function viewTrain(sub = trainSub) {
       <div class="plist wlist">${rows.map(r => `<div class="wrow ${r.pd === progDay ? 'today' : ''}"><span class="num hd">${r.dt.getDate()}<small>${DOW[r.d]}</small></span><span class="grow"><b>${esc(r.name)}</b><span class="small mut">${r.did ? `Done · ${r.did.minutes || '–'} min` : r.plan ? (r.pd < progDay ? 'Missed' : r.pd === progDay ? 'Today' : 'Planned') : 'Recovery day'}</span></span>${r.did ? '<span class="pill good">Done</span>' : r.pd === progDay && r.plan ? '<span class="pill acc">Today</span>' : ''}</div>`).join('')}</div>`;
   }
   if (trainSub === 'notes') body = notes.length ? `<p class="small mut tabnote">From your last session, ${lastS.date}. Every change Lever makes to your plan is explained here.</p><div class="panel">${notes.map(i => `<div class="cnote k-${i.decision.kind}"><b>${esc(EX[i.id].name)}</b><p>${esc(i.decision.text)}</p></div>`).join('')}</div>` : '<div class="empty">After each session, this is where Lever explains every change it makes to your plan.</div>';
-  app.innerHTML = `<div class="wrap wide">
+  app.innerHTML = `<div class="wrap wide"><div id="ib"></div>
     ${E.blockDone(S) && !S.active ? `<section class="blockdone"><div><span class="kicker">Six weeks complete</span><h2>Block ${S.block} done. Ready for the next one?</h2><p>The next block starts from the levels you've earned — not from scratch. Week 1 re-calibrates, then the targets climb again. Check Then vs Now in My Progress first.</p></div><div class="row"><button class="btn pri big" id="nextblock">Start block ${S.block + 1}</button><a class="btn" href="#progress/compare">See my progress</a></div></section>` : ''}
     <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}</p><h1>${greet}</h1><p class="lede">${sub2}</p></div>${weekRing(week)}</header>
     <section class="session">
@@ -216,6 +217,7 @@ function viewTrain(sub = trainSub) {
   app.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { trainMinutes = +b.dataset.min; viewTrain(); });
   app.querySelectorAll('.pcard[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
   $('#start').onclick = () => { voice.unlock(); if (S.active) openPlayer(); else startCheck(); };
+  pwa.installBanner($('#ib'), { toast, openSheet });
   $('#chg')?.addEventListener('click', () => {
     const up = E.nextTemplate(S).key, tpls = E.templates(S.profile);
     openSheet(`<p class="eyebrow">Today's session</p><h2 class="xtitle">Pick a session</h2><p class="mut" style="margin-bottom:14px">Lever rotates these so every movement gets trained each week. Picking a different one is fine — the rotation carries on from the one you do.</p>
@@ -890,7 +892,7 @@ function progBind(k) {
   $('#s-vn')?.addEventListener('change', e => { S.settings.voiceName = e.target.value; voice.configure(S.settings); save(); });
   on('#s-rate', 'onchange', e => { S.settings.rate = +e.target.value; voice.configure(S.settings); save(); });
   on('#s-time', 'onchange', e => { S.settings.time = e.target.value; save(); pwa.syncPush(S).catch(() => {}); });
-  if (k === 'alerts') pwa.renderPanel($('#pwa-panel'), S, { save, toast, rerender: re });
+  if (k === 'alerts') pwa.renderPanel($('#pwa-panel'), S, { save, toast, rerender: re, openSheet });
   on('#s-ics', 'onclick', () => downloadIcs());
   on('#s-copy', 'onclick', async () => { try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied — paste it somewhere safe'); } catch { $('#imp').hidden = false; $('#imp-t').value = JSON.stringify(S); $('#imp-t').select(); toast('Select all and copy the text below'); } });
   on('#s-imp', 'onclick', () => { $('#imp').hidden = !$('#imp').hidden; });

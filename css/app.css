@@ -501,3 +501,14 @@ html[data-nav=fade]::view-transition-new(root){animation:vt-fade-in .2s ease-out
 @keyframes sheet-up{from{transform:translateY(100%)}}
 @media (prefers-reduced-motion:reduce){.sheet{animation:none}#splash{transition:none}}
 @media(max-width:799px){.sheet::before{content:'';position:sticky;top:-14px;display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:-12px auto 12px}}
+.ibanner{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;margin-bottom:20px;border-radius:var(--r);background:var(--card);box-shadow:var(--sh);border:1.5px solid color-mix(in srgb,var(--acc) 35%,transparent)}
+.ibanner img{width:48px;height:48px;border-radius:12px;flex:none}
+.ibanner .grow{display:grid;line-height:1.25}.ibanner span{font-size:13px;color:var(--mut)}
+.ib-x{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:none;color:var(--mut);font-size:16px}
+.iguide{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.iguide li{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:start;padding:14px;border-radius:14px;background:var(--bg2)}
+.iguide .num{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--acc);color:#fff;font-size:20px}
+.iguide div>b{display:block;margin-bottom:2px}.iguide span{font-size:14px;color:var(--mut)}
+.ishare{display:inline-block;width:18px;height:18px;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:420px){.ibanner span{display:none}}
+#tabs[hidden]{display:none}
