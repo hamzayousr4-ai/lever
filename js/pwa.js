@@ -59,8 +59,8 @@ export function renderPanel(el, S, { save, toast, rerender }) {
   el.innerHTML = `
     <div class="row"><span class="pill ${inst ? 'good' : ''}">${inst ? 'Installed' : 'In the browser'}</span><span class="pill good">Works offline</span></div>
     ${inst ? '' : deferredPrompt ? `<button class="btn sm pri" id="pwa-install" style="justify-self:start">Install Lever on this device</button>` : isIOS() ? `<p class="small mut">To install on iPhone: tap the Share button in Safari, then <b>Add to Home Screen</b>. Notifications on iPhone only work from the installed app.</p>` : `<p class="small mut">Use your browser menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</p>`}
-    ${pushSupported() ? `<div class="row"><button class="chip" id="pwa-push" aria-pressed="${!!S.settings.push}">Training-day notifications</button>${S.settings.push ? '<button class="btn sm" id="pwa-test">Send a test</button>' : ''}</div>
-      <p class="small mut">A "time to train" notification at your training time on training days. Uses the time below.</p>` : `<p class="small mut">${isIOS() && !inst ? 'Install the app first to turn on notifications.' : 'Notifications are not supported in this browser.'}</p>`}`;
+    ${pushSupported() ? `<div class="srow"><div><b>Training-day notifications</b><p class="small mut">"Time to train" at your training time</p></div><button class="tog" role="switch" id="pwa-push" aria-checked="${!!S.settings.push}" aria-label="Training-day notifications"></button></div>
+      ${S.settings.push ? '<button class="btn sm" id="pwa-test" style="justify-self:start">Send a test</button>' : ''}` : `<p class="small mut">${isIOS() && !inst ? 'Install the app first to turn on notifications.' : 'Notifications are not supported in this browser.'}</p>`}`;
   el.querySelector('#pwa-install')?.addEventListener('click', async () => { deferredPrompt.prompt(); await deferredPrompt.userChoice.catch(() => {}); deferredPrompt = null; rerender(); });
   el.querySelector('#pwa-push')?.addEventListener('click', async () => {
     try {

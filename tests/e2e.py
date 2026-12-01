@@ -76,7 +76,7 @@ async def main():
         last = await pg.evaluate('JSON.stringify(window.__lever.state.sessions.at(-1).items.map(i=>[i.id,i.pair||"",i.log.length,i.sets,i.log.map(l=>[l.l,l.r])]))')
         print('superset session:', last)
         # calendar export from Program
-        await pg.goto(URL+'#program'); await pg.wait_for_timeout(400)
+        await pg.goto(URL+'#program/alerts'); await pg.wait_for_timeout(400)
         async with pg.expect_download() as dl: await pg.click('#s-ics')
         d0 = await dl.value; path = await d0.path(); txt = open(path).read()
         print('ics events:', txt.count('BEGIN:VEVENT'), 'alarm:', 'TRIGGER:-PT15M' in txt)
@@ -86,10 +86,10 @@ async def main():
         await pg.click('#nextblock'); await pg.wait_for_timeout(300)
         print('block now', await pg.evaluate('window.__lever.state.block'), 'past sessions', await pg.evaluate('window.__lever.state.pastSessions.length'))
         # pages
-        for h in ['progress','explore','program']:
-            await pg.goto(URL+'#'+h); await pg.wait_for_timeout(500)
-            await pg.screenshot(path=f'{shots}/10-{h}.png', full_page=True)
-        await pg.goto(URL+'#explore'); await pg.wait_for_timeout(300)
+        for h in ['train/week','train/notes','progress','progress/compare','progress/reports','progress/milestones','progress/history','explore','explore/push','program','program/plan','program/paths','program/training','program/voice','program/alerts','program/data']:
+            await pg.goto(URL+'#'+h); await pg.wait_for_timeout(450)
+            await pg.screenshot(path=f'{shots}/10-{h.replace("/","-")}.png', full_page=True)
+        await pg.goto(URL+'#explore/squat'); await pg.wait_for_timeout(300)
         await pg.click('[data-ex="pistol"]'); await pg.wait_for_timeout(300)
         await pg.screenshot(path=f'{shots}/11-sheet.png')
         st = await pg.evaluate('JSON.stringify({s:window.__lever.state.sessions.map(x=>[x.week,x.mode,x.items.map(i=>i.id+":"+i.decision.kind).join(",")]), adj: window.__lever.state.adjust, ms: window.__lever.state.milestones})')
@@ -97,10 +97,10 @@ async def main():
         # desktop with the same data
         d = await ctx.new_page(); await d.set_viewport_size({'width':1440,'height':900})
         await d.evaluate('1') if False else None
-        for h in ['train','progress','explore','program']:
+        for h in ['train','progress/compare','explore','program/voice']:
             await d.goto(URL+'#'+h); await d.wait_for_timeout(700)
-            await d.screenshot(path=f'{shots}/30-desk-{h}.png')
-        await d.goto(URL+'#explore'); await d.wait_for_timeout(400); await d.click('[data-ex="archer_pu"]'); await d.wait_for_timeout(400)
+            await d.screenshot(path=f'{shots}/30-desk-{h.replace("/","-")}.png')
+        await d.goto(URL+'#explore/push'); await d.wait_for_timeout(400); await d.click('[data-ex="archer_pu"]'); await d.wait_for_timeout(400)
         await d.screenshot(path=f'{shots}/31-desk-sheet.png')
         await d.goto(URL+'#train'); await d.wait_for_timeout(400); await d.click('#start'); await d.click('#go'); await d.click('#go'); await d.wait_for_timeout(300)
         await d.screenshot(path=f'{shots}/32-desk-player.png')
