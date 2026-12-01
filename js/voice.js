@@ -1,0 +1,110 @@
+// Spoken coaching. First choice: a pre-recorded natural voice pack (assets/voice/<id>), stitched sentence by sentence.
+// Fallbacks: Claude voice (when the page runs inside Claude), then the device's own speech engine.
+import { pronounce } from './lines.js';
+let tts = null, settings = { voice: true, rate: 1, voiceName: '', sounds: true, coach: 'coach' }, ctx = null;
+let pack = null, packId = null, packBytes = null, packing = null;
+const decoded = new Map();
+let playing = [], token = 0;
+
+export const COACHES = { coach: 'Lever coach — natural, energetic', device: 'Phone\u2019s built-in voice' };
+export const norm = s => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const split = t => t.split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(Boolean);
+
+export function configure(s) { if (!s.coach) s.coach = 'coach'; settings = s; if (s.coach !== packId) loadPack(s.coach).catch(() => {}); }
+export async function init() {
+  try { if (window.claude && window.claude.use) tts = await window.claude.use('tts'); } catch { tts = null; }
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // play even with the iPhone silent switch on
+}
+
+export async function loadPack(id) {
+  if (!id || id === 'device') { pack = null; packId = id; return; }
+  if (packId === id && (pack || packing)) return packing;
+  packId = id; pack = null; decoded.clear();
+  const base = new URL(`../assets/voice/${id}/`, import.meta.url).href;
+  packing = (async () => {
+    const r = await fetch(base + 'index.json'); if (!r.ok) throw new Error('no pack');
+    const idx = await r.json();
+    const b = await fetch(base + 'clips.mp3'); if (!b.ok) throw new Error('no pack');
+    packBytes = await b.arrayBuffer();
+    pack = idx; // { map: { normText: [offset, length] } }
+  })();
+  try { await packing; } catch { pack = null; } finally { packing = null; }
+}
+export const hasPack = () => !!pack;
+export const engineName = () => pack ? 'the Lever coach voice (pre-recorded, works offline)' : settings.coach === 'coach' ? 'the Lever coach voice (loading…)' : tts ? 'the Claude voice' : ('speechSynthesis' in window ? 'your phone\u2019s built-in voice' : 'no voice — not supported here');
+export function voices() { try { return speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); } catch { return []; } }
+
+export function unlock() {
+  try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); } catch {}
+}
+async function clip(key) {
+  if (decoded.has(key)) return decoded.get(key);
+  const [off, len] = pack.map[key];
+  const p = ctx.decodeAudioData(packBytes.slice(off, off + len));
+  decoded.set(key, p);
+  return p;
+}
+// Decode the clips a session will need ahead of time so speech starts instantly.
+export function preload(texts) {
+  if (!pack) return;
+  unlock();
+  for (const t of texts) for (const s of split(t)) { const k = norm(s); if (pack.map[k]) clip(k).catch(() => decoded.delete(k)); }
+}
+export const covers = text => !!pack && split(text).every(s => pack.map[norm(s)]);
+export const stats = { pack: 0, fallback: 0, misses: [] }; // QA: lines spoken without a recording
+
+export function stop() {
+  token++;
+  for (const s of playing) { try { s.stop(); } catch {} } playing = [];
+  try { tts && tts.stop(); } catch {} try { speechSynthesis.cancel(); } catch {}
+}
+
+export async function say(text, force = false) {
+  if ((!settings.voice && !force) || !text) return;
+  if (pack) { if (covers(text)) stats.pack++; else { stats.fallback++; stats.misses.push(...split(text).filter(s => !pack.map[norm(s)])); } }
+  if (covers(text)) {
+    stop(); unlock();
+    const my = ++token;
+    try {
+      const bufs = await Promise.all(split(text).map(s => clip(norm(s))));
+      if (my !== token) return;
+      let t = ctx.currentTime + 0.03;
+      const rate = settings.rate || 1;
+      for (const b of bufs) {
+        const src = ctx.createBufferSource(); src.buffer = b; src.playbackRate.value = rate;
+        const g = ctx.createGain(); g.gain.value = 1;
+        src.connect(g); g.connect(ctx.destination); src.start(t); playing.push(src);
+        t += b.duration / rate + 0.14;
+      }
+      await new Promise(r => setTimeout(r, (t - ctx.currentTime) * 1000));
+      return;
+    } catch { /* fall through to speech engines */ }
+  }
+  const spoken = pronounce(text);
+  if (tts) return tts.speak(spoken, { rate: settings.rate || 1 }).catch(() => fallback(spoken));
+  return fallback(spoken);
+}
+function pickVoice() {
+  const vs = voices();
+  return vs.find(v => v.name === settings.voiceName) || vs.find(v => /natural|neural|premium|enhanced/i.test(v.name) && /en-(AU|GB|US)/i.test(v.lang)) || vs.find(v => /Google UK English|Samantha|Karen|Daniel/i.test(v.name)) || vs[0];
+}
+function fallback(text) {
+  return new Promise(res => {
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const v = pickVoice(); if (v) u.voice = v;
+      u.rate = settings.rate || 1; u.onend = res; u.onerror = res;
+      speechSynthesis.speak(u); setTimeout(res, 12000);
+    } catch { res(); }
+  });
+}
+export function beep(freq = 880, ms = 120, vol = 0.12) {
+  if (!settings.sounds) return;
+  try {
+    unlock(); const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = freq; o.type = 'sine'; g.gain.value = vol;
+    o.connect(g); g.connect(ctx.destination); o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + ms / 1000); o.stop(ctx.currentTime + ms / 1000 + 0.02);
+  } catch {}
+}

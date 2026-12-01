@@ -1,0 +1,15 @@
+{
+  "name": "lever",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "build": "node scripts/build-sw.mjs",
+    "setup": "node scripts/setup-push.mjs",
+    "test": "node tests/engine.test.mjs && node tests/repcount.test.mjs && node tests/due.test.mjs && node --import ./tests/stubs/register.mjs tests/functions.test.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12",
+    "web-push": "^4.0.0"
+  }
+}
