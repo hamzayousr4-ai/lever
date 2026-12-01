@@ -388,7 +388,7 @@ input[type=time]{min-height:48px;padding:10px 14px;border:1.5px solid var(--line
 .pgrp{margin-top:24px}
 .pgrp h4{margin:0 0 8px 4px;font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
 .plist{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden}
-.prow{display:grid;grid-template-columns:38px minmax(0,1fr) auto 18px;align-items:center;gap:12px;padding:12px 14px;min-height:62px;text-decoration:none;position:relative}
+.prow{display:grid;grid-template-columns:38px max-content minmax(0,1fr) 18px;align-items:center;gap:12px;padding:12px 14px;min-height:62px;text-decoration:none;position:relative}
 .prow+.prow::before{content:'';position:absolute;top:0;left:64px;right:0;border-top:1px solid var(--line)}
 .prow:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
 .prow[aria-current=page]{background:color-mix(in srgb,var(--acc) 10%,transparent)}
@@ -398,7 +398,7 @@ input[type=time]{min-height:48px;padding:10px 14px;border:1.5px solid var(--line
 .pico svg,.prow .chev,.pback svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .prow .chev{color:var(--mut);width:18px}
 .pt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pt b{font-weight:700}
-.pv{color:var(--mut);font-size:14px;text-align:right;max-width:20ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv{color:var(--mut);font-size:14px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pback{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin:-8px 0 6px -6px;padding:0 6px;color:var(--acc);font-weight:700;text-decoration:none}
 .dhead{margin-bottom:20px}.dhead p{margin-top:6px}
 .subh{margin:26px 0 10px;font-size:16px}

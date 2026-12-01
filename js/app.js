@@ -808,7 +808,7 @@ function viewProgram(sub = progSub) {
   const val = {
     plan: `Week ${week} of 6`,
     paths: ready ? `${ready} ready to level up` : `${paths.length} movements`,
-    week: p.days.map(d => DOW[d]).join(' · '),
+    week: p.days.length > 3 ? `${p.days.length} days` : p.days.map(d => DOW[d]).join(' · '),
     training: `${p.minutes} min${lim ? ` · ${lim} protected` : ''}`,
     voice: S.settings.voice ? 'On' : 'Off',
     alerts: S.settings.push ? 'Notifications on' : 'Off',
