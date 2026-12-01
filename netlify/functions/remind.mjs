@@ -2,9 +2,10 @@
 import { getStore } from '@netlify/blobs';
 import * as webpush from 'web-push';
 import { isDue, localParts, message } from '../lib/due.mjs';
+import { getVapid } from '../lib/vapid.mjs';
 
 export default async () => {
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@example.com', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+  await getVapid();
   const store = getStore('lever-subscriptions');
   const { blobs } = await store.list();
   const now = new Date();

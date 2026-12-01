@@ -6,8 +6,7 @@ import { readFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import crypto from 'node:crypto';
 import * as webpush from 'web-push';
-const keys = webpush.generateVAPIDKeys();
-Object.assign(process.env, { VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey, VAPID_SUBJECT: 'mailto:test@example.com' });
+process.env.URL = 'https://lever.example.netlify.app';
 const received = [];
 const dir = mkdtempSync(tmpdir() + '/lever-'); execSync(`openssl req -x509 -newkey rsa:2048 -nodes -keyout ${dir}/k.pem -out ${dir}/c.pem -days 1 -subj /CN=localhost 2>/dev/null`);
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // test-only: trust the throwaway local certificate
@@ -16,7 +15,8 @@ await new Promise(r => srv.listen(0, r));
 const ecdh = crypto.createECDH('prime256v1'); ecdh.generateKeys();
 const subscription = { endpoint: `https://localhost:${srv.address().port}/push/abc`, keys: { p256dh: ecdh.getPublicKey('base64url'), auth: crypto.randomBytes(16).toString('base64url') } };
 const { default: vapid } = await import('../netlify/functions/vapid.mjs');
-assert.equal((await (await vapid()).json()).key, keys.publicKey);
+const key1 = (await (await vapid()).json()).key; assert.ok(key1.length > 60, 'key generated');
+assert.equal(globalThis.__stores['lever-config'].size, 1, 'key stored once');
 const { default: subscribe } = await import('../netlify/functions/subscribe.mjs');
 const req = (method, body, q = '') => new Request('http://x/.netlify/functions/subscribe' + q, { method, body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
 // training every day so the test does not depend on today's weekday

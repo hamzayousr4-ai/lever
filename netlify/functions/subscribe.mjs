@@ -1,6 +1,7 @@
 import { getStore } from '@netlify/blobs';
 import * as webpush from 'web-push';
 import { createHash } from 'node:crypto';
+import { getVapid } from '../lib/vapid.mjs';
 const keyOf = endpoint => createHash('sha256').update(endpoint).digest('hex').slice(0, 40);
 
 export default async req => {
@@ -9,7 +10,7 @@ export default async req => {
   if (req.method === 'DELETE') { if (body.endpoint) await store.delete(keyOf(body.endpoint)); return new Response(null, { status: 204 }); }
   if (req.method !== 'POST' || !body.subscription?.endpoint) return new Response('bad request', { status: 400 });
   if (body.test) {
-    webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@example.com', process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+    await getVapid();
     await webpush.sendNotification(body.subscription, JSON.stringify({ title: 'Lever', body: 'Notifications are working. See you on your next training day.' }));
     return new Response(null, { status: 204 });
   }

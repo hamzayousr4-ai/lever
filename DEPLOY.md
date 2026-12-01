@@ -3,6 +3,14 @@
 Lever is a static web app. Hosting it on your own address (free on Netlify) turns it into a real phone app with
 camera rep counting, offline use and "time to train" notifications. You need a free Netlify account.
 
+## Recommended — linked to GitHub (automatic updates + notifications)
+The app lives in the private GitHub repo `hamzayousr4-ai/lever`. With the Netlify project linked to it, every change
+pushed to `main` goes live automatically, and the reminder service builds itself. Notification keys are created and
+stored automatically on first use — nothing to configure.
+
+Link it once: Netlify project → **Build and deploy** → **Repository** tab → link GitHub → choose `hamzayousr4-ai/lever`,
+branch `main`. Build settings come from `netlify.toml`; leave the boxes as they are.
+
 ## Option A — 2 minutes, no notifications
 1. Unzip `lever.zip`.
 2. Go to https://app.netlify.com/drop and drag the `lever` folder onto the page.
