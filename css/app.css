@@ -512,3 +512,73 @@ html[data-nav=fade]::view-transition-new(root){animation:vt-fade-in .2s ease-out
 .ishare{display:inline-block;width:18px;height:18px;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:420px){.ibanner span{display:none}}
 #tabs[hidden]{display:none}
+
+/* ================= TYPE SYSTEM =================
+Display — Big Shoulders Display: tall, condensed sports lettering (stadium signage, team numbers). Headings, exercise and session names, and every number.
+Text — Figtree: friendly and wide, easy to read mid-workout. Reading text, labels, controls.
+Scale (px): 12 13 14 16 18 21 24 30 38 48 60 76 96 128 — display sizes step up the same ladder.
+Both fonts: SIL Open Font License, bundled in assets/fonts for offline use. */
+@font-face{font-family:'Big Shoulders';src:url(../assets/fonts/big-shoulders-display.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Figtree';src:url(../assets/fonts/figtree.woff2) format('woff2');font-weight:300 900;font-display:swap}
+:root{--fd:'Big Shoulders','Arial Narrow','Roboto Condensed',sans-serif;--ft:'Figtree',system-ui,-apple-system,'Segoe UI',sans-serif}
+body{font-family:var(--ft);font-size:16px;line-height:1.55}
+button,input,select,textarea{font-family:var(--ft)}
+
+/* display roles */
+h1,h2,h3,.num,.big,.xtitle,#tabs .brand,#splash b,
+.pbody b,.tbody b,.altrow b,.cbody b,.tpl b,.tnlabel,.tncell b,.phase b,.phlist b,.mile b,.pweek b,.wrow b,.hrow b,.cnote b,.dec b,.exrow b,.pb b,.tplpick b,.pt b,.panel h3,.iguide div>b{font-family:var(--fd);font-stretch:normal;letter-spacing:.004em}
+h1,h2,h3{font-weight:800;line-height:.92}
+h1{font-size:clamp(46px,7.2vw,76px);line-height:.88}
+h2{font-size:clamp(32px,3.9vw,42px)}
+h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
+.num,.big{font-weight:800;line-height:.9}
+.d{display:inline-block;width:.5em;text-align:center;font-style:normal}
+
+/* reading text */
+.eyebrow{font-size:14px;font-weight:650;letter-spacing:.005em}
+.lede{font-size:18px;line-height:1.5;max-width:52ch}
+.small{font-size:14px;line-height:1.5}.tiny{font-size:13px;line-height:1.45}
+.callout p,.dec span,.cnote p{line-height:1.5}
+.btn{font-weight:700;letter-spacing:.005em}.btn.big{font-size:18px}
+.kicker{font-size:14px;font-weight:750;letter-spacing:.01em}
+.ppath{font-size:13px;font-weight:650;letter-spacing:.01em}
+.pill{font-weight:650}
+#tabs a{font-size:12px;font-weight:650}
+@media(min-width:1000px){#tabs a{font-size:16px}}
+
+/* sizes for display names and numbers */
+.session h2{font-size:clamp(50px,7vw,84px);line-height:.86}
+.pbody b{font-size:24px;font-weight:780;line-height:.98}
+.tbody b{font-size:22px;font-weight:780;line-height:.98}
+.altrow b,.exrow b,.cnote b,.wrow b,.hrow b,.pb b,.mile b,.phase b,.phlist b{font-size:22px;font-weight:780;line-height:1}
+.dec b{font-size:22px;font-weight:780;line-height:1.05;margin-bottom:2px}
+.cbody b,.tpl b{font-size:26px;font-weight:800;line-height:.98}
+.tplpick b{font-size:24px;font-weight:800}
+.pt b{font-size:22px;font-weight:780}
+.tnlabel{font-size:22px;font-weight:800}.tncell b{font-size:20px;font-weight:750;line-height:1.05}.tncell em{font-size:34px}
+.pweek b{font-size:36px;font-weight:800;line-height:.95}
+.phub h1,.h1s{font-size:clamp(44px,5.6vw,60px)}
+.xtitle{font-size:clamp(38px,5vw,52px);font-weight:800;line-height:.92}
+.iguide div>b{font-size:22px;font-weight:800}
+#tabs .brand{font-size:32px;font-weight:900}
+#splash b{font-size:44px;font-weight:900}
+.kpi b{font-size:clamp(60px,7vw,84px)}
+.stats b{font-size:34px}
+.wkring b{font-size:34px}
+.hd{font-size:34px}.rw{font-size:36px}
+.phlist .num,.phase .num{font-size:44px}
+.pb .num{font-size:40px}
+.codebox b{font-size:46px;letter-spacing:.06em}
+.pnum{font-family:var(--fd);font-size:19px;font-weight:800}
+
+/* player: the numbers are the show */
+.pl h2{font-size:clamp(40px,10vw,60px);line-height:.9}
+.big{font-size:clamp(112px,32vw,176px);line-height:.84}
+.tbig{font-size:104px}
+.stepper .big{font-size:clamp(104px,30vw,150px)}
+.stepper.sm .num{font-size:64px}
+.cue{font-size:19px;font-weight:650;line-height:1.35}
+.cam-count b{font-size:clamp(110px,30vw,180px)}
+.lr>div>span{font-size:15px}
+@media(max-width:600px){h1{font-size:clamp(42px,11.5vw,56px)}.session h2{font-size:clamp(44px,12.5vw,60px)}}
+.btn.big{font-family:var(--ft);font-weight:700;line-height:1.2;letter-spacing:.005em}

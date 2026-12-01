@@ -14,6 +14,8 @@ let S = null;
 const wideMQ = matchMedia('(min-width:1000px)');
 const save = () => { store.set(S); };
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
+// Display digits sit in fixed-width slots so live timers don't jiggle (the display face has proportional figures).
+const dg = v => String(v).replace(/\d/g, d => `<i class="d">${d}</i>`);
 const unitOf = id => EX[id].type === 'hold' ? 's' : '';
 const tgt = (id, n) => `${n}${EX[id].type === 'hold' ? ' s' : ' reps'}${EX[id].uni ? ' per side' : ''}`;
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -199,8 +201,8 @@ function viewTrain(sub = trainSub) {
     <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}</p><h1>${greet}</h1><p class="lede">${sub2}</p></div>${weekRing(week)}</header>
     <section class="session">
       <div class="session-txt">
-        <span class="kicker">${kicker}</span>
-        <div class="row" style="gap:10px;align-items:baseline"><h2>${esc(sess.templateName)}</h2>${S.active ? '' : `<button class="chgbtn" id="chg">${trainTpl ? 'Changed · ' : ''}Change</button>`}</div>
+        <div class="row" style="justify-content:space-between;gap:10px"><span class="kicker">${kicker}</span>${S.active ? '' : `<button class="chgbtn" id="chg">${trainTpl ? 'Your pick · change' : 'Change session'}</button>`}</div>
+        <h2>${esc(sess.templateName)}</h2>
         <div class="meta"><span>${ICON.clock}${sess.est} min</span><span>${ICON.list}${sess.items.length} exercises</span>${sess.finisher ? `<span>${ICON.bolt}${sess.finisher.minutes}-min finisher</span>` : ''}</div>
         <div class="seg" role="group" aria-label="Session mode">${[['full', 'Full'], ['time', 'Short on time'], ['recovery', 'Recovery']].map(([m, l]) => `<button data-mode="${m}" aria-pressed="${trainMode === m}">${l}</button>`).join('')}</div>
         ${trainMode === 'time' ? `<div class="seg sm" role="group" aria-label="Minutes available">${[20, 30, 40].map(m => `<button data-min="${m}" aria-pressed="${trainMinutes === m}">${m} min</button>`).join('')}</div>` : ''}
@@ -309,7 +311,7 @@ function pCheck() {
 }
 function pWarm() {
   const mob = mobilityFor(A().sess.week);
-  shell(`<p class="eyebrow">Warm-up · 6 min · week ${A().sess.week} mobility</p><h2>${esc(mob.focus)}</h2><div class="big num" id="wt" style="font-size:56px">6:00</div>
+  shell(`<p class="eyebrow">Warm-up · 6 min · week ${A().sess.week} mobility</p><h2>${esc(mob.focus)}</h2><div class="big num" id="wt" style="font-size:80px">${dg('6:00')}</div>
     <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${mob.list.map(([img, n, d]) => `<div>${demo(img)}<p class="small" style="margin-top:6px"><b>${n}</b><br><span class="mut">${d}</span></p></div>`).join('')}</div>`,
     `<button class="btn pri wide" id="go" style="min-height:56px">Warm-up done — first exercise</button>`);
   $('#go').onclick = () => { A().phase = 'intro'; save(); renderPlayer(); announce(); };
@@ -374,7 +376,7 @@ function pSet() {
     const running = a.holdStart != null;
     shell(`<p class="eyebrow">${esc(info.label)}</p><h2>${esc(e.name)}</h2>${demo(info.id)}${dots}
       ${e.uni && info.kind !== 'trial' ? `<div class="sides"><span class="${a.side1 == null ? 'on' : 'done'}">Left${a.side1 != null ? ' · ' + a.side1 + ' s' : ''}</span><span class="${a.side1 != null ? 'on' : ''}">Right</span></div>` : ''}
-      <div style="text-align:center"><div class="big num" id="hv">${running ? Math.floor((Date.now() - a.holdStart) / 1000) : 0}</div><p class="mut">${info.kind === 'calib' ? 'Hold until about 2 seconds of good form are left' : `Target ${tgt(info.id, info.target)}`}</p></div>
+      <div style="text-align:center"><div class="big num" id="hv">${dg(running ? Math.floor((Date.now() - a.holdStart) / 1000) : 0)}</div><p class="mut">${info.kind === 'calib' ? 'Hold until about 2 seconds of good form are left' : `Target ${tgt(info.id, info.target)}`}</p></div>
       <p class="cue" style="text-align:center">${esc(cue)}</p>`,
       running ? `<button class="btn pri wide" id="stop" style="min-height:64px;font-size:20px">Stop</button>` : `<button class="btn pri wide" id="hgo" style="min-height:64px;font-size:20px">Start ${e.uni ? (a.side1 == null ? 'left side' : 'right side') : 'hold'}</button><button class="btn ghost wide" id="manual">Log seconds manually</button>`);
     if (!running) {
@@ -386,8 +388,8 @@ function pSet() {
   const lrUi = e.uni && info.kind !== 'trial';
   shell(`<p class="eyebrow">${esc(info.label)}${it.pair ? ' · superset' : ''}</p><h2>${esc(e.name)}</h2>${demo(info.id)}${dots}
     <p class="mut" style="text-align:center">${info.kind === 'calib' ? 'Clean reps, stop with about two left. How many did you do?' : `Target ${tgt(info.id, info.target)} · stop with ${it.rir} left`}</p>
-    ${lrUi ? `<div class="lr">${['l', 'r'].map(s => `<div><span>${s === 'l' ? 'Left' : 'Right'}</span><div class="stepper sm"><button id="m${s}" aria-label="One fewer, ${s === 'l' ? 'left' : 'right'}">−</button><div class="num" id="v${s}">${a['v' + s]}</div><button id="p${s}" aria-label="One more, ${s === 'l' ? 'left' : 'right'}">+</button></div></div>`).join('')}</div><p class="tiny mut" style="text-align:center">Start with your weaker side. Targets follow the weaker side.</p>`
-    : `<div class="stepper"><button id="m" aria-label="One fewer">−</button><div class="big num" id="rv">${a.val}</div><button id="p" aria-label="One more">+</button></div>`}
+    ${lrUi ? `<div class="lr">${['l', 'r'].map(s => `<div><span>${s === 'l' ? 'Left' : 'Right'}</span><div class="stepper sm"><button id="m${s}" aria-label="One fewer, ${s === 'l' ? 'left' : 'right'}">−</button><div class="num" id="v${s}">${dg(a['v' + s])}</div><button id="p${s}" aria-label="One more, ${s === 'l' ? 'left' : 'right'}">+</button></div></div>`).join('')}</div><p class="tiny mut" style="text-align:center">Start with your weaker side. Targets follow the weaker side.</p>`
+    : `<div class="stepper"><button id="m" aria-label="One fewer">−</button><div class="big num" id="rv">${dg(a.val)}</div><button id="p" aria-label="One more">+</button></div>`}
     <p class="cue" style="text-align:center">${esc(cue)}</p>
     ${a.cam ? `<div class="dec camres"><b>Camera count: ${a.cam.reps} rep${a.cam.reps === 1 ? '' : 's'}${a.cam.l != null && a.cam.r != null ? ` (left ${a.cam.l}, right ${a.cam.r})` : ''}</b><span class="small">${a.cam.shallow ? `${a.cam.shallow} not deep enough · ` : ''}${a.cam.line ? `${a.cam.line} with hips out of line · ` : ''}${a.cam.partials ? `${a.cam.partials} half rep${a.cam.partials > 1 ? 's' : ''} not counted · ` : ''}${!a.cam.shallow && !a.cam.line && !a.cam.partials ? 'Every rep hit full depth. ' : ''}Adjust the numbers above if it missed anything.</span></div>` : ''}`,
     `${cameraSupported() && canCount(info.id) && info.kind !== 'trial' ? `<button class="btn wide" id="cam" style="min-height:52px">${a.cam ? 'Recount with camera' : 'Count reps with camera'}</button>` : ''}<button class="btn pri wide" id="done" style="min-height:64px;font-size:20px">Log set</button>`);
@@ -402,21 +404,21 @@ function pSet() {
   });
   if (lrUi) {
     for (const s of ['l', 'r']) {
-      $('#m' + s).onclick = () => { a['v' + s] = Math.max(0, a['v' + s] - 1); $('#v' + s).textContent = a['v' + s]; };
-      $('#p' + s).onclick = () => { a['v' + s] = Math.min(99, a['v' + s] + 1); $('#v' + s).textContent = a['v' + s]; };
+      $('#m' + s).onclick = () => { a['v' + s] = Math.max(0, a['v' + s] - 1); $('#v' + s).innerHTML = dg(a['v' + s]); };
+      $('#p' + s).onclick = () => { a['v' + s] = Math.min(99, a['v' + s] + 1); $('#v' + s).innerHTML = dg(a['v' + s]); };
     }
     $('#done').onclick = () => logSet(Math.min(a.vl, a.vr), a.vl, a.vr);
   } else {
-    $('#m').onclick = () => { a.val = Math.max(0, a.val - 1); $('#rv').textContent = a.val; };
-    $('#p').onclick = () => { a.val = Math.min(99, a.val + 1); $('#rv').textContent = a.val; };
+    $('#m').onclick = () => { a.val = Math.max(0, a.val - 1); $('#rv').innerHTML = dg(a.val); };
+    $('#p').onclick = () => { a.val = Math.min(99, a.val + 1); $('#rv').innerHTML = dg(a.val); };
     $('#done').onclick = () => logSet(a.val);
   }
 }
 function pManual(info) {
   const a = A(); a.val = info.target;
-  shell(`<p class="eyebrow">Log seconds</p><h2>${esc(EX[info.id].name)}</h2><div class="stepper"><button id="m">−</button><div class="big num" id="rv">${a.val}</div><button id="p">+</button></div>`, `<button class="btn pri wide" id="done" style="min-height:64px">Log ${a.val} s</button>`);
-  $('#m').onclick = () => { a.val = Math.max(0, a.val - 5); $('#rv').textContent = a.val; $('#done').textContent = `Log ${a.val} s`; };
-  $('#p').onclick = () => { a.val += 5; $('#rv').textContent = a.val; $('#done').textContent = `Log ${a.val} s`; };
+  shell(`<p class="eyebrow">Log seconds</p><h2>${esc(EX[info.id].name)}</h2><div class="stepper"><button id="m">−</button><div class="big num" id="rv">${dg(a.val)}</div><button id="p">+</button></div>`, `<button class="btn pri wide" id="done" style="min-height:64px">Log ${a.val} s</button>`);
+  $('#m').onclick = () => { a.val = Math.max(0, a.val - 5); $('#rv').innerHTML = dg(a.val); $('#done').textContent = `Log ${a.val} s`; };
+  $('#p').onclick = () => { a.val += 5; $('#rv').innerHTML = dg(a.val); $('#done').textContent = `Log ${a.val} s`; };
   $('#done').onclick = () => logSet(a.val);
 }
 function logSet(v, l, r) {
@@ -466,7 +468,7 @@ function pRest() {
   const C = 2 * Math.PI * 100;
   const P = partner(it), nx = P && P.log.length < P.sets && (P.log.length < it.log.length || it.log.length >= it.sets) ? P : it;
   shell(`<p class="eyebrow">Rest · next: ${nx !== it ? esc(EX[nx.id].name) + ', ' : ''}set ${nx.log.length + 1} of ${nx.sets}</p>
-    <div class="ring"><svg viewBox="0 0 220 220"><circle class="tr" cx="110" cy="110" r="100"/><circle class="fg" id="rg" cx="110" cy="110" r="100" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - left / it.rest)}"/></svg><div class="c"><div class="big num" id="rt" style="font-size:72px">${left}</div><span class="mut">seconds</span></div></div>
+    <div class="ring"><svg viewBox="0 0 220 220"><circle class="tr" cx="110" cy="110" r="100"/><circle class="fg" id="rg" cx="110" cy="110" r="100" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - left / it.rest)}"/></svg><div class="c"><div class="big num" id="rt" class="tbig">${dg(left)}</div><span class="mut">seconds</span></div></div>
     <p class="cue" style="text-align:center">${esc(EX[it.id].cues[(it.log.length + 1) % EX[it.id].cues.length])}</p>
     <p class="small mut" style="text-align:center">Last set: ${it.log[it.log.length - 1].v}${EX[it.id].type === 'hold' ? ' s' : ' reps'} · target ${it.target}</p>`,
     `<div class="row"><button class="btn grow" id="plus">+15 s</button><button class="btn pri grow" id="skip">Start next set</button></div><button class="btn ghost wide" id="undo">Fix last set (${it.log[it.log.length - 1].v}${EX[it.id].type === 'hold' ? ' s' : ' reps'})</button>`);
@@ -520,7 +522,7 @@ function pFin() {
   shell(`<p class="eyebrow">Finisher · EMOM ${f.minutes} min</p><h2>${running ? `Round ${round} of ${f.rounds}` : 'Every minute on the minute'}</h2>
     ${demo(mv.id)}
     <div style="text-align:center"><div class="big num">${tgt(mv.id, mv.n).replace(' reps', '')}</div><p class="mut">${esc(EX[mv.id].name)}${EX[mv.id].type === 'reps' ? ' reps' : ''} · then rest until the minute is up</p>
-    <div class="num" id="ft" style="font-size:40px">${running ? Math.max(0, 60 - Math.floor(el % 60)) : 60}s</div></div>
+    <div class="num" id="ft" style="font-size:56px">${running ? Math.max(0, 60 - Math.floor(el % 60)) : 60}s</div></div>
     ${done ? `<div class="field">Effort on the finisher?<div class="scale" id="fe">${[['0', 'Couldn’t finish'], ['1', 'Very hard'], ['2', 'Hard'], ['3', 'Moderate'], ['4', 'Easy']].map(([v, l]) => `<button data-v="${v}" aria-pressed="${f.effort === +v}">${l}</button>`).join('')}</div></div>` : ''}`,
     done ? `<button class="btn pri wide" id="fdone" style="min-height:56px" ${f.effort == null ? 'disabled' : ''}>Cool-down</button>`
       : running ? `<button class="btn wide" id="miss">I missed this round</button>` : `<button class="btn pri wide" id="fgo" style="min-height:56px">Start the clock</button><button class="btn ghost wide" id="fskip">Skip finisher</button>`);
@@ -561,10 +563,10 @@ function pSum() {
 }
 function onTick() {
   const a = A(); if (!a || player.hidden) return;
-  if (a.phase === 'warm') { const l = Math.max(0, a.warmEnd - Date.now()); const el = $('#wt'); if (el) el.textContent = `${Math.floor(l / 60000)}:${String(Math.floor(l / 1000) % 60).padStart(2, '0')}`; }
+  if (a.phase === 'warm') { const l = Math.max(0, a.warmEnd - Date.now()); const el = $('#wt'); if (el) el.innerHTML = dg(`${Math.floor(l / 60000)}:${String(Math.floor(l / 1000) % 60).padStart(2, '0')}`); }
   if (a.phase === 'rest') {
     const it = curItem(); const left = Math.max(0, Math.ceil((a.restEnd - Date.now()) / 1000));
-    const rt = $('#rt'), rg = $('#rg'); if (rt) rt.textContent = left; if (rg) { const C = 2 * Math.PI * 100; rg.setAttribute('stroke-dashoffset', C * (1 - left / it.rest)); }
+    const rt = $('#rt'), rg = $('#rg'); if (rt) rt.innerHTML = dg(left); if (rg) { const C = 2 * Math.PI * 100; rg.setAttribute('stroke-dashoffset', C * (1 - left / it.rest)); }
     a.spoke = a.spoke || {};
     if (left === 10 && !a.spoke.t10) { a.spoke.t10 = 1; voice.say(L.line('ten')); }
     if (left <= 3 && left > 0 && !a.spoke['b' + left]) { a.spoke['b' + left] = 1; voice.beep(520, 90); }
@@ -573,8 +575,8 @@ function onTick() {
   if (a.phase === 'set' && a.holdStart != null) {
     const it = curItem(), info = curSetInfo(), now = Date.now();
     a.spoke = a.spoke || {};
-    if (now < a.holdStart) { const c = Math.ceil((a.holdStart - now) / 1000); const hv = $('#hv'); if (hv) hv.textContent = c; if (!a.spoke['c' + c]) { a.spoke['c' + c] = 1; voice.beep(520, 90); } return; }
-    const el = Math.floor((now - a.holdStart) / 1000); const hv = $('#hv'); if (hv) hv.textContent = el;
+    if (now < a.holdStart) { const c = Math.ceil((a.holdStart - now) / 1000); const hv = $('#hv'); if (hv) hv.innerHTML = dg(c); if (!a.spoke['c' + c]) { a.spoke['c' + c] = 1; voice.beep(520, 90); } return; }
+    const el = Math.floor((now - a.holdStart) / 1000); const hv = $('#hv'); if (hv) hv.innerHTML = dg(el);
     if (!a.spoke.go) { a.spoke.go = 1; voice.beep(880, 160); }
     if (info.kind !== 'calib') {
       if (el === Math.floor(info.target / 2) && info.target >= 20 && !a.spoke.half) { a.spoke.half = 1; voice.say(L.line('half')); }
@@ -584,7 +586,7 @@ function onTick() {
   }
   if (a.phase === 'fin' && a.finStart != null) {
     const f = a.sess.finisher, el = (Date.now() - a.finStart) / 1000, ft = $('#ft');
-    const sec = Math.max(0, 60 - Math.floor(el % 60)); if (ft) ft.textContent = sec + 's';
+    const sec = Math.max(0, 60 - Math.floor(el % 60)); if (ft) ft.innerHTML = dg(sec) + 's';
     const round = Math.floor(el / 60) + 1;
     a.spoke = a.spoke || {};
     if (round <= f.rounds && !a.spoke['r' + round]) { a.spoke['r' + round] = 1; if (round > 1) { voice.beep(880, 200); const mv = f.moves[(round - 1) % 2]; voice.say(`${round === f.rounds ? L.line('lastRound') + ' ' : ''}${L.target(mv.id, mv.n)} ${L.name(mv.id)}`); pFin(); } }

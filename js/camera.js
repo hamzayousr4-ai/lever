@@ -75,7 +75,7 @@ export function openCounter({ exId, name, target, uni, beep, say }) {
       const out = counter.update(lm.map((p, i) => ({ ...p, visibility: res.landmarks[0][i].visibility ?? 1 })), ts);
       if (!out.visible) { cue(out.cue); return; }
       if (out.event === 'rep') {
-        countEl.textContent = counter.reps; countEl.parentElement.classList.remove('pop'); void countEl.offsetWidth; countEl.parentElement.classList.add('pop');
+        countEl.innerHTML = String(counter.reps).replace(/\d/g, d => `<i class="d">${d}</i>`); countEl.parentElement.classList.remove('pop'); void countEl.offsetWidth; countEl.parentElement.classList.add('pop');
         beep && beep(out.cue ? 520 : 880, 90);
         if (counter.reps === target) say && say('Target reached!');
         if (out.cue) { cue(out.cue, true); say && counter.reps !== target && say(out.cue); } else cue('Good rep', true);
