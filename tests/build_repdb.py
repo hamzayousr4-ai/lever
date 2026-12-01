@@ -32,7 +32,7 @@ for i in ids:
     for k in ('start', 'peak', 'main'):
         if k in fl:
             dst = f'assets/ex/{i}-{k}.webp'
-            enhance(os.path.join(SRC, fl[k]), dst)
+            if not os.path.exists(dst): enhance(os.path.join(SRC, fl[k]), dst)
             frames.append(k)
     for m in e.get('primary_muscles',[]) + e.get('secondary_muscles',[]):
         muscles.add(m)

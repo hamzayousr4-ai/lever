@@ -16,6 +16,8 @@ const save = () => { store.set(S); };
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
 // Display digits sit in fixed-width slots so live timers don't jiggle (the display face has proportional figures).
 const dg = v => String(v).replace(/\d/g, d => `<i class="d">${d}</i>`);
+// Where an exercise sits on its movement's ladder (null for alternatives and conditioning).
+const stepOf = id => { const e = EX[id], l = e && PATHS[e.path] ? ladderFor(e.path) : []; const i = l.indexOf(id); return i < 0 ? null : { n: i + 1, of: l.length }; };
 const unitOf = id => EX[id].type === 'hold' ? 's' : '';
 const tgt = (id, n) => `${n}${EX[id].type === 'hold' ? ' s' : ' reps'}${EX[id].uni ? ' per side' : ''}`;
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -181,7 +183,7 @@ function viewTrain(sub = trainSub) {
   const kicker = S.active ? 'Session in progress' : !S.sessions.length ? 'Your first session' : doneToday ? 'Done today · next up' : isDay ? 'Today' : `Next session · ${DOW[nextDay]}`;
   const greet = !S.sessions.length ? `Let's start, ${esc(S.profile.name)}.` : doneToday ? `Good work today, ${esc(S.profile.name)}.` : isDay ? `Training day, ${esc(S.profile.name)}.` : `Rest day, ${esc(S.profile.name)}.`;
   const sub2 = !S.sessions.length ? 'Week 1 calibrates everything — your first set of each main exercise sets your real targets.' : doneToday ? `Recovery is part of the program. Next session ${DOW[nextDay]}.` : isDay ? phase.note : 'Missed a session this week? You can still train today.';
-  const flags = it => [it.calib && 'Calibration set', it.trial && 'Trial set', it.primer && 'Technique primer', it.swapNote && 'Swapped'].filter(Boolean);
+  const flags = it => [it.focus && 'Focus', it.calib && 'Calibration set', it.trial && 'Trial set', it.primer && 'Technique primer', it.swapNote && 'Swapped'].filter(Boolean);
   const notes = lastS ? lastS.items.filter(i => i.decision && i.decision.kind !== 'skip') : [];
   const doneWeek = S.sessions.filter(s => s.week === week).length;
   let body = '';
@@ -198,7 +200,7 @@ function viewTrain(sub = trainSub) {
   if (trainSub === 'notes') body = notes.length ? `<p class="small mut tabnote">From your last session, ${lastS.date}. Every change Lever makes to your plan is explained here.</p><div class="panel">${notes.map(i => `<div class="cnote k-${i.decision.kind}"><b>${esc(EX[i.id].name)}</b><p>${esc(i.decision.text)}</p></div>`).join('')}</div>` : '<div class="empty">After each session, this is where Lever explains every change it makes to your plan.</div>';
   app.innerHTML = `<div class="wrap wide"><div id="ib"></div>
     ${E.blockDone(S) && !S.active ? `<section class="blockdone"><div><span class="kicker">Six weeks complete</span><h2>Block ${S.block} done. Ready for the next one?</h2><p>The next block starts from the levels you've earned — not from scratch. Week 1 re-calibrates, then the targets climb again. Check Then vs Now in My Progress first.</p></div><div class="row"><button class="btn pri big" id="nextblock">Start block ${S.block + 1}</button><a class="btn" href="#progress/compare">See my progress</a></div></section>` : ''}
-    <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}</p><h1>${greet}</h1><p class="lede">${sub2}</p></div>${weekRing(week)}</header>
+    <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}${E.focusOf(S) !== 'balanced' ? ` · ${E.FOCI[E.focusOf(S)].name} focus` : ''}</p><h1>${greet}</h1><p class="lede">${sub2}</p></div>${weekRing(week)}</header>
     <section class="session">
       <div class="session-txt">
         <div class="row" style="justify-content:space-between;gap:10px"><span class="kicker">${kicker}</span>${S.active ? '' : `<button class="chgbtn" id="chg">${trainTpl ? 'Your pick · change' : 'Change session'}</button>`}</div>
@@ -226,7 +228,12 @@ function viewTrain(sub = trainSub) {
       <div class="stack">${tpls.map(t => `<button class="tplpick" data-t="${t.key}" aria-pressed="${(trainTpl || up) === t.key}"><span class="grow"><b>${esc(t.name)}</b><span class="small mut">${t.slots.map(([p]) => PATHS[p].name).join(' · ')}</span></span>${t.key === up ? '<span class="pill acc">Up next</span>' : ''}</button>`).join('')}</div>`);
     sheet.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { trainTpl = b.dataset.t === up ? null : b.dataset.t; closeSheet(); viewTrain(); });
   });
-  $('#nextblock')?.addEventListener('click', () => { E.nextBlock(S); save(); toast(`Block ${S.block} started — week 1 calibration`); route(); });
+  $('#nextblock')?.addEventListener('click', () => {
+    const cur = E.focusOf(S);
+    openSheet(`<p class="eyebrow">Block ${S.block + 1}</p><h2 class="xtitle">Pick a focus</h2><p class="mut" style="margin-bottom:14px">Focus movements get an extra set every session and can earn trial sets sooner. Everything else keeps its level. The bar to level up rises a notch this block.</p>
+      <div class="stack">${Object.entries(E.FOCI).map(([k, f]) => `<button class="tplpick" data-f="${k}" aria-pressed="${k === cur}"><span class="grow"><b>${f.name}</b><span class="small mut">${f.note}</span></span>${k === cur ? '<span class="pill">Last block</span>' : ''}</button>`).join('')}</div>`);
+    sheet.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { E.nextBlock(S, b.dataset.f); save(); closeSheet(); toast(`Block ${S.block} started — ${E.FOCI[b.dataset.f].name} focus`); route(); });
+  });
 }
 
 // ---------------- Player ----------------
@@ -436,7 +443,7 @@ function logSet(v, l, r) {
   const cam = a.cam; a.cam = null;
   if (info.kind === 'primer') { it.primerDone = true; } else it.log.push({ v, l, r, calib: info.kind === 'calib', t: Date.now(), ...(cam ? { cam } : {}) });
   // calibration adjusts remaining targets in-session
-  if (info.kind === 'calib') { it.log[it.log.length - 1].target0 = it.target; it.target = Math.max(EX[it.id].r[0], Math.min(EX[it.id].r[1], Math.round(v * 0.8))); toast(`Calibrated: working target ${tgt(it.id, it.target)}`); }
+  if (info.kind === 'calib') { it.log[it.log.length - 1].target0 = it.target; it.target = Math.max(E.range(S, it.id)[0], Math.min(E.range(S, it.id)[1], Math.round(v * 0.8))); toast(`Calibrated: working target ${tgt(it.id, it.target)}`); }
   const doneSets = it.log.length >= it.sets;
   const P = info.kind === 'primer' ? null : partner(it);
   if (P && P.log.length < P.sets && (P.log.length < it.log.length || doneSets)) {
@@ -456,7 +463,7 @@ function pTrialRate() {
   $('#tq').onclick = ev => {
     const b = ev.target.closest('button'); if (!b) return;
     it.trialResult.tech = +b.dataset.v;
-    const pass = it.trialResult.v >= EX[it.trialResult.id].r[0] && it.trialResult.tech >= 4;
+    const pass = it.trialResult.v >= E.trialNeed(it.trialResult.id) && it.trialResult.tech >= 4;
     toast(pass ? 'Trial passed — level-up confirmed at the end of the session' : 'Not yet — stay at this level and keep building');
     voice.say(L.line(pass ? 'trialPass' : 'trialFail'));
     it.trial = null; a.phase = 'set'; save(); renderPlayer();
@@ -603,7 +610,7 @@ function viewExplore(sub = exSub) {
   const catName = k => k === 'fin' ? 'Conditioning' : PATHS[k].name;
   const lvOk = e => ex.lvl === 'all' || (ex.lvl === 'f' ? e.lv <= 1 : ex.lvl === 'i' ? e.lv >= 2 && e.lv <= 3 : e.lv >= 4);
   const qOk = e => !ex.q || (e.name + ' ' + (PATHS[e.path]?.name || 'conditioning') + ' ' + e.primary.join(' ')).toLowerCase().includes(ex.q.toLowerCase());
-  const tile = e => { const cur = S.paths[e.path] && E.currentEx(S, e.path) === e.id; return `<button class="tile" data-ex="${e.id}">${demo(e.id)}<span class="lvl num">L${e.lv}</span>${cur ? '<span class="you">Your level</span>' : ''}<div class="tbody"><b>${esc(e.name)}</b><span>${PATHS[e.path]?.name || 'Conditioning'}${e.type === 'hold' ? ' · hold' : ''}</span></div></button>`; };
+  const tile = e => { const cur = S.paths[e.path] && E.currentEx(S, e.path) === e.id; return `<button class="tile" data-ex="${e.id}">${demo(e.id)}${stepOf(e.id) ? `<span class="lvl num">${stepOf(e.id).n}/${stepOf(e.id).of}</span>` : '<span class="lvl">Alt</span>'}${cur ? '<span class="you">Your level</span>' : ''}<div class="tbody"><b>${esc(e.name)}</b><span>${PATHS[e.path]?.name || 'Conditioning'}${e.type === 'hold' ? ' · hold' : ''}</span></div></button>`; };
   const search = `<div class="search">${'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>'}<input type="search" id="q" placeholder="Search push-up, glutes, pistol…" value="${esc(ex.q)}" aria-label="Search exercises">${ex.q ? '<button class="qx" id="qx" aria-label="Clear search">✕</button>' : ''}</div>`;
   const levels = `<div class="seg sm" role="group" aria-label="Level">${[['all', 'Any level'], ['f', 'Foundational'], ['i', 'Intermediate'], ['a', 'Advanced']].map(([k, l]) => `<button data-l="${k}" aria-pressed="${ex.lvl === k}">${l}</button>`).join('')}</div>`;
   let html;
@@ -649,7 +656,7 @@ function openExercise(id) {
   const xs = S.ex[id];
   const alts = e.path !== 'fin' ? alternatives(id, S.profile).slice(0, 3) : [];
   const muscles = [...e.primary, ...e.secondary].slice(0, 5);
-  openSheet(`<div class="xhead">${demo(id)}<div><p class="eyebrow">${PATHS[e.path]?.pattern || 'Conditioning'} · level ${e.lv}${e.uni ? ' · per side' : ''}</p><h2 class="xtitle">${esc(e.name)}</h2>
+  openSheet(`<div class="xhead">${demo(id)}<div><p class="eyebrow">${PATHS[e.path]?.pattern || 'Conditioning'}${stepOf(id) ? ` · level ${stepOf(id).n} of ${stepOf(id).of}` : PATHS[e.path] ? ' · alternative' : ''}${e.uni ? ' · per side' : ''}</p><h2 class="xtitle">${esc(e.name)}</h2>
       <p class="mut">${esc(e.desc)}</p>
       <div class="stats">${[[e.type === 'hold' ? `${e.r[0]}–${e.r[1]} s` : `${e.r[0]}–${e.r[1]}`, e.type === 'hold' ? 'hold range' : 'rep range'], [e.tempo || '—', 'tempo'], [xs ? `${xs.target}${unitOf(id)}` : '—', 'your target'], [xs?.best ? `${xs.best}${unitOf(id)}` : '—', 'your best']].map(([v, l]) => `<div><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div></div></div>
     <div class="xcols"><div>
@@ -658,7 +665,7 @@ function openExercise(id) {
       <h3>Common mistakes</h3><ul class="clean x">${e.mistakes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
     </div><div>
       ${muscles.length ? `<h3>Muscles worked</h3><div class="muscles">${muscles.map((m, k) => `<figure><img src="assets/muscles/${m}.webp" alt=""><figcaption>${m.replace(/_/g, ' ')}${k < e.primary.length ? '' : ' · support'}</figcaption></figure>`).join('')}</div>` : ''}
-      ${lad.length ? `<h3>Mastery pathway</h3><p class="small mut">Move up when every set hits the top of the range with form rated 4+/5 and reps to spare — twice, or once if it was easy and perfect.</p>
+      ${lad.length ? `<h3>Mastery pathway</h3><p class="small mut">Move up only after every set hits the top of the range with form rated 4+/5 — three sessions running (two if form was perfect with plenty left). A miss or shaky form resets the count, and each new block raises the bar.</p>
         <div class="ladder">${lad.map((l, k) => `<button class="${l === cur ? 'cur' : ''} ${l === base && l !== cur ? 'base' : ''} ${l === id ? 'this' : ''}" data-alt="${l}"><span class="num">${k + 1}</span><span class="grow">${esc(EX[l].name)}</span>${l === cur ? '<em>You</em>' : l === base ? '<em>Start</em>' : ''}</button>`).join('')}</div>` : ''}
       ${alts.length ? `<h3>Alternatives</h3>${alts.map(o => `<button class="altrow" data-alt="${o.id}">${demo(o.id)}<div><b>${esc(EX[o.id].name)}</b><span>${esc(o.why[0].toUpperCase() + o.why.slice(1))}</span></div></button>`).join('')}` : ''}
     </div></div>
@@ -809,9 +816,9 @@ function viewProgram(sub = progSub) {
   const lim = Object.keys(p.limits || {}).filter(k => p.limits[k]).length;
   const val = {
     plan: `Week ${week} of 6`,
-    paths: ready ? `${ready} ready to level up` : `${paths.length} movements`,
+    paths: ready ? `${ready} closing in` : `${paths.length} movements`,
     week: p.days.length > 3 ? `${p.days.length} days` : p.days.map(d => DOW[d]).join(' · '),
-    training: `${p.minutes} min${lim ? ` · ${lim} protected` : ''}`,
+    training: `${E.FOCI[E.focusOf(S)].name} · ${p.minutes} min`,
     voice: S.settings.voice ? 'On' : 'Off',
     alerts: S.settings.push ? 'Notifications on' : 'Off',
     data: S.cloudCode ? 'Cloud backup on' : store.sync.status === 'account' ? 'Account + device' : 'This device only',
@@ -833,14 +840,15 @@ function progScreen(k, { week, adj }) {
   if (k === 'plan') return `${adj && (adj.volume || adj.techFocus?.length || adj.stall?.length) ? `<div class="callout" style="margin-top:0"><b>This week's adjustments, from your week ${week - 1} report</b><p>${adj.volume ? 'One set lighter across the board. ' : ''}${adj.techFocus?.length ? 'Technique primer sets on ' + adj.techFocus.map(x => PATHS[x].name.toLowerCase()).join(', ') + '. ' : ''}${adj.stall?.length ? 'One extra set on ' + adj.stall.map(x => PATHS[x].name.toLowerCase()).join(', ') + '.' : ''}</p></div>` : ''}
     ${week === 6 && !E.blockDone(S) ? `<div class="callout quiet" style="margin-top:0"><b>Final week</b><p>Finish your review sets this week. Once your week 6 sessions are done, Train offers block ${S.block + 1}, starting from your new levels.</p></div>` : ''}
     <ol class="phlist">${E.PHASES.map(ph => `<li class="${ph.w < week ? 'past' : ph.w === week ? 'cur' : ''}"><span class="num">${ph.w}</span><div><b>${ph.name}</b>${ph.w === week ? ' <span class="pill acc">This week</span>' : ph.w < week ? ' <span class="pill">Done</span>' : ''}<p>${ph.note}</p></div></li>`).join('')}</ol>
-    <p class="small mut" style="margin-top:16px">Phases set the volume; your performance sets the difficulty.</p>
+    <p class="small mut" style="margin-top:16px">Phases set the volume; your performance sets the difficulty. Block ${S.block} focus: <b>${E.FOCI[E.focusOf(S)].name}</b>${S.block > 1 ? ` · the bar to level up is ${Math.min(S.block - 1, 3) * 2} reps higher than block 1` : ''}.</p>
     ${S.blocks.length ? `<div class="callout quiet"><b>Past blocks</b><p>${S.blocks.map(b => `Block ${b.n}: ${b.start} to ${b.end}, ${b.sessions} sessions`).join(' · ')}</p></div>` : ''}`;
-  if (k === 'paths') return `<div class="paths">${Object.keys(S.paths).map(path => { const id = E.currentEx(S, path), lad = ladderFor(path), i = lad.indexOf(id); return `<button class="pathcard" data-ex="${id}">${demo(id)}<div class="pbody"><span class="ppath">${PATHS[path].name}</span><b>${esc(EX[id].name)}</b><div class="lad">${lad.map((l, n) => `<i class="${n < i ? 'done' : n === i ? 'cur' : ''}"></i>`).join('')}</div><span class="small mut">Level ${i + 1} of ${lad.length} · target ${tgt(id, S.ex[id].target)}${S.paths[path].ready ? ' · 1 more to level up' : ''}${p.override?.[path] ? ' · your swap' : ''}</span></div></button>`; }).join('')}</div>`;
+  if (k === 'paths') return `<div class="paths">${Object.keys(S.paths).map(path => { const id = E.currentEx(S, path), lad = ladderFor(path), i = lad.indexOf(id); return `<button class="pathcard" data-ex="${id}">${demo(id)}<div class="pbody"><span class="ppath">${PATHS[path].name}</span><b>${esc(EX[id].name)}</b><div class="lad">${lad.map((l, n) => `<i class="${n < i ? 'done' : n === i ? 'cur' : ''}"></i>`).join('')}</div><span class="small mut">Level ${i + 1} of ${lad.length} · target ${tgt(id, S.ex[id].target)}${S.paths[path].ready ? ` · ${S.paths[path].ready} of 3 toward next level` : ''}${p.override?.[path] ? ' · your swap' : ''}</span></div></button>`; }).join('')}</div>`;
   if (k === 'week') { const tpls = E.templates(p); return `<div class="tpls">${tpls.map((t, n) => `<div class="tpl"><span class="kicker">${p.days[n] != null ? DOW[p.days[n]] : 'Extra'}</span><b>${t.name}</b><ul>${t.slots.map(([pa, role]) => `<li><span>${PATHS[pa].name}</span><em>${role === 'main' ? 'main' : role === 'sec' ? 'secondary' : 'accessory'}</em></li>`).join('')}<li><span>Finisher</span><em>EMOM</em></li></ul></div>`).join('')}</div><p class="small mut" style="margin-top:14px">Sessions rotate in this order. Change your days in <a href="#program/training">Training setup</a>.</p>`; }
   if (k === 'training') return `<div class="panel stack">
       <label class="field">Name <input type="text" id="s-name" value="${esc(p.name)}" maxlength="30"></label>
       <div class="field">Training days ${chipGroup('days', [1, 2, 3, 4, 5, 6, 0].map(d => [d, DOW[d]]), Object.fromEntries(p.days.map(d => [d, true])), true)}<span class="tiny mut">Pick 2 to 4.</span></div>
       <div class="field">Session length ${chipGroup('minutes', [[30, '30 min'], [45, '45 min'], [60, '60 min']], p.minutes)}</div></div>
+    <div class="panel stack" style="margin-top:16px"><div class="field">Block focus ${chipGroup('focus', Object.entries(E.FOCI).map(([k, f]) => [k, f.name]), E.focusOf(S))}<span class="tiny mut">${esc(E.FOCI[E.focusOf(S)].note)} Focus movements can also earn trial sets sooner. You can change it any time; it's best set at the start of a block.</span></div></div>
     <div class="panel stack" style="margin-top:16px"><div class="field">Protect these areas ${chipGroup('limits', [['wrists', 'Wrists'], ['shoulders', 'Shoulders'], ['knees', 'Knees'], ['back', 'Lower back']], p.limits, true)}<span class="tiny mut">Lever picks gentler options for anything ticked.</span></div>
       ${Object.keys(p.override || {}).length ? `<div class="field">Permanent swaps <div class="chips">${Object.entries(p.override).map(([pa, id]) => `<button class="chip" data-unswap="${pa}">${esc(EX[id].name)} ✕</button>`).join('')}</div></div>` : ''}</div>`;
   if (k === 'voice') return `<div class="panel"><div class="srow"><div><b>Spoken coaching</b><p class="small mut">Exercise intros, rest countdowns, encouragement</p></div><button class="tog" role="switch" id="s-voice" aria-checked="${!!S.settings.voice}" aria-label="Spoken coaching"></button></div>
@@ -881,6 +889,7 @@ function progBind(k) {
     const gk = g.dataset.group, v = b.dataset.v;
     if (gk === 'days') { const d = +v; const nd = p.days.includes(d) ? p.days.filter(x => x !== d) : [...p.days, d].sort(); if (nd.length < 2 || nd.length > 4) return toast('Keep 2 to 4 training days'); p.days = nd; }
     if (gk === 'minutes') p.minutes = +v;
+    if (gk === 'focus') p.focus = v;
     if (gk === 'limits') p.limits[v] = !p.limits[v];
     if (gk === 'coach') { S.settings.coach = v; voice.configure(S.settings); }
     save(); pwa.syncPush(S).catch(() => {}); re();

@@ -1,6 +1,6 @@
 // Lever training engine: placement, prescription, adaptation, reports, milestones.
 // Every rule is transparent and produces a plain-English explanation.
-import { EX, PATHS, ladderFor, activePaths, alternatives, LIMIT_STRESS } from './exercises.js';
+import { EX, PATHS, ladderFor, activePaths, alternatives, LIMIT_STRESS, LADDERS_V1 } from './exercises.js';
 
 export const PHASES = [
   { w: 1, name: 'Assessment & calibration', short: 'Calibrate', note: 'First set of each main exercise is a calibration set — stop with two good reps left. Targets are set from what you actually do.' },
@@ -41,38 +41,64 @@ export function templates(profile) {
 // ---------- placement ----------
 export function initialState(profile) {
   profile.equipment = {}; const c = profile.cap;
-  const lv = {
-    push: c.pushups >= 40 ? 4 : c.pushups >= 20 ? 3 : c.pushups >= 10 ? 2 : 1,
-    vpush: ({ none: 1, some: 1, solid: 2, handstand: 3 })[c.pike] || 1,
-    row: 2,
-    squat: ({ basic: 1, split: 2, bulgarian: 3, pistol: 4 })[c.legs] || 3,
-    hinge: 2,
-    core: c.hollow >= 40 ? 3 : c.hollow >= 20 ? 2 : 1,
-    lateral: 1,
-    power: 1,
-    hams: 2,
-    rotate: 1,
-    skill: c.crow ? 2 : 1
+  // Placement is deliberately conservative: start where every rep can be clean, then earn the rest.
+  const at = {
+    push: c.pushups >= 40 ? 'close_pu' : c.pushups >= 20 ? 'tempo_pu' : 'pushup',
+    vpush: ({ solid: 'tempo_pike', handstand: 'pause_pike' })[c.pike] || 'pike_pu',
+    row: 'back_ext',
+    squat: ({ basic: 'squat', split: 'split_squat', bulgarian: 'rev_lunge', pistol: 'bss' })[c.legs] || 'split_squat',
+    hinge: 'sl_bridge',
+    core: c.hollow >= 40 ? 'hollow' : c.hollow >= 20 ? 'boat' : 'dead_bug',
+    lateral: 'side_plank',
+    power: 'jump_stick',
+    hams: 'gm_tempo',
+    rotate: 'bird_dog',
+    skill: c.crow ? 'crow_long' : 'crow'
   };
   const paths = {}, ex = {};
   for (const p of activePaths()) {
     const ladder = ladderFor(p);
-    const idx = Math.min(ladder.length - 1, Math.max(0, (lv[p] || 1) - 1));
+    const idx = Math.max(0, ladder.indexOf(at[p]));
     paths[p] = { idx, ready: 0, techStrikes: 0, easeStrikes: 0, calibrated: false, review: false };
     for (const id of ladder) ex[id] = ex[id] || { target: startTarget(id), best: 0 };
   }
   const start = today();
   return {
-    v: 1, block: 1, blocks: [], pastSessions: [], profile, startDate: iso(start), paths, ex, sessions: [], rotation: 0, adjust: {}, reports: {},
+    v: 1, ladderV: 2, block: 1, blocks: [], pastSessions: [], profile, startDate: iso(start), paths, ex, sessions: [], rotation: 0, adjust: {}, reports: {},
     milestones: {}, settings: { voice: true, sounds: true, rate: 1, engine: 'auto', voiceName: '' }, active: null, updatedAt: Date.now()
   };
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// Each new block raises the bar to level up: 2 more reps (or 5 more seconds) at the top of every range, up to block 4.
+export function range(state, id) {
+  const [lo, hi] = EX[id].r, b = clamp((state?.block || 1) - 1, 0, 3);
+  return [lo, hi + (EX[id].type === 'hold' ? 5 : 2) * b];
+}
+// A trial set for the next level needs more than the bare minimum.
+export const trialNeed = id => EX[id].r[0] + (EX[id].type === 'hold' ? 5 : 1);
+// Block focus: those movements get an extra set and full priority.
+export const FOCI = {
+  balanced: { name: 'Balanced', note: 'Everything trained evenly.', paths: [] },
+  push: { name: 'Push strength', note: 'Push-ups and overhead pressing get an extra set.', paths: ['push', 'vpush'] },
+  legs: { name: 'Legs & jumping', note: 'Single-leg strength, glutes, hamstrings and jumps get an extra set.', paths: ['squat', 'hinge', 'hams', 'power'] },
+  handstand: { name: 'Handstand & balance', note: 'Overhead strength, balance skills and side core get an extra set.', paths: ['vpush', 'skill', 'lateral'] },
+  core: { name: 'Core', note: 'All three core movements get an extra set.', paths: ['core', 'rotate', 'lateral'] },
+  back: { name: 'Back & posture', note: 'Upper back, glutes and hamstrings get an extra set.', paths: ['row', 'hinge', 'hams'] }
+};
+export const focusOf = state => FOCI[state.profile.focus] ? state.profile.focus : 'balanced';
 function startTarget(id) { const [lo, hi] = EX[id].r; return Math.round(lo + (hi - lo) * 0.3); }
 
 // Bring older saved programs up to date (new pathways get a starting level).
 export function migrate(state) {
   const fresh = initialState(state.profile);
+  if ((state.ladderV || 1) < 2) {
+    for (const [p, ps] of Object.entries(state.paths || {})) {
+      const old = LADDERS_V1[p]; if (!old) continue;
+      const id = old[clamp(ps.idx, 0, old.length - 1)], n = ladderFor(p).indexOf(id);
+      if (n >= 0) ps.idx = n;
+    }
+    state.ladderV = 2;
+  }
   for (const p of activePaths()) {
     if (!state.paths[p]) state.paths[p] = fresh.paths[p];
     for (const id of ladderFor(p)) if (!state.ex[id]) state.ex[id] = fresh.ex[id];
@@ -87,7 +113,8 @@ export function migrate(state) {
 export const blockDone = state => programDay(state) >= 42 || (weekOf(state) === 6 && state.sessions.filter(s => s.week === 6).length >= state.profile.days.length);
 
 // Start the next six-week block from the levels just earned.
-export function nextBlock(state) {
+export function nextBlock(state, focus) {
+  if (focus && FOCI[focus]) state.profile.focus = focus;
   const tn = thenNow(state);
   state.blocks.push({ n: state.block, start: state.startDate, end: iso(today(state._dayOffset || 0)), sessions: state.sessions.length, thenNow: tn.map(r => ({ path: r.path, then: r.then, now: r.now })) });
   state.pastSessions = state.pastSessions.concat(state.sessions.map(s => ({ ...s, block: state.block })));
@@ -95,7 +122,7 @@ export function nextBlock(state) {
   state.block += 1;
   delete state._dayOffset;
   state.startDate = iso(today());
-  for (const p of Object.values(state.paths)) { p.calibrated = false; p.review = false; p.baseline = null; p.reviewResult = null; p.ready = 0; p.techStrikes = 0; p.easeStrikes = 0; }
+  for (const p of Object.values(state.paths)) { p.calibrated = false; p.review = false; p.baseline = null; p.reviewResult = null; p.techStrikes = 0; p.easeStrikes = 0; } // earned 'ready' sessions carry over
   return state;
 }
 
@@ -155,19 +182,21 @@ export function buildSession(state, mode = 'full', opts = {}) {
     let sets = role === 'pow' ? (week === 6 ? 2 : 3) : role === 'main' ? sm : role === 'sec' ? ss : sa;
     if (adj.volume) sets += adj.volume;
     if (adj.stall?.includes(path) && role !== 'acc' && role !== 'pow') sets += 1;
-    sets = clamp(sets, 1, role === 'pow' ? 3 : 4);
+    const focused = FOCI[focusOf(state)].paths.includes(path) && role !== 'pow';
+    if (focused) sets += role === 'acc' ? 2 : 1;
+    sets = clamp(sets, 1, role === 'pow' ? 3 : focused ? 5 : 4);
     const ps = state.paths[path];
     const calib = (week === 1 && !ps.calibrated) || (week === 6 && !ps.review);
     const item = {
       id, path, role, sets, target: state.ex[id].target, rest: EX[id].type === 'hold' ? Math.min(REST[role], 90) : REST[role],
-      calib, calibKind: week === 6 ? 'review' : 'calibration', log: [], swapNote,
+      calib, calibKind: week === 6 ? 'review' : 'calibration', log: [], swapNote, focus: focused || undefined,
       primer: adj.techFocus?.includes(path) && !calib, rir: RIR[week]
     };
     // movement-progression trial sets (week 4+, near ready, not in technique focus)
     const ladder = ladderFor(path);
     const nextId = ladder[ps.idx + 1];
-    if (week >= 4 && week <= 5 && nextId && !item.primer && !calib && id === currentEx(state, path) && (ps.ready >= 1 || state.ex[id].target >= EX[id].r[1] - 1)) {
-      item.trial = { id: nextId, target: EX[nextId].r[0] };
+    if (week >= 4 && week <= 5 && nextId && !item.primer && !calib && id === currentEx(state, path) && ps.ready >= (focused ? 1 : 2)) {
+      item.trial = { id: nextId, target: trialNeed(nextId) };
     }
     items.push(item);
   }
@@ -258,7 +287,7 @@ export function decide(state, item, recovery = false) {
   const e = EX[item.id], ps = state.paths[item.path], xs = ensureEx(state, item.id);
   const reps = item.log.map(s => s.v).filter(v => v != null);
   if (!reps.length) return { kind: 'skip', text: 'No sets logged — nothing changes.' };
-  const [lo, hi] = e.r, T = item.target, best = Math.max(...reps);
+  const [lo, hi] = range(state, item.id), T = item.target, best = Math.max(...reps);
   xs.best = Math.max(xs.best || 0, best);
   const ladder = ladderFor(item.path, state.profile.equipment);
   const onLadder = ladder.indexOf(item.id);
@@ -274,7 +303,7 @@ export function decide(state, item, recovery = false) {
     const c = item.log[0].v;
     if (item.calibKind === 'review') { ps.review = true; ps.reviewResult = { id: item.id, v: c, date: iso(today(state._dayOffset || 0)) }; }
     else { ps.calibrated = true; ps.baseline = { id: item.id, v: c, date: iso(today(state._dayOffset || 0)) }; }
-    if (c > hi + 5 && onLadder >= 0 && ladder[onLadder + 1] && item.calibKind !== 'review') {
+    if (c >= hi + (e.type === 'hold' ? 20 : 8) && onLadder >= 0 && ladder[onLadder + 1] && item.calibKind !== 'review') {
       ps.idx = onLadder + 1; const n = ladder[ps.idx]; ensureEx(state, n).target = startTarget(n);
       return rec('levelup', `Calibration: ${c}${unit(item.id)}${ui(item.id)} with reps to spare is well above the ${hi} ceiling. You are placed up to ${EX[n].name} from next session.`);
     }
@@ -282,14 +311,20 @@ export function decide(state, item, recovery = false) {
       ps.idx = onLadder - 1; const n = ladder[ps.idx];
       return rec('regress', `Calibration: ${c}${unit(item.id)} is below the working range (${lo}–${hi}). You start one step back on ${EX[n].name} so every rep counts.`);
     }
-    xs.target = clamp(Math.round(c * 0.8), lo, hi);
-    return rec('calibrated', `${item.calibKind === 'review' ? 'Review' : 'Calibration'} set: ${c}${unit(item.id)}${ui(item.id)}. Working target set to ${xs.target}${unit(item.id)} (about 80%), so sets finish hard but clean.`);
+    // A test set can raise the working target, but never drops it below what you were already hitting.
+    xs.target = clamp(c >= T ? Math.max(T, Math.round(c * 0.8)) : Math.round(c * 0.8), lo, hi);
+    if (c >= hi && (item.tech ?? 3) >= 4 && onLadder >= 0 && ladder[onLadder + 1]) {
+      ps.ready = (ps.ready || 0) + 1;
+      if (ps.ready >= 3) { ps.idx = onLadder + 1; ps.ready = 0; const n = ladder[ps.idx]; ensureEx(state, n).target = EX[n].r[0]; return rec('levelup', `${item.calibKind === 'review' ? 'Review' : 'Calibration'} set: ${c}${unit(item.id)}${ui(item.id)} at the top of the range with solid form — that completes your mastery. Next session you move up to ${EX[n].name}.`); }
+      return rec('ready', `${item.calibKind === 'review' ? 'Review' : 'Calibration'} set: ${c}${unit(item.id)}${ui(item.id)}, at the top of the range with solid form — that counts toward the next level (${ps.ready} of 3). Working target ${xs.target}${unit(item.id)}.`);
+    }
+    return rec('calibrated', `${item.calibKind === 'review' ? 'Review' : 'Calibration'} set: ${c}${unit(item.id)}${ui(item.id)}. Working target ${xs.target === T ? 'stays at' : 'set to'} ${xs.target}${unit(item.id)}, so sets finish hard but clean.`);
   }
   if (item.trialResult) {
     const tr = item.trialResult;
-    if (tr.v >= EX[tr.id].r[0] && tr.tech >= 4) {
+    if (tr.v >= trialNeed(tr.id) && tr.tech >= 4) {
       ps.idx = ladder.indexOf(tr.id); ps.ready = 0; ensureEx(state, tr.id).target = EX[tr.id].r[0];
-      return rec('levelup', `Trial passed: ${tr.v}${unit(tr.id)} of ${EX[tr.id].name} with solid form (needed ${EX[tr.id].r[0]}). That is your new level.`);
+      return rec('levelup', `Trial passed: ${tr.v}${unit(tr.id)} of ${EX[tr.id].name} with solid form (needed ${trialNeed(tr.id)}). That is your new level.`);
     }
   }
   const sets = item.log.length;
@@ -324,16 +359,17 @@ export function decide(state, item, recovery = false) {
   if (shortfall === 0 && tech >= 4 && effort >= 1) {
     if (T >= hi) {
       ps.ready = (ps.ready || 0) + 1;
-      const need = effort >= 3 && tech === 5 ? 1 : 2;
+      // Mastery has to be repeated: three sessions at the top of the range (two if form was perfect with plenty left).
+      const need = effort >= 3 && tech === 5 ? 2 : 3;
       if (ps.ready >= need && onLadder >= 0 && ladder[onLadder + 1]) {
-        ps.idx = onLadder + 1; ps.ready = 0; const n = ladder[ps.idx]; ensureEx(state, n).target = EX[n].r[0] + 1;
-        return rec('levelup', `Mastered: ${sets}×${T}${ui(item.id)} with solid form ${need === 1 ? 'and plenty left' : 'twice in a row'}. Next session you move up to ${EX[n].name}.`);
+        ps.idx = onLadder + 1; ps.ready = 0; const n = ladder[ps.idx]; ensureEx(state, n).target = EX[n].r[0];
+        return rec('levelup', `Mastered: ${sets}×${T}${ui(item.id)} with solid form, ${need} sessions running. Next session you move up to ${EX[n].name}, starting at the bottom of its range.`);
       }
-      return rec('ready', `Top of the range with good form. ${ladder[onLadder + 1] ? `One more session like that unlocks ${EX[ladder[onLadder + 1]].name}.` : 'This is the top of the ladder — keep owning it.'}`);
+      const left = need - ps.ready;
+      return rec('ready', `Top of the range with good form. ${ladder[onLadder + 1] ? `${left} more session${left > 1 ? 's' : ''} like that unlock${left > 1 ? '' : 's'} ${EX[ladder[onLadder + 1]].name}. A miss or shaky form resets the count.` : 'This is the top of the ladder — keep owning it.'}`);
     }
-    const inc = effort >= 3 ? step(item.id, T) * 2 : step(item.id, T);
-    xs.target = Math.min(hi, T + inc);
-    return rec('progress', `All sets hit with good form${effort >= 3 ? ' and lots left in the tank' : ''}. Target goes ${T} → ${xs.target}${unit(item.id)}.`);
+    xs.target = Math.min(hi, T + step(item.id, T));
+    return rec('progress', `All sets hit with good form. Target goes ${T} → ${xs.target}${unit(item.id)}${ui(item.id)} — one notch at a time.`);
   }
   if (shortfall === 0 && tech === 3) return rec('maintain', 'Targets hit but form was only okay. Same target next time — own it before adding more.');
   return rec('maintain', 'Close to target. Same target next session.');

@@ -29,7 +29,7 @@ const X = [
   ['decline_pu', 'Decline push-up (feet on a chair)', 'decline-push-up', 'push', 3, [], 'reps', [6, 15], { cues: ['Sturdy chair against a wall, feet on the seat', 'Keep ribs down so your lower back stays flat', 'Chest close to the floor every rep'], mistakes: ['Using a chair that can roll or slide', 'Hips piking up to make it easier'], stress: { w: 1, s: 1 } }],
   ['incline_pu', 'Incline push-up (hands on a chair)', 'incline-push-ups', 'push', 1, [], 'reps', [10, 20], { alt: true, cues: ['Chair against a wall so it cannot slide', 'Body in one straight line', 'Chest to the seat edge each rep'], mistakes: ['Chair slipping — always brace it on a wall', 'Hips sagging'], stress: { w: 1 } }],
   ['bss', 'Bulgarian split squat (back foot on a chair)', 'bench-bulgarian-split-stretch', 'squat', 3, [], 'reps', [6, 15], { uni: true, cues: ['Chair against a wall, back foot laces-down on the seat', 'Slight forward lean, front heel stays down', 'Control the bottom, drive up through the front foot'], mistakes: ['Front foot too close to the chair', 'Bouncing off the back leg'], stress: { k: 1 } }],
-  ['diamond_pu', 'Diamond push-up', 'diamond-push-ups', 'push', 3, [], 'reps', [6, 15], { alt: true, cues: ['Thumbs and index fingers make a diamond', 'Elbows brush your ribs on the way down', 'Lower to your hands, not your face'], mistakes: ['Elbows flaring out', 'Shrugging up to the ears'], stress: { w: 2 } }],
+  ['diamond_pu', 'Diamond push-up', 'diamond-push-ups', 'push', 3, [], 'reps', [6, 15], { cues: ['Thumbs and index fingers make a diamond', 'Elbows brush your ribs on the way down', 'Lower to your hands, not your face'], mistakes: ['Elbows flaring out', 'Shrugging up to the ears'], stress: { w: 2 } }],
   ['wide_pu', 'Wide push-up', 'wide-grip-push-ups', 'push', 1, [], 'reps', [10, 20], { alt: true, cues: ['Hands a bit wider than shoulders', 'Control the bottom position', 'Keep the plank tight'], mistakes: ['Going so wide the shoulders pinch', 'Bouncing out of the bottom'], stress: { w: 1, s: 1 } }],
   ['spider_pu', 'Spiderman push-up', 'spiderman-push-up', 'push', 3, [], 'reps', [6, 12], { alt: true, uni: true, cues: ['Bring one knee toward the same elbow as you lower', 'Keep hips level', 'Alternate sides each rep'], mistakes: ['Hips twisting', 'Knee drive replacing the push'], stress: { w: 1 } }],
   // vertical push
@@ -49,7 +49,7 @@ const X = [
   ['cossack', 'Cossack squat', 'cossack-squat', 'squat', 3, [], 'reps', [5, 12], { alt: true, uni: true, cues: ['Wide stance, sit into one hip', 'Other leg straight, toes up', 'Chest proud'], mistakes: ['Heel lifting on the bent leg', 'Rounding the back'], stress: { k: 1 } }],
   ['shrimp', 'Shrimp squat', 'shrimp-squat', 'squat', 4, [], 'reps', [3, 10], { uni: true, cues: ['Hold the back foot behind you', 'Lower the back knee to the floor with control', 'Use a cushion under the knee'], mistakes: ['Crashing the knee down', 'Front heel lifting'], stress: { k: 2 } }],
   ['pistol', 'Pistol squat', 'pistol-squat', 'squat', 5, [], 'reps', [3, 8], { uni: true, cues: ['Reach arms forward to balance', 'Sit down slowly between heel and toes', 'Drive straight up'], mistakes: ['Knee collapsing inward', 'Falling backward — practise near a wall you can grab'], stress: { k: 2 } }],
-  ['rev_lunge', 'Reverse lunge', 'bodyweight-reverse-lunge', 'squat', 2, [], 'reps', [8, 15], { alt: true, uni: true, cues: ['Step back, drop the knee straight down', 'Front shin near vertical', 'Push back to standing'], mistakes: ['Wobbly short steps', 'Banging the knee'], stress: { k: 1 } }],
+  ['rev_lunge', 'Reverse lunge', 'bodyweight-reverse-lunge', 'squat', 2, [], 'reps', [8, 15], { uni: true, cues: ['Step back, drop the knee straight down', 'Front shin near vertical', 'Push back to standing'], mistakes: ['Wobbly short steps', 'Banging the knee'], stress: { k: 1 } }],
   ['wall_sit', 'Wall sit', 'wall-sit', 'squat', 1, [], 'hold', [30, 60], { alt: true, cues: ['Thighs parallel, back flat on the wall', 'Knees over ankles', 'Breathe'], mistakes: ['Hands on the thighs', 'Sliding up'], stress: { k: 1 } }],
   // hinge
   ['bridge', 'Glute bridge', 'glute-bridge', 'hinge', 1, [], 'reps', [12, 25], { cues: ['Heels close to your glutes', 'Squeeze glutes to lift, ribs down', 'Pause at the top'], mistakes: ['Arching the lower back', 'Pushing through the toes'], stress: {} }],
@@ -80,6 +80,28 @@ const X = [
   ['bird_dog', 'Bird dog', 'bird-dog', 'rotate', 1, [], 'reps', [6, 12], { uni: true, cues: ['Reach opposite arm and leg long', 'Keep a cup of water balanced on your lower back', 'Two-second pause, then switch'], mistakes: ['Hips rocking side to side', 'Arching the lower back'], stress: {} }],
   ['bird_dog_hold', 'Bird dog hold', 'bird-dog-hold', 'rotate', 2, [], 'hold', [15, 30], { uni: true, cues: ['Long line from fingers to heel', 'Hips level, no rotation', 'Breathe without moving'], mistakes: ['Lifting the leg too high', 'Shoulders shrugging'], stress: {} }],
   ['sa_plank', 'Single-arm plank', 'single-arm-plank', 'rotate', 3, [], 'hold', [10, 30], { uni: true, cues: ['Feet wide, one hand reaches forward', 'Hips square to the floor', 'Squeeze glutes hard'], mistakes: ['Hips rotating up', 'Feet too close together'], stress: { w: 1 } }],
+  // ---- added in ladder v2: smaller steps between levels ----
+  ['close_pu', 'Close-grip push-up', 'close-grip-push-ups', 'push', 2, [], 'reps', [8, 18], { cues: ['Hands just inside shoulder-width', 'Elbows stay tight to your ribs', 'Chest touches between your hands'], mistakes: ['Elbows flaring out', 'Half reps at the bottom'], stress: { w: 1 } }],
+  ['decline_tempo', 'Decline push-up, 3 s down (feet on a chair)', 'decline-push-up', 'push', 3, [], 'reps', [5, 12], { tempo: '3-1-1', cues: ['Chair against a wall, feet on the seat', 'Three seconds down, one-second pause near the floor', 'Ribs down the whole time'], mistakes: ['Dropping fast in the last few centimetres', 'Lower back sagging'], stress: { w: 1, s: 1 } }],
+  ['archer_tempo', 'Archer push-up, 3 s down', 'archer-push-ups', 'push', 4, [], 'reps', [3, 8], { uni: true, tempo: '3-1-1', cues: ['Shift to the working arm before you lower', 'Three seconds down, assisting arm stays straight', 'Press up without twisting'], mistakes: ['Pushing with the straight arm', 'Hips rotating'], stress: { w: 1, s: 1 } }],
+  ['pause_pike', 'Pike push-up, 2 s pause at the bottom', 'pike-push-ups', 'vpush', 2, [], 'reps', [5, 12], { tempo: '2-2-1', cues: ['Lower until your head nearly touches the floor', 'Hold two seconds without resting your head', 'Press back to a straight-arm pike'], mistakes: ['Resting the head on the floor', 'Hips dropping during the pause'], stress: { w: 1, s: 1 } }],
+  ['wall_hs_long', 'Wall handstand hold, long (chest to wall)', 'handstand-hold', 'vpush', 4, [], 'hold', [40, 75], { cues: ['Same setup, hands closer to the wall as you improve', 'Push tall, squeeze legs together', 'Come down before your shape breaks'], mistakes: ['Banana back', 'Sinking into the shoulders'], stress: { w: 2, s: 1 } }],
+  ['rev_tabletop', 'Reverse tabletop hold', 'reverse-tabletop-hold', 'row', 2, [], 'hold', [20, 45], { cues: ['Hands under shoulders, fingers toward your feet', 'Push hips up until your body is a flat table', 'Pull shoulders back and down'], mistakes: ['Hips sagging', 'Shoulders shrugging to the ears'], stress: { w: 1, s: 1 } }],
+  ['rev_plank', 'Reverse plank', 'reverse-plank', 'row', 4, [], 'hold', [20, 45], { cues: ['Legs straight, heels down, hips up', 'Chest open, shoulders pulled back', 'One straight line from shoulders to heels'], mistakes: ['Hips dropping', 'Head falling back'], stress: { w: 1, s: 1 } }],
+  ['locust_long', 'Locust hold, long', 'locust-pose', 'row', 4, [], 'hold', [40, 75], { cues: ['Arms back, chest and legs lifted', 'Squeeze shoulder blades together', 'Breathe slowly, neck long'], mistakes: ['Neck cranked up', 'Legs dropping halfway through'], stress: { b: 1 } }],
+  ['iso_split', 'Split squat hold', 'isometric-split-squat', 'squat', 1, [], 'hold', [20, 45], { uni: true, cues: ['Long stance, back knee a few centimetres off the floor', 'Front heel down, torso tall', 'Hold still and breathe'], mistakes: ['Back knee resting on the floor', 'Front knee caving in'], stress: { k: 1 } }],
+  ['bss_tempo', 'Bulgarian split squat, 3 s down', 'bench-bulgarian-split-stretch', 'squat', 4, [], 'reps', [5, 12], { uni: true, tempo: '3-1-1', cues: ['Chair against a wall, back foot on the seat', 'Three seconds down, pause at the bottom', 'Drive up through the front heel'], mistakes: ['Rushing the way down', 'Front heel lifting'], stress: { k: 1 } }],
+  ['pistol_tempo', 'Pistol squat, 3 s down', 'pistol-squat', 'squat', 5, [], 'reps', [2, 6], { uni: true, tempo: '3-1-1', cues: ['Three seconds down, no dropping at the bottom', 'Arms forward to balance', 'Drive straight up'], mistakes: ['Collapsing into the bottom', 'Knee drifting in'], stress: { k: 2 } }],
+  ['sl_bridge_pause', 'Single-leg glute bridge, 3 s squeeze', 'single-leg-glute-bridge', 'hinge', 2, [], 'reps', [6, 12], { uni: true, tempo: '1-3-1', cues: ['Free knee pulled in', 'Three-second squeeze at the top, hips level', 'Lower slowly'], mistakes: ['Hips tilting', 'Arching the back to get higher'], stress: {} }],
+  ['gm_tempo', 'Good morning, 3 s down', 'bodyweight-good-morning', 'hams', 1, [], 'reps', [10, 16], { tempo: '3-1-1', cues: ['Hands behind the head, soft knees', 'Three seconds pushing the hips back', 'Feel the hamstrings stretch, then stand tall'], mistakes: ['Rounding the back', 'Squatting instead of hinging'], stress: { b: 1 } }],
+  ['bear_hold', 'Bear plank hold', 'bear-plank-hold', 'rotate', 2, [], 'hold', [20, 45], { cues: ['Hands under shoulders, knees under hips', 'Lift knees 3 cm off the floor', 'Back flat — keep a cup of water steady on it'], mistakes: ['Hips shooting up', 'Holding the breath'], stress: { w: 1 } }],
+  ['sa_plank_long', 'Single-arm plank, long', 'single-arm-plank', 'rotate', 4, [], 'hold', [25, 45], { uni: true, cues: ['Feet a little narrower than before', 'Hips square to the floor', 'Squeeze glutes and the plank arm'], mistakes: ['Hips rotating open', 'Shoulder sagging'], stress: { w: 1, s: 1 } }],
+  ['boat', 'Boat hold', 'boat-pose', 'core', 1, [], 'hold', [20, 45], { cues: ['Lean back, knees bent, shins up', 'Chest proud, arms forward', 'Balance on your sit bones'], mistakes: ['Rounding the back', 'Holding the breath'], stress: {} }],
+  ['v_sit', 'V-sit hold', 'v-sit', 'core', 4, [], 'hold', [15, 40], { cues: ['Legs straight and lifted, chest up', 'Reach arms toward your shins', 'Breathe and stay still'], mistakes: ['Rounding the lower back', 'Legs sinking'], stress: { b: 1 } }],
+  ['hollow_long', 'Hollow body hold, long', 'hollow-body-hold', 'core', 4, [], 'hold', [45, 75], { cues: ['Lower back glued to the floor', 'Arms by your ears, legs low', 'If the back lifts, end the set'], mistakes: ['Back arching', 'Chin jammed down'], stress: {} }],
+  ['side_plank_long', 'Side plank, long', 'side-plank', 'lateral', 2, [], 'hold', [45, 75], { uni: true, cues: ['Elbow under shoulder', 'Hips high, body in one line', 'Top arm up to the ceiling'], mistakes: ['Hips sagging', 'Rolling forward'], stress: {} }],
+  ['crow_long', 'Crow pose, long hold', 'crow-pose', 'skill', 2, [], 'hold', [15, 30], { cues: ['Knees high on the backs of your arms', 'Gaze forward, not down', 'Pillow in front of your face'], mistakes: ['Looking down', 'Elbows flaring out'], stress: { w: 2 } }],
+  ['planche_lean_deep', 'Planche lean, deeper', 'planche-lean-floor', 'skill', 4, [], 'hold', [15, 30], { cues: ['Straight arms, fingers turned out', 'Lean further than before, shoulders well past hands', 'Stop if your wrists complain'], mistakes: ['Bent elbows', 'Hips piking up'], stress: { w: 2, s: 1 } }],
   // conditioning
   ['burpee', 'Burpee', 'burpees', 'fin', 2, [], 'reps', [5, 12], { impact: true, cues: ['Hands down, jump back to plank', 'Chest to floor, then up', 'Soft landing on the jump'], mistakes: ['Sloppy plank', 'Stiff-legged landings'], stress: { w: 1, k: 1 } }],
   ['climbers', 'Mountain climbers', 'mountain-climbers', 'fin', 1, [], 'reps', [16, 40], { cues: ['Shoulders over hands', 'Drive knees fast under the chest', 'Hips low'], mistakes: ['Bouncing hips high', 'Hands drifting forward'], stress: { w: 1 } }],
@@ -115,18 +137,27 @@ for (const [id, name, img, path, lv, eq, type, r, o] of X) {
 }
 
 // Ladders: each step is a list of options; the first one the user has equipment for is used.
+// Ladders v2: small steps — each level is one clear notch harder than the last.
+// Handstand push-ups are deliberately not on any ladder (the only illustration needs parallettes).
 export const LADDERS = {
-  push: [['pushup'], ['tempo_pu'], ['decline_pu'], ['archer_pu'], ['pp_pu']],
-  vpush: [['pike_pu'], ['tempo_pike'], ['wall_hs']],
-  row: [['superman'], ['back_ext'], ['locust']],
-  squat: [['squat'], ['split_squat'], ['bss'], ['shrimp'], ['pistol']],
-  hinge: [['bridge'], ['sl_bridge'], ['sl_bridge_hold']],
-  hams: [['good_morning'], ['sl_rdl_reps'], ['sl_rdl']],
+  push: [['pushup'], ['tempo_pu'], ['close_pu'], ['diamond_pu'], ['decline_pu'], ['decline_tempo'], ['archer_pu'], ['archer_tempo'], ['pp_pu']],
+  vpush: [['pike_pu'], ['tempo_pike'], ['pause_pike'], ['wall_hs'], ['wall_hs_long']],
+  row: [['superman'], ['back_ext'], ['rev_tabletop'], ['locust'], ['rev_plank'], ['locust_long']],
+  squat: [['squat'], ['iso_split'], ['split_squat'], ['rev_lunge'], ['bss'], ['bss_tempo'], ['shrimp'], ['pistol'], ['pistol_tempo']],
+  hinge: [['bridge'], ['sl_bridge'], ['sl_bridge_pause'], ['sl_bridge_hold']],
+  hams: [['good_morning'], ['gm_tempo'], ['sl_rdl_reps'], ['sl_rdl']],
   power: [['jump_stick'], ['jump_cont'], ['split_jump']],
-  rotate: [['bird_dog'], ['bird_dog_hold'], ['sa_plank']],
-  core: [['dead_bug'], ['hollow'], ['v_ups']],
-  lateral: [['side_plank'], ['sp_leg'], ['sp_leg_hold']],
-  skill: [['crow'], ['planche_lean']]
+  rotate: [['bird_dog'], ['bird_dog_hold'], ['bear_hold'], ['sa_plank'], ['sa_plank_long']],
+  core: [['dead_bug'], ['boat'], ['hollow'], ['v_ups'], ['v_sit'], ['hollow_long']],
+  lateral: [['side_plank'], ['sp_leg'], ['side_plank_long'], ['sp_leg_hold']],
+  skill: [['crow'], ['crow_long'], ['planche_lean'], ['planche_lean_deep']]
+};
+// v1 ladders, used once to carry saved programs onto v2 by exercise (not by position).
+export const LADDERS_V1 = {
+  push: ['pushup', 'tempo_pu', 'decline_pu', 'archer_pu', 'pp_pu'], vpush: ['pike_pu', 'tempo_pike', 'wall_hs'], row: ['superman', 'back_ext', 'locust'],
+  squat: ['squat', 'split_squat', 'bss', 'shrimp', 'pistol'], hinge: ['bridge', 'sl_bridge', 'sl_bridge_hold'], hams: ['good_morning', 'sl_rdl_reps', 'sl_rdl'],
+  power: ['jump_stick', 'jump_cont', 'split_jump'], rotate: ['bird_dog', 'bird_dog_hold', 'sa_plank'], core: ['dead_bug', 'hollow', 'v_ups'],
+  lateral: ['side_plank', 'sp_leg', 'sp_leg_hold'], skill: ['crow', 'planche_lean']
 };
 
 export const has = (eqList, equipment) => !eqList.length || eqList.some(e => equipment[e]);

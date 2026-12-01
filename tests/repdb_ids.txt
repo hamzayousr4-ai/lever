@@ -61,3 +61,10 @@ doorway-chest-stretch
 kneeling-hip-flexor-stretch
 pigeon-stretch
 standing-quad-stretch
+close-grip-push-ups
+isometric-split-squat
+reverse-tabletop-hold
+reverse-plank
+bear-plank-hold
+boat-pose
+v-sit

@@ -14,8 +14,16 @@ def say_as(t):
     return t.replace('—', ',')
 out = f'assets/voice/{VOICE_ID}'; os.makedirs(out, exist_ok=True)
 idx, blob = {}, bytearray()
+# reuse clips already recorded for unchanged sentences (same voice), so adding exercises only records the new lines
+old_idx, old_blob = {}, b''
+if os.path.exists(f'{out}/index.json'):
+    old_idx = json.load(open(f'{out}/index.json'))['map']; old_blob = open(f'{out}/clips.mp3', 'rb').read()
+new_count = 0
 tmp = tempfile.mkdtemp()
 for i, s in enumerate(data['sentences']):
+    if norm(s) in old_idx:
+        o, n = old_idx[norm(s)]; idx[norm(s)] = [len(blob), n]; blob += old_blob[o:o + n]; continue
+    new_count += 1
     a, sr = k.create(say_as(s), voice=style, speed=1.08, lang='en-us')
     nz = np.where(np.abs(a) > 0.01)[0]                      # trim leading/trailing silence
     if len(nz): a = a[max(0, nz[0] - int(0.03 * sr)): nz[-1] + int(0.06 * sr)]
@@ -26,4 +34,4 @@ for i, s in enumerate(data['sentences']):
     if i % 50 == 0: print(i, s, flush=True)
 open(f'{out}/clips.mp3', 'wb').write(blob)
 json.dump({'voice': 'Kokoro am_puck + am_michael blend', 'map': idx}, open(f'{out}/index.json', 'w'))
-print('done', len(idx), 'clips', len(blob) // 1024, 'KB')
+print('done', len(idx), 'clips', new_count, 'newly recorded', len(blob) // 1024, 'KB')

@@ -80,3 +80,40 @@ console.log('ALL ENGINE TESTS PASSED');
   E.nextBlock(S7); assert.equal(S7.block, 2); assert.equal(S7.paths.push.idx, 3); assert.equal(S7.sessions.length, 0); assert.equal(S7.pastSessions.length, 1);
   console.log('NEW FEATURE TESTS PASSED');
 }
+
+// ---- ladder v2, stricter levelling, block difficulty, focus ----
+{
+  // v1 save on decline push-up (old idx 2) and wall handstand (old idx 2) carries over by exercise
+  const V = E.initialState(prof()); delete V.ladderV; V.paths.push.idx = 2; V.paths.vpush.idx = 2; V.paths.core.idx = 1;
+  E.migrate(V);
+  assert.equal(E.currentEx(V, 'push'), 'decline_pu'); assert.equal(E.currentEx(V, 'vpush'), 'wall_hs'); assert.equal(E.currentEx(V, 'core'), 'hollow'); assert.equal(V.ladderV, 2);
+  E.migrate(V); assert.equal(E.currentEx(V, 'push'), 'decline_pu', 'migration runs once');
+  // conservative placement: 28 push-ups starts on tempo push-ups, not decline
+  assert.equal(E.currentEx(E.initialState(prof()), 'push'), 'tempo_pu');
+  // no handstand push-ups anywhere on a ladder
+  for (const p of Object.keys(E.initialState(prof()).paths)) assert.ok(!ladderFor(p).some(id => /handstand_pu|hspu/.test(id)));
+  // three sessions at the top of the range to level up
+  const L = E.initialState(prof()); L._dayOffset = 8; L.paths.push.calibrated = true;
+  const id = E.currentEx(L, 'push'), hi = E.range(L, id)[1]; L.ex[id].target = hi;
+  const top = () => E.decide(L, { id, path: 'push', target: hi, log: [{ v: hi }, { v: hi }, { v: hi }], effort: 2, tech: 4 });
+  assert.equal(top().kind, 'ready'); assert.equal(top().kind, 'ready'); assert.equal(top().kind, 'levelup');
+  assert.equal(E.currentEx(L, 'push'), 'close_pu'); assert.equal(L.ex.close_pu.target, EX.close_pu.r[0], 'new level starts at the bottom');
+  // a miss in between resets the count
+  const M = E.initialState(prof()); M._dayOffset = 8; M.paths.push.calibrated = true; const mid = E.currentEx(M, 'push'), mhi = E.range(M, mid)[1];
+  E.decide(M, { id: mid, path: 'push', target: mhi, log: [{ v: mhi }, { v: mhi }], effort: 2, tech: 4 });
+  E.decide(M, { id: mid, path: 'push', target: mhi, log: [{ v: mhi }, { v: 2 }], effort: 1, tech: 4 });
+  assert.equal(M.paths.push.ready, 0);
+  // each block raises the bar
+  const B = E.initialState(prof()); const r1 = E.range(B, 'pushup')[1]; B.block = 3; assert.equal(E.range(B, 'pushup')[1], r1 + 4); assert.equal(E.range(B, 'hollow')[1], EX.hollow.r[1] + 10);
+  B.block = 9; assert.equal(E.range(B, 'pushup')[1], r1 + 6, 'capped');
+  // review set never lowers a target you were already hitting
+  const R = E.initialState(prof()); R._dayOffset = 36; const rid = E.currentEx(R, 'push'); R.ex[rid].target = 14;
+  const dr = E.decide(R, { id: rid, path: 'push', target: 14, calib: true, calibKind: 'review', log: [{ v: 15, calib: true }], effort: 2, tech: 4 });
+  assert.ok(R.ex[rid].target >= 14, dr.text);
+  // focus adds a set to its movements
+  const F = E.initialState({ ...prof(), focus: 'push' }); F._dayOffset = 8; const G = E.initialState(prof()); G._dayOffset = 8;
+  const fs = E.buildSession(F, 'full').items.find(i => i.path === 'push'), gs = E.buildSession(G, 'full').items.find(i => i.path === 'push');
+  assert.equal(fs.sets, gs.sets + 1); assert.ok(fs.focus);
+  E.nextBlock(G, 'legs'); assert.equal(G.profile.focus, 'legs');
+  console.log('LADDER V2 / STRICT PROGRESSION TESTS PASSED');
+}

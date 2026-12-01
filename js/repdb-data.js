@@ -1730,5 +1730,202 @@ export const REPDB = {
 ],
 "difficulty": "beginner",
 "desc": "A standing balance stretch that lengthens the quadriceps by pulling the heel toward the glute."
+},
+"close-grip-push-ups": {
+"frames": [
+"start",
+"peak"
+],
+"steps": [
+"Assume a push-up position with hands directly under your shoulders.",
+"Keep your elbows tucked close to your ribs.",
+"Lower your chest toward the floor.",
+"Press back up to the starting position.",
+"Repeat for the desired number of reps."
+],
+"tips": [
+"Keep your elbows tracking backward, not flared out.",
+"Maintain a rigid plank position throughout.",
+"Slow the descent for greater triceps activation."
+],
+"primary": [
+"pectoralis_major",
+"triceps_brachii"
+],
+"secondary": [
+"anterior_deltoid",
+"serratus_anterior"
+],
+"difficulty": "intermediate",
+"desc": "A push-up variation with hands placed close together to emphasize the triceps."
+},
+"isometric-split-squat": {
+"frames": [
+"main"
+],
+"steps": [
+"Stand with one foot well forward and the other foot back, about a long stride apart, with your hands on your hips.",
+"Keep your torso upright and lower straight down by bending both knees.",
+"Lower until your front thigh is close to parallel with the floor and your back knee hovers just above the ground.",
+"Keep your front heel flat and your front knee tracking over your toes.",
+"Hold this position for the planned time, keeping your trunk tall and your weight spread through the front foot.",
+"Press up to the top, then repeat on the other leg."
+],
+"tips": [
+"Keep the back knee just off the floor so the front leg keeps working the whole time.",
+"Do not let the front knee cave inward; push it gently over the middle toes.",
+"Hold a lighter position higher up if the bottom is too intense; the quads should burn, not the knee joint."
+],
+"primary": [
+"gluteus_maximus",
+"quadriceps"
+],
+"secondary": [
+"adductors",
+"gluteus_medius",
+"hamstrings"
+],
+"difficulty": "intermediate",
+"desc": "A held version of the split squat: you stand in a long lunge stance and stay in the bottom position with your front thigh near parallel to the floor. The continuous tension builds strength and control in the quadriceps and glutes of the front leg."
+},
+"reverse-tabletop-hold": {
+"frames": [
+"main"
+],
+"steps": [
+"Sit with the knees bent, the feet flat and the hands on the floor behind you, fingers pointing towards the heels.",
+"Press into the hands and feet and lift the hips until the trunk is level with the knees.",
+"Open the chest, draw the shoulders away from the ears and look straight ahead.",
+"Hold the position for the prescribed time with the hips high.",
+"Lower the hips under control to finish."
+],
+"tips": [
+"Push the floor away rather than hanging on the shoulders.",
+"Keep the knees stacked over the ankles and pointing straight ahead.",
+"Let the head follow the line of the spine instead of dropping it back."
+],
+"primary": [
+"erector_spinae",
+"gluteus_maximus"
+],
+"secondary": [
+"hamstrings",
+"posterior_deltoid",
+"triceps_brachii"
+],
+"difficulty": "beginner",
+"desc": "A static reverse tabletop: knees bent, hands under the shoulders behind the body, hips lifted level with the knees and held, so the glutes and the whole back of the trunk work isometrically."
+},
+"reverse-plank": {
+"frames": [
+"main"
+],
+"steps": [
+"Sit on the floor with your legs extended in front of you.",
+"Place your hands behind you with fingers pointing toward your feet.",
+"Lift your hips off the floor to form a straight line from head to heels.",
+"Squeeze your glutes and brace your core.",
+"Hold the position for the desired duration.",
+"Lower your hips with control to exit."
+],
+"tips": [
+"Don't let your hips sag as the hold progresses.",
+"Keep your gaze up to maintain a neutral neck.",
+"Press evenly through your palms to reduce wrist strain."
+],
+"primary": [
+"erector_spinae",
+"gluteus_maximus"
+],
+"secondary": [
+"hamstrings",
+"posterior_deltoid",
+"triceps_brachii"
+],
+"difficulty": "intermediate",
+"desc": "An isometric hold with the body facing upward, training the glutes, spinal erectors, and shoulder stability."
+},
+"bear-plank-hold": {
+"frames": [
+"main"
+],
+"steps": [
+"Start on hands and knees with the hands under the shoulders and the knees under the hips.",
+"Tuck the toes under and brace the abdominals so the back is flat.",
+"Press into the hands and lift the knees a couple of inches off the floor.",
+"Hold the position with the hips level and the head in line with the spine.",
+"Breathe steadily, then lower the knees to rest."
+],
+"tips": [
+"Keep the knees close to the floor; lifting them higher turns the hold into a pike.",
+"Spread the fingers and push the floor away so the shoulders do not collapse.",
+"Keep the neck long and look at the floor slightly ahead of the hands."
+],
+"primary": [
+"rectus_abdominis",
+"transverse_abdominis"
+],
+"secondary": [
+"anterior_deltoid",
+"obliques",
+"quadriceps",
+"serratus_anterior"
+],
+"difficulty": "beginner",
+"desc": "A static core hold on hands and knees in which the knees hover just above the floor while the back stays flat. It trains the abdominals and shoulders to stabilise the trunk and is a stepping stone to the full plank."
+},
+"boat-pose": {
+"frames": [
+"main"
+],
+"steps": [
+"Sit on the floor with the knees bent and the feet flat, hands resting behind the thighs.",
+"Lean back until you balance just behind the sit bones and lift the chest so the spine stays long.",
+"Lift the shins until they are parallel to the floor, then straighten the legs as far as the back stays flat.",
+"Reach the arms forward beside the legs and hold the position for the prescribed time.",
+"Lower the feet under control to finish."
+],
+"tips": [
+"Keep the chest lifted; the moment the back rounds, bend the knees again.",
+"Hold behind the thighs if the hamstrings limit you more than the core does.",
+"Breathe steadily instead of bracing against a held breath."
+],
+"primary": [
+"hip_flexors",
+"rectus_abdominis"
+],
+"secondary": [
+"erector_spinae",
+"quadriceps"
+],
+"difficulty": "intermediate",
+"desc": "A seated balance on the sit bones with the legs lifted and the chest tall, holding a V shape that loads the hip flexors and the whole front of the trunk."
+},
+"v-sit": {
+"frames": [
+"main"
+],
+"steps": [
+"Sit on the floor with your legs extended in front of you.",
+"Lean back slightly and lift your legs off the floor.",
+"Reach your arms forward so your body forms a V shape.",
+"Balance on your sit bones with core tight.",
+"Hold the position while breathing steadily.",
+"Lower your legs and torso to exit."
+],
+"tips": [
+"Keep your chest lifted and spine long rather than rounding the back.",
+"Bend the knees if you cannot hold straight legs yet."
+],
+"primary": [
+"hip_flexors",
+"rectus_abdominis"
+],
+"secondary": [
+"obliques",
+"quadriceps"
+],
+"difficulty": "intermediate",
+"desc": "A static core hold balancing on the sit bones with the legs and torso lifted into a V, challenging the abdominals and hip flexors."
 }
 };
