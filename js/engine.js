@@ -85,6 +85,28 @@ export const FOCI = {
   core: { name: 'Core', note: 'All three core movements get an extra set.', paths: ['core', 'rotate', 'lateral'] },
   back: { name: 'Back & posture', note: 'Upper back, glutes and hamstrings get an extra set.', paths: ['row', 'hinge', 'hams'] }
 };
+// ---------- Rank: one level per ladder step earned across every movement; the bar is progress toward the next step ----------
+export const RANKS = [
+  { min: 1, name: 'Rookie', col: '#7d8a9c' }, { min: 7, name: 'Prospect', col: '#3d8fd6' }, { min: 13, name: 'Athlete', col: '#1fa39a' },
+  { min: 19, name: 'Contender', col: '#4caf50' }, { min: 25, name: 'Challenger', col: '#f2552c' }, { min: 31, name: 'Elite', col: '#d8344a' },
+  { min: 37, name: 'Master', col: '#8a4fd8' }, { min: 43, name: 'Grandmaster', col: '#46c2e0' }, { min: 49, name: 'Legend', col: '#d9a520' }
+];
+export function rank(state) {
+  let total = 0, max = 0; const parts = [];
+  for (const p of activePaths()) {
+    const ps = state.paths?.[p]; if (!ps) continue;
+    const lad = ladderFor(p), i = clamp(ps.idx, 0, lad.length - 1), id = lad[i], [lo, hi] = EX[id].r;
+    const T = state.ex?.[id]?.target ?? lo, top = i >= lad.length - 1;
+    // within a step: 65% from your target climbing the range, 35% from mastery sessions banked (3 needed)
+    const frac = top ? 0 : Math.min(0.99, 0.65 * clamp((T - lo) / Math.max(1, hi - lo), 0, 1) + 0.35 * clamp((ps.ready || 0) / 3, 0, 1));
+    total += i + frac; max += lad.length - 1;
+    parts.push({ path: p, id, step: i + 1, of: lad.length, frac, top, ready: ps.ready || 0, next: top ? null : lad[i + 1] });
+  }
+  const level = Math.floor(total) + 1, maxLevel = max + 1;
+  const ti = RANKS.reduce((k, r, n) => level >= r.min ? n : k, 0);
+  return { total: +total.toFixed(3), level, frac: level >= maxLevel ? 1 : total - Math.floor(total), maxLevel, tier: RANKS[ti], tierIdx: ti, nextTier: RANKS[ti + 1] || null, parts };
+}
+
 export const focusOf = state => FOCI[state.profile.focus] ? state.profile.focus : 'balanced';
 function startTarget(id) { const [lo, hi] = EX[id].r; return Math.round(lo + (hi - lo) * 0.3); }
 
@@ -99,6 +121,7 @@ export function migrate(state) {
     }
     state.ladderV = 2;
   }
+  if (!state.rankLog) state.rankLog = [];
   for (const p of activePaths()) {
     if (!state.paths[p]) state.paths[p] = fresh.paths[p];
     for (const id of ladderFor(p)) if (!state.ex[id]) state.ex[id] = fresh.ex[id];
@@ -385,6 +408,7 @@ export function decideFinisher(state, fin) {
 
 // ---------- complete a session ----------
 export function completeSession(state, sess) {
+  const rankBefore = rank(state);
   const recovery = sess.mode === 'recovery';
   const decisions = [];
   for (const it of sess.items) {
@@ -396,9 +420,13 @@ export function completeSession(state, sess) {
   state.rotation = tk >= 0 ? tk + 1 : state.rotation + 1;
   const record = { ...sess, date: iso(today(state._dayOffset || 0)), pday: programDay(state), done: true };
   delete record.cursor;
+  const rankAfter = rank(state);
+  record.rank = rankAfter.total;
+  state.rankLog = state.rankLog || [];
+  state.rankLog.push({ date: record.date, total: rankAfter.total });
   state.sessions.push(record);
   const newly = checkMilestones(state);
-  return { decisions, milestones: newly };
+  return { decisions, milestones: newly, rank: { before: { total: rankBefore.total, level: rankBefore.level, tierIdx: rankBefore.tierIdx }, after: { total: rankAfter.total, level: rankAfter.level, tierIdx: rankAfter.tierIdx } } };
 }
 
 // ---------- reports ----------

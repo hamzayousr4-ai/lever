@@ -65,11 +65,13 @@ export function allSentences(names = ['Hamza']) {
   const add = t => t.split(/(?<=[.!?])\s+/).forEach(x => x.trim() && s.add(x.trim()));
   Object.values(LINES).forEach(add); ENCOURAGE.forEach(add);
   for (const id of Object.keys(EX)) { add(name(id)); EX[id].cues.forEach(c => add(cue(c))); }
-  for (let k = 1; k <= 4; k++) add(`${k} ${k === 1 ? 'set' : 'sets'}.`);
-  for (let k = 1; k <= 4; k++) add(setLine(k));
-  for (let n = 1; n <= 60; n++) for (const u of [n === 1 ? 'rep' : 'reps', 'seconds', 'each side', 'seconds each side']) add(`${n} ${u}.`);
+  for (let k = 1; k <= 5; k++) add(`${k} ${k === 1 ? 'set' : 'sets'}.`);
+  for (let k = 1; k <= 5; k++) add(setLine(k));
+  for (let n = 1; n <= 90; n++) for (const u of [n === 1 ? 'rep' : 'reps', 'seconds', 'each side', 'seconds each side']) add(`${n} ${u}.`);
   for (const p of Object.values(PROFILES)) add(cue(p.cueShallow));
   add(cue('Hips are sagging — squeeze your glutes')); add(cue('Hips too high — flatten out'));
   for (const n of names) [hey, nice, greet, proud].forEach(f => add(f(n)));
+  add('Level up.'); add('New rank.'); for (let n = 2; n <= 49; n++) add(`You're now level ${n}.`);
+  for (const r of ['Rookie', 'Prospect', 'Athlete', 'Contender', 'Challenger', 'Elite', 'Master', 'Grandmaster', 'Legend']) add(`${r}.`);
   return [...s];
 }

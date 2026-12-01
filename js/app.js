@@ -201,6 +201,7 @@ function viewTrain(sub = trainSub) {
   app.innerHTML = `<div class="wrap wide"><div id="ib"></div>
     ${E.blockDone(S) && !S.active ? `<section class="blockdone"><div><span class="kicker">Six weeks complete</span><h2>Block ${S.block} done. Ready for the next one?</h2><p>The next block starts from the levels you've earned — not from scratch. Week 1 re-calibrates, then the targets climb again. Check Then vs Now in My Progress first.</p></div><div class="row"><button class="btn pri big" id="nextblock">Start block ${S.block + 1}</button><a class="btn" href="#progress/compare">See my progress</a></div></section>` : ''}
     <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}${E.focusOf(S) !== 'balanced' ? ` · ${E.FOCI[E.focusOf(S)].name} focus` : ''}</p><h1>${greet}</h1><p class="lede">${sub2}</p></div>${weekRing(week)}</header>
+    ${rankChip(E.rank(S))}
     <section class="session">
       <div class="session-txt">
         <div class="row" style="justify-content:space-between;gap:10px"><span class="kicker">${kicker}</span>${S.active ? '' : `<button class="chgbtn" id="chg">${trainTpl ? 'Your pick · change' : 'Change session'}</button>`}</div>
@@ -552,21 +553,32 @@ function finishSession() {
   a.sess.mode = a.mode;
   const res = E.completeSession(S, a.sess);
   a.result = res; a.phase = 'sum'; save(); renderPlayer();
-  const lv = res.decisions.find(d => d.kind === 'levelup');
-  voice.say(`${L.line(lv ? 'doneUp' : 'done')} ${L.nice(S.profile.name)}`);
+  const lv = res.decisions.find(d => d.kind === 'levelup'), rk = res.rank;
+  const rankLine = rk.after.level > rk.before.level ? ` Level up. You're now level ${rk.after.level}.${rk.after.tierIdx > rk.before.tierIdx ? ` New rank. ${E.RANKS[rk.after.tierIdx].name}.` : ''}` : '';
+  voice.say(`${L.line(lv ? 'doneUp' : 'done')} ${L.nice(S.profile.name)}${rankLine}`);
 }
 function pSum() {
   const a = A(), last = S.sessions[S.sessions.length - 1];
   const reps = last.items.reduce((x, i) => x + (EX[i.id].type === 'reps' ? i.log.reduce((y, l) => y + l.v * (EX[i.id].uni ? 2 : 1), 0) : 0), 0);
   const secs = last.items.reduce((x, i) => x + (EX[i.id].type === 'hold' ? i.log.reduce((y, l) => y + l.v, 0) : 0), 0);
   const label = { levelup: 'Level up', progress: 'Progress', calibrated: 'Calibrated', ready: 'Almost there', maintain: 'Hold steady', ease: 'Eased', technique: 'Technique first', regress: 'Step back', swap: 'Swapped', skip: 'Skipped' };
-  shell(`<p class="eyebrow">Session complete · ${last.minutes} min</p><h2>What changes next time</h2>
+  const rk = a.result.rank, rb = rk && (a.rankShown ? rk.after : rk.before), tb = rb && E.RANKS[rb.tierIdx];
+  const stage = rk ? `<div class="rankstage" id="rs" style="--tc:${tb.col}"><div class="rs-em">${emblem(rb.level, rb.tierIdx, 96)}</div><div class="rs-body"><div class="rs-top"><b>${tb.name}</b><span class="rs-delta"></span><span class="rs-pct num">${Math.round((rb.total % 1) * 100)}%</span></div>${rankBar(rb.total % 1, tb.col, true)}<span class="rs-sub">Level ${rb.level} → ${rb.level + 1}</span></div></div>` : '';
+  shell(`<p class="eyebrow">Session complete · ${last.minutes} min</p>${stage}<h2>What changes next time</h2>
     <div class="row"><div class="grow"><div class="num" style="font-size:44px">${reps}</div><span class="small mut">quality reps</span></div><div class="grow"><div class="num" style="font-size:44px">${secs}s</div><span class="small mut">time under tension in holds</span></div><div class="grow"><div class="num" style="font-size:44px">${last.items.length}</div><span class="small mut">exercises</span></div></div>
     ${a.result.milestones.map(m => { const d = E.MILESTONES.find(x => x[0] === m); return `<div class="dec k-levelup"><b>Milestone: ${d[1]}</b><span class="small">${d[2]}</span></div>`; }).join('')}
     ${last.items.map(i => `<div class="dec k-${i.decision.kind}"><b>${label[i.decision.kind]} · ${esc(EX[i.id].name)}</b><span class="small">${esc(i.decision.text)}</span></div>`).join('')}
     ${last.finisher?.decision ? `<div class="dec"><b>Finisher</b><span class="small">${esc(last.finisher.decision)}</span></div>` : ''}`,
     `<button class="btn pri wide" id="ok" style="min-height:56px">Done</button>`);
   $('#ok').onclick = () => { S.active = null; trainTpl = null; save(); closePlayer(); location.hash = '#train'; };
+  if (rk && !a.rankShown) {
+    a.rankShown = true; save();
+    const root = $('#rs');
+    animateRank(root, rk.before.total, rk.after.total).then(() => {
+      if (rk.after.tierIdx !== rk.before.tierIdx) { root.querySelector('.rs-em').innerHTML = emblem(rk.after.level, rk.after.tierIdx, 96); root.querySelector('.rs-top b').textContent = E.RANKS[rk.after.tierIdx].name; root.style.setProperty('--tc', E.RANKS[rk.after.tierIdx].col); root.querySelectorAll('.rbar').forEach(b => b.style.setProperty('--tc', E.RANKS[rk.after.tierIdx].col)); }
+      if (rk.after.tierIdx > rk.before.tierIdx) rankUp(rk.after.tierIdx, rk.after.level);
+    });
+  }
 }
 function onTick() {
   const a = A(); if (!a || player.hidden) return;
@@ -674,9 +686,9 @@ function openExercise(id) {
 }
 
 // ---------------- Progress ----------------
-let progTab = 'overview';
+let progTab = 'rank';
 function viewProgress(sub = progTab) {
-  progTab = ['overview', 'compare', 'reports', 'milestones', 'history'].includes(sub) ? sub : 'overview';
+  progTab = ['rank', 'overview', 'compare', 'reports', 'milestones', 'history'].includes(sub) ? sub : 'rank';
   const tn = E.thenNow(S), week = E.weekOf(S);
   const weeks = [1, 2, 3, 4, 5, 6].filter(w => w <= week);
   const reports = weeks.map(w => E.weekReport(S, w));
@@ -696,6 +708,24 @@ function viewProgress(sub = progTab) {
       <div class="prios">${r.priorities.map(p => `<p>${esc(p)}</p>`).join('')}</div>
       <p class="tiny mut">${r.week < week ? `Applied to week ${r.week + 1}: ${S.adjust[r.week + 1]?.volume ? 'one set lighter' : 'volume unchanged'}${S.adjust[r.week + 1]?.techFocus?.length ? ', technique primer on ' + S.adjust[r.week + 1].techFocus.map(p => PATHS[p].name.toLowerCase()).join(', ') : ''}${S.adjust[r.week + 1]?.stall?.length ? ', extra set on ' + S.adjust[r.week + 1].stall.map(p => PATHS[p].name.toLowerCase()).join(', ') : ''}.` : `This report shapes week ${r.week + 1} when the week ends.`}</p></details>`;
   let body = '';
+  if (progTab === 'rank') {
+    const r = E.rank(S), log = S.rankLog || [];
+    const close = r.parts.filter(p => !p.top).sort((a, b) => b.frac - a.frac);
+    const toNext = r.nextTier ? Math.max(0, r.nextTier.min - 1 - r.total) : 0;
+    const spark = log.length >= 2 ? (() => { const W = 600, H = 120, v = log.map(x => x.total + 1), lo = Math.floor(Math.min(...v)), hi = Math.ceil(Math.max(...v)) + 0.001; const x = i => 8 + (W - 16) * i / (v.length - 1), y = t => H - 12 - (H - 24) * (t - lo) / (hi - lo); const pts = v.map((t, i) => `${x(i).toFixed(1)},${y(t).toFixed(1)}`).join(' ');
+      return `<svg viewBox="0 0 ${W} ${H}" class="rspark" preserveAspectRatio="none"><polygon points="8,${H - 12} ${pts} ${x(v.length - 1)},${H - 12}" fill="color-mix(in srgb, ${r.tier.col} 18%, transparent)"/><polyline points="${pts}" fill="none" stroke="${r.tier.col}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><div class="row" style="justify-content:space-between"><span class="tiny mut">${log[0].date}</span><span class="tiny mut">Level ${Math.floor(v[0])} → ${Math.floor(v[v.length - 1])}</span><span class="tiny mut">${log[log.length - 1].date}</span></div>`; })() : '<p class="small mut">Your level history draws itself after your next two sessions.</p>';
+    body = `<section class="rankhero" style="--tc:${r.tier.col}"><div class="rs-em">${emblem(r.level, r.tierIdx, 150, 'big')}</div>
+      <div class="rh-body"><h2 class="rh-tier">${r.tier.name}</h2><p class="rh-lv">Level ${r.level} of ${r.maxLevel}</p>
+      ${rankBar(r.frac, r.tier.col, true)}
+      <div class="rh-row"><span>${r.level >= r.maxLevel ? 'Top level reached' : `<b class="num">${Math.round(r.frac * 100)}%</b> to level ${r.level + 1}`}</span><span>${r.nextTier ? `${r.nextTier.name} in ${toNext.toFixed(1)} levels` : 'Top rank'}</span></div></div></section>
+      <p class="small mut tabnote" style="margin-top:14px">The bar fills when your targets climb and you bank mastery sessions. Every new step on a movement's ladder is worth a full level — and it only moves for real reps with real form.</p>
+      <div class="sechead" style="margin-top:26px"><h2>Closest to the next step</h2></div>
+      <div class="plist mlist">${close.map(p => `<button class="mrow" data-ex="${p.id}"><span class="mthumb">${demo(p.id)}</span><span class="mbody"><span class="mtop"><b>${PATHS[p.path].name}</b><span class="num mpct">${Math.round(p.frac * 100)}%</span></span>${rankBar(p.frac, r.tier.col)}<span class="tiny mut">Step ${p.step} of ${p.of} · next: ${esc(EX[p.next].name)}${p.ready ? ` · ${p.ready} of 3 mastery sessions` : ''}</span></span></button>`).join('')}
+        ${r.parts.filter(p => p.top).map(p => `<div class="mrow done"><span class="mthumb">${demo(p.id)}</span><span class="mbody"><span class="mtop"><b>${PATHS[p.path].name}</b><span class="pill good">Top step</span></span><span class="tiny mut">${esc(EX[p.id].name)} — keep owning it</span></span></div>`).join('')}</div>
+      <div class="sechead" style="margin-top:26px"><h2>Level history</h2></div><div class="panel">${spark}</div>
+      <div class="sechead" style="margin-top:26px"><h2>Ranks</h2><span class="small mut">${r.tierIdx + 1} of ${E.RANKS.length} reached</span></div>
+      <div class="road">${E.RANKS.map((t, k) => `<div class="rstep ${k < r.tierIdx ? 'got' : k === r.tierIdx ? 'cur' : ''}" style="--tc:${t.col}">${emblem(t.min, k, 52)}<span><b>${t.name}</b><span class="tiny mut">Level ${t.min}${E.RANKS[k + 1] ? `–${E.RANKS[k + 1].min - 1}` : '+'}</span></span>${k === r.tierIdx ? '<span class="pill acc">You</span>' : k < r.tierIdx ? '<span class="pill good">Reached</span>' : ''}</div>`).join('')}</div>`;
+  }
   if (progTab === 'overview') body = `<div class="kpis">${[[S.sessions.length, `sessions of ${planned} planned so far`], [ups, 'level-ups earned'], [weekReps.reduce((a, b) => a + b, 0), 'quality reps logged'], [techAll.length ? (techAll.reduce((a, b) => a + b) / techAll.length).toFixed(1) : '–', 'average form, out of 5']].map(([v, l]) => `<div class="kpi"><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div>
     <div class="split even">
       <section class="panel"><h3>Quality reps per week</h3><div class="vbars">${reports.map((r, k) => `<div><span class="num">${weekReps[k] || ''}</span><i style="height:${Math.max(3, weekReps[k] / maxReps * 100)}%"></i><em>W${r.week}</em></div>`).join('')}</div></section>
@@ -715,10 +745,10 @@ function viewProgress(sub = progTab) {
   if (progTab === 'milestones') body = `<p class="small mut tabnote">${got} of ${E.MILESTONES.length} earned. Earned by doing the work — never handed out.</p><div class="miles">${E.MILESTONES.map(([k, n, d]) => `<div class="mile ${S.milestones[k] ? 'got' : ''}"><i>${S.milestones[k] ? '✓' : ''}</i><b>${n}</b><span>${d}</span>${S.milestones[k] ? `<em>${S.milestones[k]}</em>` : ''}</div>`).join('')}</div>`;
   if (progTab === 'history') body = S.sessions.length ? `<p class="small mut tabnote">Tap a session to see every set.</p><div class="history">${[...S.sessions].reverse().map((s, k) => `<button class="hrow" data-s="${S.sessions.length - 1 - k}"><span class="num hd">${s.date.slice(8)}<small>${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+s.date.slice(5, 7) - 1]}</small></span><span class="grow"><b>${esc(s.templateName)}</b><span class="small mut">Week ${s.week} · ${s.mode === 'full' ? 'full' : s.mode === 'time' ? 'short on time' : 'recovery-aware'} · ${s.minutes || '–'} min</span></span>${s.items.some(i => i.decision?.kind === 'levelup') ? '<span class="pill acc">Level up</span>' : `<span class="pill">${s.items.length} exercises</span>`}</button>`).join('')}</div>` : '<div class="empty">No sessions yet.</div>';
   app.innerHTML = `<div class="wrap wide"><header class="pagehead"><div><p class="eyebrow">My progress · week ${week} of 6</p><h1>${S.sessions.length ? 'Here is what has changed.' : 'Your record starts with session one.'}</h1></div></header>
-    ${subnav('progress', [['overview', 'Overview'], ['compare', 'Then vs now'], ['reports', 'Reports', reports.length], ['milestones', 'Milestones', `${got}/${E.MILESTONES.length}`], ['history', 'History', S.sessions.length || '']], progTab)}
+    ${subnav('progress', [['rank', 'Rank'], ['overview', 'Overview'], ['compare', 'Then vs now'], ['reports', 'Reports', reports.length], ['milestones', 'Milestones', `${got}/${E.MILESTONES.length}`], ['history', 'History', S.sessions.length || '']], progTab)}
     <div class="tabbody">${body}</div></div>`;
   app.querySelectorAll('[data-s]').forEach(r => r.onclick = () => openSessionDetail(S.sessions[+r.dataset.s]));
-  app.querySelectorAll('.pb[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
+  app.querySelectorAll('.pb[data-ex], .mrow[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
   const fig = $('#techfig'); const pts = sessTech.map((v, i) => [i, v]).filter(p => p[1] != null);
   if (fig && pts.length >= 2) {
     const draw = () => { const W = fig.clientWidth, H = fig.clientHeight, pad = 24; const x = i => pad + (W - pad * 2) * (i / (sessTech.length - 1 || 1)), y = v => H - pad - (H - pad * 2) * ((v - 1) / 4);
@@ -756,6 +786,62 @@ async function downloadIcs() {
   } catch (err) { /* fall through */ }
   try { const u = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); const l = document.createElement('a'); l.href = u; l.download = filename; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); toast(`Downloaded ${ev.length} sessions — open the file to add them`); }
   catch { toast('Downloads are blocked here — try the app in your phone browser'); }
+}
+
+// ---------------- rank UI ----------------
+// Emblem: level number in a medallion; the ring's 9 segments light up one per rank reached, in that rank's colour.
+function emblem(level, tierIdx, size = 64, cls = '') {
+  const col = E.RANKS[tierIdx].col, n = E.RANKS.length, gap = 5, seg = 360 / n;
+  const arc = k => { const a0 = (k * seg + gap / 2 - 90) * Math.PI / 180, a1 = ((k + 1) * seg - gap / 2 - 90) * Math.PI / 180, r = 46;
+    return `M${50 + r * Math.cos(a0)} ${50 + r * Math.sin(a0)}A${r} ${r} 0 0 1 ${50 + r * Math.cos(a1)} ${50 + r * Math.sin(a1)}`; };
+  return `<svg class="emblem ${cls}" viewBox="0 0 100 100" width="${size}" height="${size}" style="--tc:${col}" role="img" aria-label="Level ${level}, ${E.RANKS[tierIdx].name}">
+    <defs><radialGradient id="eg${size}" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="#2a3f5c"/><stop offset="1" stop-color="#0e1a2b"/></radialGradient></defs>
+    ${Array.from({ length: n }, (_, k) => `<path d="${arc(k)}" fill="none" stroke="${k <= tierIdx ? E.RANKS[k].col : '#ffffff22'}" stroke-width="6" stroke-linecap="round"/>`).join('')}
+    <circle cx="50" cy="50" r="38" fill="url(#eg${size})"/><circle cx="50" cy="50" r="38" fill="none" stroke="${col}" stroke-width="2.5" opacity=".9"/>
+    <text x="50" y="${size >= 90 ? 61 : 63}" text-anchor="middle" class="elv" fill="#fff">${level}</text></svg>`;
+}
+function rankBar(frac, col, big = false) {
+  const p = Math.round(frac * 100);
+  return `<div class="rbar${big ? ' big' : ''}" style="--tc:${col}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><i class="rfill" style="width:${Math.max(2, p)}%"></i><span class="rticks"></span></div>`;
+}
+function rankChip(r) {
+  return `<a class="rankchip" href="#progress/rank" style="--tc:${r.tier.col}">${emblem(r.level, r.tierIdx, 60)}
+    <span class="rc-body"><span class="rc-top"><b class="rc-tier">${r.tier.name}</b><span class="rc-pct num">${r.level >= r.maxLevel ? 'Max' : Math.round(r.frac * 100) + '%'}</span></span>
+    ${rankBar(r.frac, r.tier.col)}<span class="rc-sub">${r.level >= r.maxLevel ? 'Top level reached' : `Level ${r.level} → ${r.level + 1}${r.nextTier ? ` · ${r.nextTier.name} at ${r.nextTier.min}` : ''}`}</span></span></a>`;
+}
+// Animates a rank card from one total to another; each whole level crossed gets its own moment.
+async function animateRank(root, from, to, { onLevel } = {}) {
+  const wait = ms => new Promise(r => setTimeout(r, reduceMotion.matches ? 0 : ms));
+  const fill = root.querySelector('.rfill'), lv = root.querySelector('.elv'), pct = root.querySelector('.rs-pct'), sub = root.querySelector('.rs-sub');
+  const set = (t, ms) => { const lvN = Math.floor(t) + 1, f = t - Math.floor(t); fill.style.transition = ms ? `width ${ms}ms cubic-bezier(.3,.7,.2,1)` : 'none'; fill.style.width = `${Math.max(2, f * 100)}%`; pct.textContent = Math.round(f * 100) + '%'; lv.textContent = lvN; sub.textContent = `Level ${lvN} → ${lvN + 1}`; };
+  set(from, 0); await wait(500);
+  if (to < from) { root.classList.add('dip'); set(to, 700); return; }
+  let t = from, guard = 0;
+  while (Math.floor(t) < Math.floor(to) && guard++ < 12) {
+    fill.style.transition = `width 650ms cubic-bezier(.3,.7,.2,1)`; fill.style.width = '100%'; pct.textContent = '100%';
+    await wait(700);
+    t = Math.floor(t) + 1; set(t, 0); lv.textContent = Math.floor(t) + 1;
+    root.classList.remove('pop'); void root.offsetWidth; root.classList.add('pop'); burst(root.querySelector('.rs-em'));
+    voice.beep(660, 90); setTimeout(() => voice.beep(990, 90), 110); setTimeout(() => voice.beep(1320, 180), 220);
+    onLevel?.(Math.floor(t) + 1); await wait(650);
+  }
+  const gain = to - Math.floor(to);
+  set(to, Math.round(400 + gain * 700));
+  const d = root.querySelector('.rs-delta'); if (d) { d.textContent = `+${Math.round((to - from) * 100)}%`; d.classList.add('on'); }
+}
+function burst(el) {
+  if (!el || reduceMotion.matches) return;
+  const b = document.createElement('span'); b.className = 'burst';
+  b.innerHTML = Array.from({ length: 18 }, (_, k) => `<i style="--a:${k * 20 + (k % 2) * 8}deg;--d:${60 + (k % 3) * 22}px"></i>`).join('');
+  el.appendChild(b); setTimeout(() => b.remove(), 1100);
+}
+function rankUp(tierIdx, level) {
+  const t = E.RANKS[tierIdx], o = document.createElement('div');
+  o.className = 'rankup'; o.style.setProperty('--tc', t.col);
+  o.innerHTML = `<div class="ru-in"><div class="ru-em">${emblem(level, tierIdx, 180, 'big')}</div><p class="ru-k">New rank</p><h2 class="ru-name">${t.name}</h2><p class="ru-sub">Level ${level}. ${E.RANKS[tierIdx + 1] ? `Next: ${E.RANKS[tierIdx + 1].name} at level ${E.RANKS[tierIdx + 1].min}.` : 'The top rank. Earned the hard way.'}</p><button class="btn pri big" id="ru-ok">Keep going</button></div>`;
+  document.body.appendChild(o); requestAnimationFrame(() => o.classList.add('on'));
+  setTimeout(() => burst(o.querySelector('.ru-em')), 350);
+  o.querySelector('#ru-ok').onclick = () => { o.classList.remove('on'); setTimeout(() => o.remove(), 300); };
 }
 
 // ---------------- cloud backup helpers ----------------
