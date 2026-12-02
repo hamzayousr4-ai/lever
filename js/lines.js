@@ -71,7 +71,8 @@ export function allSentences(names = ['Hamza']) {
   for (const p of Object.values(PROFILES)) add(cue(p.cueShallow));
   add(cue('Hips are sagging — squeeze your glutes')); add(cue('Hips too high — flatten out'));
   for (const n of names) [hey, nice, greet, proud].forEach(f => add(f(n)));
-  add('Level up.'); add('New rank.'); for (let n = 2; n <= 49; n++) add(`You're now level ${n}.`);
+  add('Level up.'); add('New rank.'); add('Rank up!');
+  for (const r of ['Beginner one', 'Beginner two', 'Intermediate one', 'Intermediate two', 'Intermediate three', 'Advanced one', 'Advanced two', 'Advanced three', 'Elite']) add(`${r}.`); for (let n = 2; n <= 49; n++) add(`You're now level ${n}.`);
   for (const r of ['Rookie', 'Prospect', 'Athlete', 'Contender', 'Challenger', 'Elite', 'Master', 'Grandmaster', 'Legend']) add(`${r}.`);
   return [...s];
 }

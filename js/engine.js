@@ -86,11 +86,30 @@ export const FOCI = {
   back: { name: 'Back & posture', note: 'Upper back, glutes and hamstrings get an extra set.', paths: ['row', 'hinge', 'hams'] }
 };
 // ---------- Rank: one level per ladder step earned across every movement; the bar is progress toward the next step ----------
-export const RANKS = [
-  { min: 1, name: 'Rookie', col: '#7d8a9c' }, { min: 7, name: 'Prospect', col: '#3d8fd6' }, { min: 13, name: 'Athlete', col: '#1fa39a' },
-  { min: 19, name: 'Contender', col: '#4caf50' }, { min: 25, name: 'Challenger', col: '#f2552c' }, { min: 31, name: 'Elite', col: '#d8344a' },
-  { min: 37, name: 'Master', col: '#8a4fd8' }, { min: 43, name: 'Grandmaster', col: '#46c2e0' }, { min: 49, name: 'Legend', col: '#d9a520' }
+// Ranks are skill standards (Beginner → Intermediate → Advanced → Elite, the split used across bodyweight
+// coaching). You hold a rank only when every area meets it. std = ladder step required in each area, in RANK_AREAS order.
+export const RANK_AREAS = [
+  { key: 'push', path: 'push', name: 'Push' }, { key: 'legs', path: 'squat', name: 'Legs' }, { key: 'core', path: 'core', name: 'Core' },
+  { key: 'back', path: 'row', name: 'Back' }, { key: 'overhead', path: 'vpush', name: 'Overhead' }
 ];
+export const RANKS = [
+  { name: 'Beginner I', say: 'Beginner one', metal: 'Iron', col: '#a3aebb', m: ['#e2e7ec', '#8a96a3', '#3b4550', '#b9c2cc'], std: [1, 1, 1, 1, 1] },
+  { name: 'Beginner II', say: 'Beginner two', metal: 'Bronze', col: '#de9158', m: ['#ffd9b5', '#c97b3f', '#5e2f12', '#e9a56f'], std: [2, 2, 2, 2, 1] },
+  { name: 'Intermediate I', say: 'Intermediate one', metal: 'Silver', col: '#cfd8e3', m: ['#ffffff', '#c5cfda', '#5f6c7b', '#e8edf2'], std: [3, 3, 3, 3, 2] },
+  { name: 'Intermediate II', say: 'Intermediate two', metal: 'Gold', col: '#f5c542', m: ['#fff6cc', '#f2c14e', '#8a5a0c', '#ffdb7a'], std: [4, 4, 3, 3, 2] },
+  { name: 'Intermediate III', say: 'Intermediate three', metal: 'Emerald', col: '#2fd39a', m: ['#d2fff0', '#2fd39a', '#0a5a3f', '#86f2cb'], std: [5, 5, 4, 4, 3] },
+  { name: 'Advanced I', say: 'Advanced one', metal: 'Sapphire', col: '#4a95ff', m: ['#dcefff', '#4a95ff', '#0f3580', '#92c3ff'], std: [6, 6, 4, 4, 4] },
+  { name: 'Advanced II', say: 'Advanced two', metal: 'Amethyst', col: '#ad72ff', m: ['#f3e3ff', '#a35bff', '#3f1280', '#d2a3ff'], std: [7, 7, 5, 5, 4] },
+  { name: 'Advanced III', say: 'Advanced three', metal: 'Ruby', col: '#ff4d6a', m: ['#ffdce3', '#ff3b5c', '#6e0a1e', '#ff94a8'], std: [8, 8, 5, 5, 5] },
+  { name: 'Elite', say: 'Elite', metal: 'Prismatic', col: '#ffd84a', m: ['#fff6b0', '#ff7ab6', '#3d4cff', '#7affd4'], std: [9, 9, 6, 6, 5] }
+];
+// Average rank gain per session over the last few sessions (for 'about N sessions away').
+export function pace(state) {
+  const log = state.rankLog || [], k = Math.min(8, log.length - 1);
+  if (k < 2) return 0.2;
+  const g = (log[log.length - 1].total - log[log.length - 1 - k].total) / k;
+  return clamp(g, 0.05, 1.5);
+}
 export function rank(state) {
   let total = 0, max = 0; const parts = [];
   for (const p of activePaths()) {
@@ -100,11 +119,16 @@ export function rank(state) {
     // within a step: 65% from your target climbing the range, 35% from mastery sessions banked (3 needed)
     const frac = top ? 0 : Math.min(0.99, 0.65 * clamp((T - lo) / Math.max(1, hi - lo), 0, 1) + 0.35 * clamp((ps.ready || 0) / 3, 0, 1));
     total += i + frac; max += lad.length - 1;
-    parts.push({ path: p, id, step: i + 1, of: lad.length, frac, top, ready: ps.ready || 0, next: top ? null : lad[i + 1] });
+    parts.push({ path: p, id, step: i + 1, of: lad.length, frac, top, ready: ps.ready || 0, next: top ? null : lad[i + 1], target: T, hi: range(state, id)[1] });
   }
   const level = Math.floor(total) + 1, maxLevel = max + 1;
-  const ti = RANKS.reduce((k, r, n) => level >= r.min ? n : k, 0);
-  return { total: +total.toFixed(3), level, frac: level >= maxLevel ? 1 : total - Math.floor(total), maxLevel, tier: RANKS[ti], tierIdx: ti, nextTier: RANKS[ti + 1] || null, parts };
+  const stepIn = path => parts.find(x => x.path === path) || { step: 1, frac: 0 };
+  const meets = k => RANK_AREAS.every((a, i) => stepIn(a.path).step >= RANKS[k].std[i]);
+  let ti = 0; for (let k = 1; k < RANKS.length; k++) { if (meets(k)) ti = k; else break; }
+  const nt = RANKS[ti + 1] || null;
+  const reqs = nt ? RANK_AREAS.map((a, i) => { const p = stepIn(a.path), need = nt.std[i], lad = ladderFor(a.path);
+    return { area: a.name, path: a.path, need, needId: lad[need - 1], step: p.step, id: p.id, frac: p.frac, met: p.step >= need, left: Math.max(0, need - p.step - p.frac) }; }) : [];
+  return { total: +total.toFixed(3), level, frac: level >= maxLevel ? 1 : total - Math.floor(total), maxLevel, tier: RANKS[ti], tierIdx: ti, nextTier: nt, reqs, met: reqs.filter(r => r.met).length, parts };
 }
 
 export const focusOf = state => FOCI[state.profile.focus] ? state.profile.focus : 'balanced';
@@ -423,7 +447,7 @@ export function completeSession(state, sess) {
   const rankAfter = rank(state);
   record.rank = rankAfter.total;
   state.rankLog = state.rankLog || [];
-  state.rankLog.push({ date: record.date, total: rankAfter.total });
+  state.rankLog.push({ date: record.date, total: rankAfter.total, tier: rankAfter.tierIdx });
   state.sessions.push(record);
   const newly = checkMilestones(state);
   return { decisions, milestones: newly, rank: { before: { total: rankBefore.total, level: rankBefore.level, tierIdx: rankBefore.tierIdx }, after: { total: rankAfter.total, level: rankAfter.level, tierIdx: rankAfter.tierIdx } } };

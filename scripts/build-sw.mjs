@@ -30,7 +30,7 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json(); } catch { d = { title: 'Lever', body: e.data ? e.data.text() : 'Time to train' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Lever', { body: d.body || 'Time to train.', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'lever-train', data: { url: './#train' } }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Lever', { body: d.body || 'Time to train.', icon: d.icon || 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: d.tag || 'lever-train', renotify: true, data: { url: d.url || './#train' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

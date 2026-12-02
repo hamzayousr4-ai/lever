@@ -14,8 +14,11 @@ export function register() {
 const b64ToBytes = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map(c => c.charCodeAt(0))); };
 const pushSupported = () => !framed() && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
+// A small rank snapshot travels with the subscription so reminders can say something true and specific.
+let rankSnap = null;
+export function setRankSnapshot(fn) { rankSnap = fn; }
 function payload(S, sub) {
-  return { subscription: sub, days: S.profile.days, time: S.settings.time || '16:30', tz: Intl.DateTimeFormat().resolvedOptions().timeZone, name: S.profile.name, minutes: S.profile.minutes };
+  return { subscription: sub, days: S.profile.days, time: S.settings.time || '16:30', tz: Intl.DateTimeFormat().resolvedOptions().timeZone, name: S.profile.name, minutes: S.profile.minutes, rank: rankSnap ? rankSnap(S) : null };
 }
 
 export async function enablePush(S) {
@@ -43,9 +46,9 @@ export async function syncPush(S) {
   const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (!sub) return;
   await fetch(`${API}/subscribe`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload(S, sub)) });
 }
-export async function testPush() {
+export async function testPush(S) {
   const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (!sub) throw new Error('none');
-  const r = await fetch(`${API}/subscribe?test=1`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subscription: sub, test: true }) });
+  const r = await fetch(`${API}/subscribe?test=1`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(S ? payload(S, sub) : { subscription: sub }), test: true }) });
   if (!r.ok) throw new Error('server');
 }
 
@@ -73,7 +76,7 @@ export function renderPanel(el, S, { save, toast, rerender, openSheet }) {
     }
     save(); rerender();
   });
-  el.querySelector('#pwa-test')?.addEventListener('click', async () => { try { await testPush(); toast('Test sent — it should arrive in a few seconds'); } catch { toast('Could not send a test'); } });
+  el.querySelector('#pwa-test')?.addEventListener('click', async () => { try { await testPush(S); toast('Test sent — it should arrive in a few seconds'); } catch { toast('Could not send a test'); } });
   document.addEventListener('lever-installable', () => rerender(), { once: true });
 }
 

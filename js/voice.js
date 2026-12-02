@@ -99,6 +99,46 @@ function fallback(text) {
     } catch { res(); }
   });
 }
+// Rank-up ceremony sounds: a rising charge, then an impact (sub drop + struck metal + major chord).
+export function charge(sec = 1.3) {
+  try { navigator.vibrate?.([15, 90, 20, 70, 25, 50, 30, 35, 40, 20, 50]); } catch {}
+  if (!settings.sounds) return;
+  try {
+    unlock(); const t = ctx.currentTime, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(880, t + sec);
+    f.type = 'lowpass'; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(5000, t + sec); f.Q.value = 6;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + sec * 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + sec + 0.05);
+    o.connect(f); f.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + sec + 0.1);
+  } catch {}
+}
+export function impact() {
+  try { navigator.vibrate?.([90, 40, 140]); } catch {}
+  if (!settings.sounds) return;
+  try {
+    unlock(); const t = ctx.currentTime, out = ctx.createGain(); out.gain.value = 0.9; out.connect(ctx.destination);
+    const b = ctx.createOscillator(), bg = ctx.createGain(); b.type = 'sine'; b.frequency.setValueAtTime(110, t); b.frequency.exponentialRampToValueAtTime(38, t + 0.5);
+    bg.gain.setValueAtTime(0.5, t); bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.7); b.connect(bg); bg.connect(out); b.start(t); b.stop(t + 0.75);
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((fr, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = fr;
+      g.gain.setValueAtTime(0.0001, t + 0.04 + i * 0.03); g.gain.exponentialRampToValueAtTime(0.07, t + 0.08 + i * 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + 1.9); });
+  } catch {}
+  clank(true);
+}
+// A struck-steel 'clank' for level-ups: inharmonic partials with a fast decay, plus a short noise tick.
+export function clank(big = false) {
+  try { navigator.vibrate?.(big ? [30, 40, 60] : [25, 20, 25]); } catch {}
+  if (!settings.sounds) return;
+  try {
+    unlock(); const t = ctx.currentTime, out = ctx.createGain(); out.gain.value = big ? 0.22 : 0.16; out.connect(ctx.destination);
+    for (const [f, d, v] of [[392, 0.9, 1], [1043, 0.55, 0.6], [1797, 0.35, 0.45], [2719, 0.22, 0.3]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * (big ? 0.8 : 1);
+      g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.05);
+    }
+    const n = ctx.createBufferSource(), buf = ctx.createBuffer(1, ctx.sampleRate * 0.04, ctx.sampleRate), ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / ch.length);
+    const ng = ctx.createGain(); ng.gain.value = 0.5; n.buffer = buf; n.connect(ng); ng.connect(out); n.start(t);
+  } catch {}
+}
 export function beep(freq = 880, ms = 120, vol = 0.12) {
   try { navigator.vibrate?.(ms >= 150 ? [40, 30, 40] : 15); } catch {}
   if (!settings.sounds) return;

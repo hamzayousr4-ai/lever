@@ -84,6 +84,7 @@ function chipGroup(name, opts, val, multi = false) {
   return `<div class="chips" data-group="${name}">${opts.map(([v, l]) => `<button type="button" class="chip" data-v="${v}" aria-pressed="${multi ? !!val[v] : String(val) === String(v)}">${l}</button>`).join('')}</div>`;
 }
 function onboarding(step) {
+  lastHash = null;
   const steps = [
     () => `<p class="eyebrow">Lever · six weeks of bodyweight training</p>
       <h1 style="margin:10px 0 14px">Hamza, train like you have a coach in your pocket.</h1>
@@ -552,9 +553,10 @@ function finishSession() {
   a.sess.minutes = Math.round((Date.now() - a.started) / 60000);
   a.sess.mode = a.mode;
   const res = E.completeSession(S, a.sess);
+  pwa.syncPush(S).catch(() => {});
   a.result = res; a.phase = 'sum'; save(); renderPlayer();
   const lv = res.decisions.find(d => d.kind === 'levelup'), rk = res.rank;
-  const rankLine = rk.after.level > rk.before.level ? ` Level up. You're now level ${rk.after.level}.${rk.after.tierIdx > rk.before.tierIdx ? ` New rank. ${E.RANKS[rk.after.tierIdx].name}.` : ''}` : '';
+  const rankLine = rk.after.level > rk.before.level ? ` Level up. You're now level ${rk.after.level}.` : '';
   voice.say(`${L.line(lv ? 'doneUp' : 'done')} ${L.nice(S.profile.name)}${rankLine}`);
 }
 function pSum() {
@@ -563,7 +565,10 @@ function pSum() {
   const secs = last.items.reduce((x, i) => x + (EX[i.id].type === 'hold' ? i.log.reduce((y, l) => y + l.v, 0) : 0), 0);
   const label = { levelup: 'Level up', progress: 'Progress', calibrated: 'Calibrated', ready: 'Almost there', maintain: 'Hold steady', ease: 'Eased', technique: 'Technique first', regress: 'Step back', swap: 'Swapped', skip: 'Skipped' };
   const rk = a.result.rank, rb = rk && (a.rankShown ? rk.after : rk.before), tb = rb && E.RANKS[rb.tierIdx];
-  const stage = rk ? `<div class="rankstage" id="rs" style="--tc:${tb.col}"><div class="rs-em">${emblem(rb.level, rb.tierIdx, 96)}</div><div class="rs-body"><div class="rs-top"><b>${tb.name}</b><span class="rs-delta"></span><span class="rs-pct num">${Math.round((rb.total % 1) * 100)}%</span></div>${rankBar(rb.total % 1, tb.col, true)}<span class="rs-sub">Level ${rb.level} → ${rb.level + 1}</span></div></div>` : '';
+  const stage = rk ? `<div class="rstage" id="rs" style="--tc:${tb.col}"><span class="rs-badge">${badge(rb.tierIdx, rb.level, 96, { shine: true })}</span>
+    <span class="rs-body"><span class="rs-top"><b class="rs-name">${tb.name}</b><span class="rs-lvtag">Level <b class="rs-lv num">${rb.level}</b></span></span>
+    <span class="rbar big"><i class="rfill rs-fill" style="width:${Math.max(3, (rb.total % 1) * 100)}%"><b class="rspark"></b></i></span>
+    <span class="rs-foot"><span class="rs-sub">Level ${rb.level} → ${rb.level + 1}</span><span class="rs-delta"></span><span class="rs-pct num">${Math.round((rb.total % 1) * 100)}%</span></span></span></div>` : '';
   shell(`<p class="eyebrow">Session complete · ${last.minutes} min</p>${stage}<h2>What changes next time</h2>
     <div class="row"><div class="grow"><div class="num" style="font-size:44px">${reps}</div><span class="small mut">quality reps</span></div><div class="grow"><div class="num" style="font-size:44px">${secs}s</div><span class="small mut">time under tension in holds</span></div><div class="grow"><div class="num" style="font-size:44px">${last.items.length}</div><span class="small mut">exercises</span></div></div>
     ${a.result.milestones.map(m => { const d = E.MILESTONES.find(x => x[0] === m); return `<div class="dec k-levelup"><b>Milestone: ${d[1]}</b><span class="small">${d[2]}</span></div>`; }).join('')}
@@ -574,10 +579,7 @@ function pSum() {
   if (rk && !a.rankShown) {
     a.rankShown = true; save();
     const root = $('#rs');
-    animateRank(root, rk.before.total, rk.after.total).then(() => {
-      if (rk.after.tierIdx !== rk.before.tierIdx) { root.querySelector('.rs-em').innerHTML = emblem(rk.after.level, rk.after.tierIdx, 96); root.querySelector('.rs-top b').textContent = E.RANKS[rk.after.tierIdx].name; root.style.setProperty('--tc', E.RANKS[rk.after.tierIdx].col); root.querySelectorAll('.rbar').forEach(b => b.style.setProperty('--tc', E.RANKS[rk.after.tierIdx].col)); }
-      if (rk.after.tierIdx > rk.before.tierIdx) rankUp(rk.after.tierIdx, rk.after.level);
-    });
+    animateRank(root, rk.before.total, rk.after.total, rk.before.tierIdx, rk.after.tierIdx).then(() => { if (rk.after.tierIdx > rk.before.tierIdx) setTimeout(() => rankUp(rk.after.tierIdx, rk.after.level), 400); });
   }
 }
 function onTick() {
@@ -711,20 +713,26 @@ function viewProgress(sub = progTab) {
   if (progTab === 'rank') {
     const r = E.rank(S), log = S.rankLog || [];
     const close = r.parts.filter(p => !p.top).sort((a, b) => b.frac - a.frac);
-    const toNext = r.nextTier ? Math.max(0, r.nextTier.min - 1 - r.total) : 0;
     const spark = log.length >= 2 ? (() => { const W = 600, H = 120, v = log.map(x => x.total + 1), lo = Math.floor(Math.min(...v)), hi = Math.ceil(Math.max(...v)) + 0.001; const x = i => 8 + (W - 16) * i / (v.length - 1), y = t => H - 12 - (H - 24) * (t - lo) / (hi - lo); const pts = v.map((t, i) => `${x(i).toFixed(1)},${y(t).toFixed(1)}`).join(' ');
-      return `<svg viewBox="0 0 ${W} ${H}" class="rspark" preserveAspectRatio="none"><polygon points="8,${H - 12} ${pts} ${x(v.length - 1)},${H - 12}" fill="color-mix(in srgb, ${r.tier.col} 18%, transparent)"/><polyline points="${pts}" fill="none" stroke="${r.tier.col}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><div class="row" style="justify-content:space-between"><span class="tiny mut">${log[0].date}</span><span class="tiny mut">Level ${Math.floor(v[0])} → ${Math.floor(v[v.length - 1])}</span><span class="tiny mut">${log[log.length - 1].date}</span></div>`; })() : '<p class="small mut">Your level history draws itself after your next two sessions.</p>';
-    body = `<section class="rankhero" style="--tc:${r.tier.col}"><div class="rs-em">${emblem(r.level, r.tierIdx, 150, 'big')}</div>
-      <div class="rh-body"><h2 class="rh-tier">${r.tier.name}</h2><p class="rh-lv">Level ${r.level} of ${r.maxLevel}</p>
-      ${rankBar(r.frac, r.tier.col, true)}
-      <div class="rh-row"><span>${r.level >= r.maxLevel ? 'Top level reached' : `<b class="num">${Math.round(r.frac * 100)}%</b> to level ${r.level + 1}`}</span><span>${r.nextTier ? `${r.nextTier.name} in ${toNext.toFixed(1)} levels` : 'Top rank'}</span></div></div></section>
-      <p class="small mut tabnote" style="margin-top:14px">The bar fills when your targets climb and you bank mastery sessions. Every new step on a movement's ladder is worth a full level — and it only moves for real reps with real form.</p>
-      <div class="sechead" style="margin-top:26px"><h2>Closest to the next step</h2></div>
-      <div class="plist mlist">${close.map(p => `<button class="mrow" data-ex="${p.id}"><span class="mthumb">${demo(p.id)}</span><span class="mbody"><span class="mtop"><b>${PATHS[p.path].name}</b><span class="num mpct">${Math.round(p.frac * 100)}%</span></span>${rankBar(p.frac, r.tier.col)}<span class="tiny mut">Step ${p.step} of ${p.of} · next: ${esc(EX[p.next].name)}${p.ready ? ` · ${p.ready} of 3 mastery sessions` : ''}</span></span></button>`).join('')}
-        ${r.parts.filter(p => p.top).map(p => `<div class="mrow done"><span class="mthumb">${demo(p.id)}</span><span class="mbody"><span class="mtop"><b>${PATHS[p.path].name}</b><span class="pill good">Top step</span></span><span class="tiny mut">${esc(EX[p.id].name)} — keep owning it</span></span></div>`).join('')}</div>
-      <div class="sechead" style="margin-top:26px"><h2>Level history</h2></div><div class="panel">${spark}</div>
-      <div class="sechead" style="margin-top:26px"><h2>Ranks</h2><span class="small mut">${r.tierIdx + 1} of ${E.RANKS.length} reached</span></div>
-      <div class="road">${E.RANKS.map((t, k) => `<div class="rstep ${k < r.tierIdx ? 'got' : k === r.tierIdx ? 'cur' : ''}" style="--tc:${t.col}">${emblem(t.min, k, 52)}<span><b>${t.name}</b><span class="tiny mut">Level ${t.min}${E.RANKS[k + 1] ? `–${E.RANKS[k + 1].min - 1}` : '+'}</span></span>${k === r.tierIdx ? '<span class="pill acc">You</span>' : k < r.tierIdx ? '<span class="pill good">Reached</span>' : ''}</div>`).join('')}</div>`;
+      return `<svg viewBox="0 0 ${W} ${H}" class="rspark-line" preserveAspectRatio="none"><polygon points="8,${H - 12} ${pts} ${x(v.length - 1)},${H - 12}" fill="color-mix(in srgb, ${r.tier.col} 18%, transparent)"/><polyline points="${pts}" fill="none" stroke="${r.tier.col}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><div class="row" style="justify-content:space-between"><span class="tiny mut">${log[0].date}</span><span class="tiny mut">Level ${Math.floor(v[0])} → ${Math.floor(v[v.length - 1])}</span><span class="tiny mut">${log[log.length - 1].date}</span></div>`; })() : '<p class="small mut">Your level history draws itself after your next two sessions.</p>';
+    const nx = r.nextTier, lvlSess = Math.max(1, Math.ceil((1 - r.frac) / E.pace(S)));
+    body = `<section class="rhero" style="--tc:${r.tier.col}"><div class="rh-glow"></div>
+      <div class="rh-badge">${badge(r.tierIdx, r.level, 190, { shine: true, cls: 'hero' })}</div>
+      <div class="rh-info"><p class="rh-k">${r.tier.metal} crest · rank ${r.tierIdx + 1} of ${E.RANKS.length}</p><h2 class="rh-name">${r.tier.name}</h2>
+        <p class="rh-desc">${nx ? `Every area meets the ${r.tier.name} standard.` : 'Every area meets the Elite standard.'}</p>
+        <div class="rh-lvrow"><span class="rh-lv">Level <b class="num">${r.level}</b> of ${r.maxLevel}</span><span class="rh-lv">Level ${r.level + 1} in about <b class="num">${lvlSess}</b> session${lvlSess > 1 ? 's' : ''}</span></div>
+        ${rankBar(r.frac, r.tier.col, true)}
+        <div class="rh-row"><span><b class="num">${r.level >= r.maxLevel ? 'Max' : Math.round(r.frac * 100) + '%'}</b> ${r.level >= r.maxLevel ? '' : `to level ${r.level + 1}`}</span><span>A good session ≈ <b class="num">+${Math.round(E.pace(S) * 100)}%</b></span></div></div></section>
+      ${nx ? `<section class="rnext" style="--tc:${nx.col}"><div class="rn-head"><div class="rn-badge">${badge(r.tierIdx + 1, r.tierIdx + 2, 96, { locked: true })}<span class="rn-lock"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span></div>
+        <div class="rn-body"><p class="rn-k">Next rank</p><h3>${nx.name}</h3><p class="rn-when">${pips(r)}<span><b class="num">${r.met}</b> of ${E.RANK_AREAS.length} standards met</span></p></div></div>
+        <ul class="reqs">${r.reqs.map(q => `<li class="${q.met ? 'met' : ''}"><span class="rq-ic">${q.met ? '✓' : ''}</span><span class="rq-body"><span class="rq-top"><b>${q.area}</b><span>${esc(EX[q.needId].name)}</span></span>${q.met ? '' : `<span class="tiny">You: ${esc(EX[q.id].name)} · ${q.need - q.step} step${q.need - q.step > 1 ? 's' : ''} to go</span>${rankBar(Math.min(1, (q.step - 1 + q.frac) / Math.max(1, q.need - 1)), nx.col)}`}</span></li>`).join('')}</ul></section>
+      <div class="sechead" style="margin-top:26px"><h2>Fastest way there</h2><span class="small mut">What to do next in each area</span></div>
+      <div class="fastlist">${fastest(r)}</div>` : ''}
+      <div class="sechead" style="margin-top:28px"><h2>All ranks</h2><span class="small mut">${r.tierIdx + 1} of ${E.RANKS.length} reached</span></div>
+      <div class="road">${E.RANKS.map((t, k) => `<div class="rstep ${k < r.tierIdx ? 'got' : k === r.tierIdx ? 'cur' : 'lock'}" style="--tc:${t.col}">${badge(k, k + 1, 78, { locked: k > r.tierIdx })}<b>${t.name}</b><span class="tiny">${t.metal}</span><span class="rs-std">${E.RANK_AREAS.map((a, i) => `<i>${a.name}</i>${esc(EX[ladderFor(a.path)[t.std[i] - 1]].name).replace(/\s*\(.*?\)/g, '')}`).join('<br>')}</span></div>`).join('')}</div>
+      <div class="sechead" style="margin-top:28px"><h2>Every movement</h2></div>
+      <div class="plist mlist">${r.parts.slice().sort((a, b) => (b.top ? -1 : b.frac) - (a.top ? -1 : a.frac)).map(p => p.top ? `<div class="mrow done"><span class="mthumb">${demo(p.id)}</span><span class="mbody"><span class="mtop"><b>${PATHS[p.path].name}</b><span class="pill good">Top step</span></span><span class="tiny mut">${esc(EX[p.id].name)}</span></span></div>` : `<button class="mrow" data-ex="${p.id}"><span class="mthumb">${demo(p.id)}</span><span class="mbody"><span class="mtop"><b>${PATHS[p.path].name}</b><span class="num mpct">${Math.round(p.frac * 100)}%</span></span>${rankBar(p.frac, r.tier.col)}<span class="tiny mut">Step ${p.step} of ${p.of} · next: ${esc(EX[p.next].name)}</span></span></button>`).join('')}</div>
+      <div class="sechead" style="margin-top:28px"><h2>Level history</h2></div><div class="panel">${spark}</div>`;
   }
   if (progTab === 'overview') body = `<div class="kpis">${[[S.sessions.length, `sessions of ${planned} planned so far`], [ups, 'level-ups earned'], [weekReps.reduce((a, b) => a + b, 0), 'quality reps logged'], [techAll.length ? (techAll.reduce((a, b) => a + b) / techAll.length).toFixed(1) : '–', 'average form, out of 5']].map(([v, l]) => `<div class="kpi"><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div>
     <div class="split even">
@@ -748,7 +756,7 @@ function viewProgress(sub = progTab) {
     ${subnav('progress', [['rank', 'Rank'], ['overview', 'Overview'], ['compare', 'Then vs now'], ['reports', 'Reports', reports.length], ['milestones', 'Milestones', `${got}/${E.MILESTONES.length}`], ['history', 'History', S.sessions.length || '']], progTab)}
     <div class="tabbody">${body}</div></div>`;
   app.querySelectorAll('[data-s]').forEach(r => r.onclick = () => openSessionDetail(S.sessions[+r.dataset.s]));
-  app.querySelectorAll('.pb[data-ex], .mrow[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
+  app.querySelectorAll('.pb[data-ex], .mrow[data-ex], .fast[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
   const fig = $('#techfig'); const pts = sessTech.map((v, i) => [i, v]).filter(p => p[1] != null);
   if (fig && pts.length >= 2) {
     const draw = () => { const W = fig.clientWidth, H = fig.clientHeight, pad = 24; const x = i => pad + (W - pad * 2) * (i / (sessTech.length - 1 || 1)), y = v => H - pad - (H - pad * 2) * ((v - 1) / 4);
@@ -789,59 +797,186 @@ async function downloadIcs() {
 }
 
 // ---------------- rank UI ----------------
-// Emblem: level number in a medallion; the ring's 9 segments light up one per rank reached, in that rank's colour.
-function emblem(level, tierIdx, size = 64, cls = '') {
-  const col = E.RANKS[tierIdx].col, n = E.RANKS.length, gap = 5, seg = 360 / n;
-  const arc = k => { const a0 = (k * seg + gap / 2 - 90) * Math.PI / 180, a1 = ((k + 1) * seg - gap / 2 - 90) * Math.PI / 180, r = 46;
-    return `M${50 + r * Math.cos(a0)} ${50 + r * Math.sin(a0)}A${r} ${r} 0 0 1 ${50 + r * Math.cos(a1)} ${50 + r * Math.sin(a1)}`; };
-  return `<svg class="emblem ${cls}" viewBox="0 0 100 100" width="${size}" height="${size}" style="--tc:${col}" role="img" aria-label="Level ${level}, ${E.RANKS[tierIdx].name}">
-    <defs><radialGradient id="eg${size}" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="#2a3f5c"/><stop offset="1" stop-color="#0e1a2b"/></radialGradient></defs>
-    ${Array.from({ length: n }, (_, k) => `<path d="${arc(k)}" fill="none" stroke="${k <= tierIdx ? E.RANKS[k].col : '#ffffff22'}" stroke-width="6" stroke-linecap="round"/>`).join('')}
-    <circle cx="50" cy="50" r="38" fill="url(#eg${size})"/><circle cx="50" cy="50" r="38" fill="none" stroke="${col}" stroke-width="2.5" opacity=".9"/>
-    <text x="50" y="${size >= 90 ? 61 : 63}" text-anchor="middle" class="elv" fill="#fff">${level}</text></svg>`;
+// Nine crests, each a different metal and each more elaborate than the last, so the next one is always worth chasing.
+let BID = 0;
+const BADGE = [
+  { shape: 'circle', chev: 0 }, { shape: 'circle', chev: 1 }, { shape: 'shield', chev: 2 },
+  { shape: 'shield', wings: 'm' }, { shape: 'hex', wings: 'm', chev: 1 }, { shape: 'hex', wings: 'l' },
+  { shape: 'hex', wings: 'l', laurel: true }, { shape: 'star', wings: 'l', laurel: true, crown: true },
+  { shape: 'star', wings: 'xl', laurel: true, crown: true, halo: true }
+];
+const C = [70, 72];
+const poly = (n, r, rot = -90, r2) => Array.from({ length: n * (r2 ? 2 : 1) }, (_, k) => { const rr = r2 && k % 2 ? r2 : r, a = (rot + k * 360 / (n * (r2 ? 2 : 1))) * Math.PI / 180; return `${(C[0] + rr * Math.cos(a)).toFixed(1)},${(C[1] + rr * Math.sin(a)).toFixed(1)}`; }).join(' ');
+const SHAPES = {
+  circle: s => `<circle cx="70" cy="72" r="${42 * s}"/>`,
+  shield: s => `<path transform="translate(70 72) scale(${s}) translate(-70 -72)" d="M70 26L108 39V70C108 96 91 113 70 121C49 113 32 96 32 70V39Z"/>`,
+  hex: s => `<polygon points="${poly(6, 47 * s)}"/>`,
+  star: s => `<polygon points="${poly(8, 50 * s, -90, 41 * s)}" stroke-linejoin="round"/>`
+};
+const WING = 'M40 56C28 48 16 38 8 23C21 28 33 36 43 46ZM39 69C25 65 11 57 2 44C17 46 30 52 43 60ZM40 82C28 81 15 77 6 67C19 66 30 69 43 74Z';
+function badge(k, level, size = 64, { locked = false, shine = false, cls = '' } = {}) {
+  const t = E.RANKS[k], b = BADGE[k], m = t.m, id = 'bd' + (++BID);
+  const grad = `<linearGradient id="${id}m" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${m[0]}"/><stop offset=".34" stop-color="${m[1]}"/><stop offset=".55" stop-color="${m[3]}"/><stop offset=".8" stop-color="${m[2]}"/><stop offset="1" stop-color="${m[1]}"/></linearGradient>
+    <radialGradient id="${id}f" cx="50%" cy="32%" r="75%"><stop offset="0" stop-color="#26354a"/><stop offset="1" stop-color="#0a121e"/></radialGradient>
+    <clipPath id="${id}c">${SHAPES[b.shape](1)}</clipPath>
+    <linearGradient id="${id}s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`;
+  const ws = { m: 1, l: 1.14, xl: 1.3 }[b.wings];
+  const wings = b.wings ? `<g fill="url(#${id}m)" stroke="${m[2]}" stroke-width="1.2" stroke-linejoin="round"><path d="${WING}" transform="translate(43 64) scale(${ws}) translate(-43 -64)"/><path d="${WING}" transform="matrix(-1 0 0 1 140 0) translate(43 64) scale(${ws}) translate(-43 -64)"/></g>` : '';
+  const leaves = b.laurel ? (() => { let s = ''; for (const side of [1, -1]) for (let i = 0; i < 6; i++) { const a = (side > 0 ? 100 + i * 17 : 80 - i * 17) * Math.PI / 180, x = C[0] + 54 * Math.cos(a), y = C[1] + 54 * Math.sin(a), r = (a * 180 / Math.PI) + (side > 0 ? 70 : 110); s += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="8" ry="3.4" transform="rotate(${r.toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})"/>`; } return `<g fill="url(#${id}m)" stroke="${m[2]}" stroke-width=".8">${s}</g>`; })() : '';
+  const crown = b.crown ? `<g><path d="M52 31L49 13L60 22L70 6L80 22L91 13L88 31Z" fill="url(#${id}m)" stroke="${m[2]}" stroke-width="1.2" stroke-linejoin="round"/><circle cx="49" cy="13" r="2.6" fill="${t.col}"/><circle cx="70" cy="6" r="3.2" fill="#fff"/><circle cx="91" cy="13" r="2.6" fill="${t.col}"/></g>` : '';
+  const halo = b.halo ? `<g class="bhalo" style="transform-origin:70px 72px">${Array.from({ length: 16 }, (_, i) => `<path d="M70 72L${(70 + 70 * Math.cos((i * 22.5 - 3) * Math.PI / 180)).toFixed(1)} ${(72 + 70 * Math.sin((i * 22.5 - 3) * Math.PI / 180)).toFixed(1)}L${(70 + 70 * Math.cos((i * 22.5 + 3) * Math.PI / 180)).toFixed(1)} ${(72 + 70 * Math.sin((i * 22.5 + 3) * Math.PI / 180)).toFixed(1)}Z" fill="${t.col}" opacity="${i % 2 ? .18 : .32}"/>`).join('')}</g>` : '';
+  const chev = b.chev ? Array.from({ length: b.chev }, (_, i) => `<path d="M62 ${91 + i * 6}L70 ${96 + i * 6}L78 ${91 + i * 6}" fill="none" stroke="url(#${id}m)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`).join('') : '';
+  const ny = b.chev ? 81 : 88, fs = b.chev ? (String(level).length > 1 ? 36 : 40) : (String(level).length > 1 ? 42 : 46);
+  return `<svg class="bdg t${k}${locked ? ' locked' : ''} ${cls}" viewBox="0 0 140 140" width="${size}" height="${size}" role="img" aria-label="${t.name} crest, level ${level}"><defs>${grad}</defs>
+    ${halo}${wings}${leaves}
+    <g fill="url(#${id}m)" stroke="${m[2]}" stroke-width="2.4">${SHAPES[b.shape](1)}</g>
+    <g fill="none" stroke="${m[0]}" stroke-opacity=".75" stroke-width="1.4">${SHAPES[b.shape](0.93)}</g>
+    <g fill="url(#${id}f)" stroke="${m[2]}" stroke-width="1.6">${SHAPES[b.shape](0.76)}</g>
+    <g fill="${t.col}" opacity=".16">${SHAPES[b.shape](0.76)}</g>
+    <ellipse cx="62" cy="54" rx="22" ry="11" fill="#fff" opacity=".07"/>
+    ${chev}${crown}
+    <text x="70" y="${ny}" text-anchor="middle" class="blv" font-size="${fs}">${level}</text>
+    ${shine ? `<g clip-path="url(#${id}c)"><rect x="-60" y="0" width="40" height="140" fill="url(#${id}s)" transform="skewX(-18)"><animate attributeName="x" values="-80;200;200" keyTimes="0;.45;1" dur="4.5s" repeatCount="indefinite"/></rect></g>` : ''}</svg>`;
+}
+// Five pips: one per area that already meets the next rank's standard.
+function pips(r) {
+  const n = E.RANK_AREAS.length, on = r.nextTier ? r.met : n;
+  return `<span class="pips" style="--tc:${r.tier.col}" aria-label="${on} of ${n} standards met${r.nextTier ? ` for ${r.nextTier.name}` : ''}">${Array.from({ length: n }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</span>`;
 }
 function rankBar(frac, col, big = false) {
   const p = Math.round(frac * 100);
-  return `<div class="rbar${big ? ' big' : ''}" style="--tc:${col}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><i class="rfill" style="width:${Math.max(2, p)}%"></i><span class="rticks"></span></div>`;
+  return `<span class="rbar${big ? ' big' : ''}" style="--tc:${col}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><i class="rfill" style="width:${Math.max(3, p)}%"><b class="rspark"></b></i></span>`;
 }
+const sessWord = n => `${n} session${n === 1 ? '' : 's'}`;
 function rankChip(r) {
-  return `<a class="rankchip" href="#progress/rank" style="--tc:${r.tier.col}">${emblem(r.level, r.tierIdx, 60)}
-    <span class="rc-body"><span class="rc-top"><b class="rc-tier">${r.tier.name}</b><span class="rc-pct num">${r.level >= r.maxLevel ? 'Max' : Math.round(r.frac * 100) + '%'}</span></span>
-    ${rankBar(r.frac, r.tier.col)}<span class="rc-sub">${r.level >= r.maxLevel ? 'Top level reached' : `Level ${r.level} → ${r.level + 1}${r.nextTier ? ` · ${r.nextTier.name} at ${r.nextTier.min}` : ''}`}</span></span></a>`;
+  return `<a class="rankchip" href="#progress/rank" style="--tc:${r.tier.col}">
+    <span class="rc-badge">${badge(r.tierIdx, r.level, 76, { shine: true })}</span>
+    <span class="rc-body">
+      <span class="rc-top"><span class="rc-name"><b>${r.tier.name}</b></span><span class="rc-lv"><small>Level</small><b class="num">${r.level}</b></span></span>
+      ${rankBar(r.frac, r.tier.col)}
+      <span class="rc-foot"><span><b class="num">${Math.round(r.frac * 100)}%</b> to level ${r.level + 1}</span>${r.nextTier ? `<span class="rc-next">${pips(r)}${r.met}/${E.RANK_AREAS.length} for ${r.nextTier.name}</span>` : '<span>Top rank</span>'}</span>
+    </span></a>`;
 }
-// Animates a rank card from one total to another; each whole level crossed gets its own moment.
-async function animateRank(root, from, to, { onLevel } = {}) {
-  const wait = ms => new Promise(r => setTimeout(r, reduceMotion.matches ? 0 : ms));
-  const fill = root.querySelector('.rfill'), lv = root.querySelector('.elv'), pct = root.querySelector('.rs-pct'), sub = root.querySelector('.rs-sub');
-  const set = (t, ms) => { const lvN = Math.floor(t) + 1, f = t - Math.floor(t); fill.style.transition = ms ? `width ${ms}ms cubic-bezier(.3,.7,.2,1)` : 'none'; fill.style.width = `${Math.max(2, f * 100)}%`; pct.textContent = Math.round(f * 100) + '%'; lv.textContent = lvN; sub.textContent = `Level ${lvN} → ${lvN + 1}`; };
-  set(from, 0); await wait(500);
-  if (to < from) { root.classList.add('dip'); set(to, 700); return; }
-  let t = from, guard = 0;
-  while (Math.floor(t) < Math.floor(to) && guard++ < 12) {
-    fill.style.transition = `width 650ms cubic-bezier(.3,.7,.2,1)`; fill.style.width = '100%'; pct.textContent = '100%';
-    await wait(700);
-    t = Math.floor(t) + 1; set(t, 0); lv.textContent = Math.floor(t) + 1;
-    root.classList.remove('pop'); void root.offsetWidth; root.classList.add('pop'); burst(root.querySelector('.rs-em'));
-    voice.beep(660, 90); setTimeout(() => voice.beep(990, 90), 110); setTimeout(() => voice.beep(1320, 180), 220);
-    onLevel?.(Math.floor(t) + 1); await wait(650);
-  }
-  const gain = to - Math.floor(to);
-  set(to, Math.round(400 + gain * 700));
-  const d = root.querySelector('.rs-delta'); if (d) { d.textContent = `+${Math.round((to - from) * 100)}%`; d.classList.add('on'); }
+// The unmet standards for the next rank, closest first, with exactly what to do next on each.
+function fastest(r) {
+  return r.reqs.filter(q => !q.met).sort((a, b) => a.left - b.left).map(q => {
+    const p = r.parts.find(x => x.path === q.path), e = EX[p.id], u = e.type === 'hold' ? 's' : e.uni ? ' each side' : ' reps', steps = q.need - q.step;
+    const now = p.target < p.hi ? `${p.target} → ${p.hi}${u} on every set, then 3 sessions there` : `${3 - p.ready} more session${3 - p.ready === 1 ? '' : 's'} with every set at ${p.hi}${u}`;
+    return `<button class="fast" data-ex="${q.needId}" style="--tc:${r.nextTier.col}"><span class="fthumb">${demo(q.needId)}</span><span class="fbody"><span class="ftop"><b>${q.area}</b><span class="tiny mut">${steps} step${steps > 1 ? 's' : ''} away</span></span>
+      <span class="small">Needs <b>${esc(EX[q.needId].name)}</b>. Now: ${esc(e.name)} — ${now}.</span>${rankBar(Math.min(1, (q.step - 1 + q.frac) / Math.max(1, q.need - 1)), r.nextTier.col)}</span></button>`;
+  }).join('');
 }
-function burst(el) {
+// particles in the rank's colours
+function burst(el, n = 22, spread = 1) {
   if (!el || reduceMotion.matches) return;
   const b = document.createElement('span'); b.className = 'burst';
-  b.innerHTML = Array.from({ length: 18 }, (_, k) => `<i style="--a:${k * 20 + (k % 2) * 8}deg;--d:${60 + (k % 3) * 22}px"></i>`).join('');
-  el.appendChild(b); setTimeout(() => b.remove(), 1100);
+  b.innerHTML = Array.from({ length: n }, (_, k) => `<i style="--a:${(k * 360 / n + Math.random() * 12).toFixed(0)}deg;--d:${((60 + Math.random() * 50) * spread).toFixed(0)}px;--t:${(0.8 + Math.random() * 0.5).toFixed(2)}s"></i>`).join('');
+  el.appendChild(b); setTimeout(() => b.remove(), 1500);
+}
+function fanfare(big) { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => voice.beep(f, i === 3 ? 260 : 110, 0.1), i * 95)); if (big) setTimeout(() => voice.clank(true), 420); }
+// Session summary: tween from before to after; each level crossed pops the crest, lights a pip and plays a chime.
+function animateRank(root, from, to, tb = 0, ta = 0) {
+  return new Promise(done => {
+    const q = s => root.querySelector(s);
+    const draw = (t, ti) => {
+      const lv = Math.floor(t) + 1, tier = E.RANKS[ti];
+      root.style.setProperty('--tc', tier.col);
+      q('.rs-fill').style.width = `${Math.max(3, (t % 1) * 100)}%`; q('.rs-pct').textContent = Math.round((t % 1) * 100) + '%';
+      q('.rs-lv').textContent = lv; q('.rs-sub').textContent = `Level ${lv} → ${lv + 1}`;
+      if (q('.rs-badge').dataset.k !== `${ti}-${lv}`) { q('.rs-badge').dataset.k = `${ti}-${lv}`; q('.rs-badge').innerHTML = badge(ti, lv, 96, { shine: true }); q('.rs-name').textContent = tier.name; }
+      return lv;
+    };
+    let last = draw(from, tb);
+    if (reduceMotion.matches || to === from) { draw(to, ta); return done(); }
+    const D = to < from ? 900 : Math.min(4200, 1100 + (to - from) * 1300), t0 = performance.now() + 500;
+    const step = now => {
+      const u = Math.max(0, Math.min(1, (now - t0) / D)), lv = draw(from + (to - from) * ease(u), tb);
+      if (lv > last) { root.classList.remove('pop'); void root.offsetWidth; root.classList.add('pop'); burst(q('.rs-badge')); fanfare(false); }
+      last = lv;
+      if (u < 1) requestAnimationFrame(step);
+      else { if (ta < tb) draw(to, ta); const d = q('.rs-delta'); if (d && to > from) { d.textContent = `+${Math.round((to - from) * 100)}%`; d.classList.add('on'); } done(); }
+    };
+    requestAnimationFrame(step);
+  });
+}
+const ease = u => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+// What it took to earn this rank: sessions and quality reps since the previous rank was reached.
+function earnedSince(tierIdx) {
+  const log = S.rankLog || [], i = log.findIndex(x => x.tier != null && x.tier >= tierIdx - 1), from = i >= 0 ? log[i].date : null;
+  const ss = S.sessions.filter(s => !from || s.date >= from);
+  const reps = ss.reduce((a, s) => a + s.items.reduce((x, it) => x + (EX[it.id]?.type === 'reps' ? it.log.reduce((y, l) => y + (l.v || 0) * (EX[it.id].uni ? 2 : 1), 0) : 0), 0), 0);
+  return { sessions: ss.length, reps, from };
 }
 function rankUp(tierIdx, level) {
-  const t = E.RANKS[tierIdx], o = document.createElement('div');
-  o.className = 'rankup'; o.style.setProperty('--tc', t.col);
-  o.innerHTML = `<div class="ru-in"><div class="ru-em">${emblem(level, tierIdx, 180, 'big')}</div><p class="ru-k">New rank</p><h2 class="ru-name">${t.name}</h2><p class="ru-sub">Level ${level}. ${E.RANKS[tierIdx + 1] ? `Next: ${E.RANKS[tierIdx + 1].name} at level ${E.RANKS[tierIdx + 1].min}.` : 'The top rank. Earned the hard way.'}</p><button class="btn pri big" id="ru-ok">Keep going</button></div>`;
-  document.body.appendChild(o); requestAnimationFrame(() => o.classList.add('on'));
-  setTimeout(() => burst(o.querySelector('.ru-em')), 350);
-  o.querySelector('#ru-ok').onclick = () => { o.classList.remove('on'); setTimeout(() => o.remove(), 300); };
+  const t = E.RANKS[tierIdx], prev = E.RANKS[tierIdx - 1], nx = E.RANKS[tierIdx + 1], earned = earnedSince(tierIdx);
+  const o = document.createElement('div');
+  o.className = 'rankup'; o.style.setProperty('--tc', t.col); o.style.setProperty('--pc', prev.col);
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const gather = Array.from({ length: 26 }, (_, i) => `<i style="--a:${(i * 360 / 26).toFixed(0)}deg;--d:${rnd(120, 190).toFixed(0)}px;--w:${rnd(.7, 1.2).toFixed(2)}s;--dl:${rnd(0, .6).toFixed(2)}s"></i>`).join('');
+  const shards = Array.from({ length: 12 }, (_, i) => `<i style="--a:${(i * 30 + rnd(-10, 10)).toFixed(0)}deg;--d:${rnd(140, 260).toFixed(0)}px;--r:${rnd(-540, 540).toFixed(0)}deg;--s:${rnd(14, 30).toFixed(0)}px"></i>`).join('');
+  const confetti = Array.from({ length: 70 }, () => `<i style="left:${rnd(0, 100).toFixed(1)}%;--x:${rnd(-80, 80).toFixed(0)}px;--r:${rnd(360, 1080).toFixed(0)}deg;--t:${rnd(2.6, 4.6).toFixed(2)}s;--dl:${rnd(0, 1.6).toFixed(2)}s;--c:${[t.col, t.m[0], t.m[3], '#ffffff'][Math.floor(rnd(0, 4))]};width:${rnd(6, 11).toFixed(0)}px;height:${rnd(9, 16).toFixed(0)}px"></i>`).join('');
+  o.innerHTML = `<div class="ru-rays"></div><div class="ru-white"></div><div class="ru-confetti">${confetti}</div>
+    <div class="ru-in">
+      <div class="ru-stage">
+        <svg class="ru-ring" viewBox="0 0 200 200"><circle cx="100" cy="100" r="92" class="ru-ring-track"/><circle cx="100" cy="100" r="92" class="ru-ring-fill" pathLength="100"/></svg>
+        <span class="ru-gather">${gather}</span><span class="ru-shock"></span><span class="ru-shock s2"></span>
+        <span class="ru-old">${badge(tierIdx - 1, level - 1, 220)}</span><span class="ru-shards">${shards}</span>
+        <span class="ru-new">${badge(tierIdx, level, 220, { shine: true })}</span>
+      </div>
+      <p class="ru-k">Rank up</p>
+      <h2 class="ru-name" aria-label="${t.name}">${[...t.name].map((ch, i) => `<span style="--i:${i}">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('')}</h2>
+      <p class="ru-metal">${t.metal} crest · rank ${tierIdx + 1} of ${E.RANKS.length}</p>
+      <div class="ru-earned"><span><b class="num">${earned.sessions}</b> sessions</span><span><b class="num">${earned.reps.toLocaleString()}</b> quality reps</span><span><b class="num">${level}</b> level</span></div>
+      <div class="ru-path">${E.RANKS.map((r, k) => `<span class="${k < tierIdx ? 'got' : k === tierIdx ? 'now' : ''}">${badge(k, k + 1, 34, { locked: k > tierIdx })}</span>`).join('')}</div>
+      ${nx ? `<p class="ru-next">Next: <b>${nx.name}</b> — ${(() => { const rr = E.rank(S); const todo = rr.reqs.filter(q => !q.met).map(q => esc(EX[q.needId].name)); return todo.length ? 'needs ' + todo.join(', ') : 'all standards met'; })()}</p>` : '<p class="ru-next">The top rank. Every standard met.</p>'}
+      <div class="ru-actions"><button class="btn big" id="ru-share">Share</button><button class="btn pri big" id="ru-ok">Keep climbing</button></div>
+    </div>`;
+  document.body.appendChild(o);
+  const close = () => { o.classList.remove('on'); setTimeout(() => o.remove(), 350); };
+  o.querySelector('#ru-ok').onclick = close;
+  o.querySelector('#ru-share').onclick = () => shareRank(tierIdx, level, earned);
+  if (reduceMotion.matches) { o.classList.add('on', 'boom', 'reveal'); voice.say(`Rank up! ${t.say}. ${L.proud(S.profile.name)}`, true); return; }
+  requestAnimationFrame(() => o.classList.add('on'));
+  setTimeout(() => { o.classList.add('charge'); voice.charge(1.4); }, 250);                       // beat 1: charge
+  setTimeout(() => { o.classList.add('boom'); voice.impact(); burst(o.querySelector('.ru-stage'), 54, 2.6); }, 1700); // beat 2: impact
+  setTimeout(() => { o.classList.add('reveal'); voice.say(`Rank up! ${t.say}. ${L.proud(S.profile.name)}`, true); }, 2150); // beat 3+
+  setTimeout(() => burst(o.querySelector('.ru-path .now'), 16, 0.6), 3300);
+}
+// Share card: a 1080×1350 image of the crest and rank, drawn on a canvas with the app's fonts.
+async function shareRank(tierIdx, level, earned) {
+  const t = E.RANKS[tierIdx], W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  try { await document.fonts.load('800 100px "Big Shoulders"'); await document.fonts.load('700 40px Figtree'); } catch {}
+  const bg = g.createRadialGradient(W / 2, 520, 50, W / 2, 520, 900); bg.addColorStop(0, t.col + '88'); bg.addColorStop(0.45, '#0f1d31'); bg.addColorStop(1, '#070d16');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.save(); g.translate(W / 2, 520); g.globalAlpha = 0.16; g.fillStyle = t.col;
+  for (let i = 0; i < 18; i++) { g.rotate(Math.PI / 9); g.beginPath(); g.moveTo(0, 0); g.lineTo(900, -60); g.lineTo(900, 60); g.closePath(); g.fill(); }
+  g.restore();
+  const svg = badge(tierIdx, level, 620, {}).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace(/class="blv"/, `font-family="Arial Narrow, Arial, sans-serif" font-weight="800" fill="#fff" stroke="#0008" stroke-width="3" paint-order="stroke"`);
+  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await img.decode().catch(() => {}); g.drawImage(img, W / 2 - 310, 210, 620, 620);
+  g.textAlign = 'center'; g.fillStyle = '#fff';
+  g.font = '700 44px Figtree, sans-serif'; g.fillStyle = t.col; g.fillText(`RANK UP · ${t.metal.toUpperCase()}`, W / 2, 150);
+  g.fillStyle = '#fff'; g.font = '800 200px "Big Shoulders", "Arial Narrow", sans-serif'; g.fillText(t.name, W / 2, 1030);
+  g.font = '600 46px Figtree, sans-serif'; g.fillStyle = '#c3ccd8';
+  g.fillText(`${S.profile.name} · Level ${level} · ${earned.sessions} sessions · ${earned.reps.toLocaleString()} reps`, W / 2, 1110);
+  g.font = '800 64px "Big Shoulders", sans-serif'; g.fillStyle = '#fff'; g.fillText('LEVER', W / 2, 1260);
+  g.font = '600 32px Figtree, sans-serif'; g.fillStyle = '#8e9bab'; g.fillText('levercalisthenics.netlify.app', W / 2, 1305);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  const file = new File([blob], `lever-${t.name.toLowerCase().replace(/\s+/g, '-')}.png`, { type: 'image/png' });
+  try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: `${t.name} rank`, text: `Just ranked up to ${t.name} on Lever.` }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); toast('Rank card saved');
+}
+
+// What the reminder service needs to write a rank-aware notification.
+function rankSnapshot(S) {
+  const r = E.rank(S), log = S.rankLog || [], last = S.sessions[S.sessions.length - 1];
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const before = [...log].reverse().find(x => x.date < weekAgo);
+  return { level: r.level, pct: Math.round(r.frac * 100), tier: r.tier.name, tierIdx: r.tierIdx, next: r.nextTier?.name || null, met: r.met, of: E.RANK_AREAS.length,
+    needs: r.reqs.filter(q => !q.met).sort((a, b) => a.left - b.left).map(q => ({ area: q.area, ex: EX[q.needId].name.replace(/\s*\(.*?\)/g, '') })),
+    gain: Math.round(E.pace(S) * 100), lastSession: last?.date || null,
+    weekSessions: S.sessions.filter(s => s.date >= weekAgo).length, weekGain: +((r.total - (before ? before.total : (log[0]?.total ?? r.total)))).toFixed(1) };
 }
 
 // ---------------- cloud backup helpers ----------------
@@ -1006,6 +1141,8 @@ function progBind(k) {
 store.sync.listeners.add(() => { const cs = $('#cloudstat'); if (cs) cs.textContent = cloudLine(); const el = $('#sync'); if (el) el.textContent = store.sync.status === 'account' ? 'Saved to your Claude account and this device.' : 'Saved on this device.'; });
 
 // test hooks (time travel for QA)
-window.__lever = { voice, get state() { return S; }, setDayOffset(n) { S._dayOffset = n; save(); route(); }, E };
+window.__lever = { rankUp: (...a) => rankUp(...a), badge: (...a) => badge(...a), voice, get state() { return S; }, setDayOffset(n) { S._dayOffset = n; save(); route(); }, E };
 pwa.register();
+pwa.setRankSnapshot(rankSnapshot);
+setTimeout(() => { if (S) pwa.syncPush(S).catch(() => {}); }, 4000); // keep the reminder service's rank snapshot fresh
 boot();

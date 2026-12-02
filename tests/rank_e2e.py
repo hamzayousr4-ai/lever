@@ -23,10 +23,10 @@ async def main():
         await pg.goto(URL+'#progress'); await pg.goto(URL+'#train'); await pg.wait_for_timeout(300)
         await pg.click('#start')
         prev=0
-        for t,name in [(250,'a'),(1100,'b'),(1600,'c'),(2400,'d'),(3600,'e')]:
+        for t,name in [(300,'a'),(1800,'b'),(3200,'c'),(4700,'d'),(6200,'e')]:
             await pg.wait_for_timeout(t - (0 if name=='a' else prev)); prev=t
             await pg.screenshot(path=f'/tmp/shots/r3-sum-{name}.png')
-        print('overlay shown:', await pg.locator('.rankup').count(), '| level now:', await pg.text_content('#rs .elv'))
+        print('overlay shown:', await pg.locator('.rankup').count(), '| level now:', await pg.text_content('#rs .rs-lv'))
         await pg.click('#ru-ok'); await pg.wait_for_timeout(400)
         print('shown flag:', await pg.evaluate('window.__lever.state.active.rankShown'))
         await pg.set_viewport_size({'width':1280,'height':860}); await pg.click('#ok'); await pg.goto(URL+'#progress/rank'); await pg.wait_for_timeout(600)
