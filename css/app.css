@@ -879,10 +879,13 @@ h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
 .tgrid .rankchip{margin:0}
 @media(min-width:1000px){.tgrid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
 @media(max-width:999px){
-  .session-art{aspect-ratio:auto;height:clamp(120px,34vw,180px)}
+  .session-art{aspect-ratio:auto;height:clamp(270px,78vw,340px)}
   .session h2{font-size:clamp(40px,11vw,52px)}
   .pagehead{margin-bottom:16px}
-  .session-art .demo img{padding:2% 0 18%;transform:scale(1.25);transform-origin:50% 40%}
+  .session-art .demo img{padding:46px 8px 10px}
+  .art-cap{top:14px;bottom:auto;left:14px}
+  .pagehead h1{font-size:clamp(38px,10.4vw,48px)}
+  .pagehead .lede{font-size:16px;margin-top:6px}
   .session-txt{gap:14px;padding-top:16px}
 }
 .prow .pt b{font-family:var(--ft);font-weight:650;font-size:17px;letter-spacing:0;line-height:1.25}
