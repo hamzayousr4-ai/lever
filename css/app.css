@@ -970,3 +970,8 @@ h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
 .ticks li::before{content:'';position:absolute;left:4px;top:.45em;width:9px;height:5px;border:solid var(--good);border-width:0 0 2.5px 2.5px;transform:rotate(-45deg)}
 .pview-what{margin-bottom:14px}
 @media(prefers-reduced-motion:reduce){.wkcard.lit .flame svg,.sumhooks.pop .chal.fresh,.sumhooks.pop .chal.fresh .cring{animation:none}}
+/* rep not counted: wrong variation */
+.cam-nc{margin:0 0 10px;font-size:14px;font-weight:700;color:#ffb4a3}
+.cam.nope .cam-stage{animation:nope .5s ease}
+@keyframes nope{0%,100%{box-shadow:inset 0 0 0 0 #e5484d00}30%{box-shadow:inset 0 0 0 6px #e5484dcc}}
+@media(prefers-reduced-motion:reduce){.cam.nope .cam-stage{animation:none}}

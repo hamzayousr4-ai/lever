@@ -1,6 +1,6 @@
 // Camera rep counter. Runs Google MediaPipe Pose Landmarker entirely on the device:
 // video never leaves the phone and nothing is recorded.
-import { RepCounter, profileFor } from './repcount.js';
+import { RepCounter, profileFor, VARIANTS } from './repcount.js';
 
 let landmarker = null, loading = null;
 const base = new URL('../', import.meta.url).href;
@@ -27,7 +27,7 @@ async function load() {
 const BONES = [[11, 13], [13, 15], [12, 14], [14, 16], [11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
 
 // Opens a full-screen counter. Resolves with { reps, l, r, summary } or null if cancelled.
-export function openCounter({ exId, name, target, uni, beep, say }) {
+export function openCounter({ exId, name, target, uni, beep, say, strict = false }) {
   if (window.__leverFakeCam?.length) return Promise.resolve(window.__leverFakeCam.shift()); // automated tests only
   return new Promise(resolve => {
     const key = profileFor(exId);
@@ -37,11 +37,12 @@ export function openCounter({ exId, name, target, uni, beep, say }) {
       <div class="cam-top"><span class="cam-name"></span><button class="cam-flip" aria-label="Switch camera">Flip</button></div>
       <div class="cam-count"><b class="num">0</b><span class="cam-of"></span></div>
       <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div></div>
-      <div class="cam-bar"><p class="cam-tip">Turn your phone sideways, prop it on the floor 2–3 m away and film side-on with your whole body in frame. The video never leaves your phone.</p>
+      <div class="cam-bar"><p class="cam-tip">${VARIANTS[exId]?.metric === 'gap' ? 'Turn your phone sideways and prop it on the floor 2–3 m away, angled toward your front (halfway between front and side) so it can see your hands.' : 'Turn your phone sideways, prop it on the floor 2–3 m away and film side-on with your whole body in frame.'} The video never leaves your phone.</p>
+      <p class="cam-nc" hidden></p>
       <div class="row"><button class="btn" data-act="cancel">Cancel</button>${uni ? '<button class="btn" data-act="side">Switch to right side</button>' : ''}<button class="btn pri grow" data-act="done">Use this count</button></div></div>`;
     document.body.append(wrap);
     const video = wrap.querySelector('video'), canvas = wrap.querySelector('canvas'), ctx = canvas.getContext('2d');
-    const countEl = wrap.querySelector('.cam-count b'), cueEl = wrap.querySelector('.cam-cue'), nameEl = wrap.querySelector('.cam-name'), ofEl = wrap.querySelector('.cam-of');
+    const countEl = wrap.querySelector('.cam-count b'), cueEl = wrap.querySelector('.cam-cue'), nameEl = wrap.querySelector('.cam-name'), ofEl = wrap.querySelector('.cam-of'), ncEl = wrap.querySelector('.cam-nc');
     let facing = 'user', stream = null, raf = 0, counter = null, sideName = uni ? 'left' : '', first = null, lastCue = 0, stopped = false, lastTs = -1;
     const setLabels = () => { nameEl.textContent = name + (uni ? ` · ${sideName} side` : ''); ofEl.textContent = `of ${target}`; };
     setLabels();
@@ -56,7 +57,7 @@ export function openCounter({ exId, name, target, uni, beep, say }) {
       video.classList.toggle('mirror', facing === 'user');
       canvas.classList.toggle('mirror', facing === 'user');
       try { await load(); } catch { cue('The pose tracker could not load. Check your connection once, then it works offline.', true); return; }
-      counter = counter || new RepCounter(key, { aspect: video.videoWidth / video.videoHeight || 4 / 3 });
+      counter = counter || new RepCounter(key, { aspect: video.videoWidth / video.videoHeight || 4 / 3, exId, strict });
       counter.aspect = video.videoWidth / video.videoHeight || 4 / 3;
       cue('Get into position — counting starts when you move', true);
       stopped = false; loop();
@@ -73,13 +74,17 @@ export function openCounter({ exId, name, target, uni, beep, say }) {
       const lm = res?.landmarks?.[0];
       draw(lm);
       if (!lm) { cue('Step back so your whole body is in view'); return; }
-      const out = counter.update(lm.map((p, i) => ({ ...p, visibility: res.landmarks[0][i].visibility ?? 1 })), ts);
+      const out = counter.update(lm.map((p, i) => ({ ...p, visibility: res.landmarks[0][i].visibility ?? 1 })), ts, res.worldLandmarks?.[0]);
       if (!out.visible) { cue(out.cue); return; }
       if (out.event === 'rep') {
         countEl.innerHTML = String(counter.reps).replace(/\d/g, d => `<i class="d">${d}</i>`); countEl.parentElement.classList.remove('pop'); void countEl.offsetWidth; countEl.parentElement.classList.add('pop');
         beep && beep(out.cue ? 520 : 880, 90);
         if (counter.reps === target) say && say('Target reached!');
         if (out.cue) { cue(out.cue, true); say && counter.reps !== target && say(out.cue); } else cue('Good rep', true);
+      } else if (out.event === 'wrong') {
+        cue(out.cue, true); beep && beep(220, 220); say && say(out.cue);
+        ncEl.hidden = false; ncEl.textContent = `${counter.wrong} not counted: wrong variation`;
+        wrap.classList.remove('nope'); void wrap.offsetWidth; wrap.classList.add('nope');
       } else if (out.event === 'partial') { cue(out.cue, true); beep && beep(330, 120); }
     }
     function draw(lm) {
@@ -104,14 +109,14 @@ export function openCounter({ exId, name, target, uni, beep, say }) {
       if (e.target.closest('.cam-flip')) { facing = facing === 'user' ? 'environment' : 'user'; start(); return; }
       if (act === 'cancel') { stop(); resolve(null); }
       if (act === 'side') {
-        first = { counter }; counter = new RepCounter(key, { aspect: counter?.aspect || 4 / 3 }); sideName = 'right'; setLabels(); countEl.textContent = '0';
+        first = { counter }; counter = new RepCounter(key, { aspect: counter?.aspect || 4 / 3, exId, strict }); ncEl.hidden = true; sideName = 'right'; setLabels(); countEl.textContent = '0';
         e.target.closest('[data-act]').remove(); say && say('Right side.'); cue('Right side — counting', true);
       }
       if (act === 'done') {
         const cur = counter ? counter.summary() : { reps: 0 };
         if (uni && first) {
           const a = first.counter.summary(), b = cur;
-          const sum = { reps: Math.min(a.reps, b.reps), clean: Math.min(a.clean, b.clean), shallow: a.shallow + b.shallow, partials: a.partials + b.partials, line: a.line + b.line, tech: Math.min(a.tech ?? 5, b.tech ?? 5) };
+          const sum = { reps: Math.min(a.reps, b.reps), clean: Math.min(a.clean, b.clean), shallow: a.shallow + b.shallow, partials: a.partials + b.partials, line: a.line + b.line, wrong: (a.wrong || 0) + (b.wrong || 0), tech: Math.min(a.tech ?? 5, b.tech ?? 5) };
           stop(); resolve({ reps: sum.reps, l: a.reps, r: b.reps, summary: sum });
         } else { stop(); resolve({ reps: cur.reps, l: uni ? cur.reps : undefined, r: undefined, summary: cur }); }
       }

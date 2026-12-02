@@ -1109,7 +1109,7 @@ function placementTest(el, onDone, { intro = true } = {}) {
     const name = EX[qq.ex].name;
     let r = null;
     if (qq.hold) r = await openHold({ exId: qq.ex, name, seconds: qq.hold, beep: voice.beep, say: t => voice.say(t, true) });
-    else { const c = await openCounter({ exId: qq.ex, name, target: qq.n, uni: !!qq.uni, beep: voice.beep, say: t => voice.say(t, true) }); if (c) r = { got: qq.uni ? Math.min(c.l ?? c.reps, c.r ?? c.reps) : c.reps, passed: (qq.uni ? Math.min(c.l ?? 0, c.r ?? 0) : c.reps) >= qq.n }; }
+    else { const c = await openCounter({ exId: qq.ex, name, target: qq.n, uni: !!qq.uni, beep: voice.beep, say: t => voice.say(L.cue(t), true), strict: true }); if (c) r = { got: qq.uni ? Math.min(c.l ?? c.reps, c.r ?? c.reps) : c.reps, passed: (qq.uni ? Math.min(c.l ?? 0, c.r ?? 0) : c.reps) >= qq.n }; }
     if (!r) return render(); // cancelled — ask again
     const got = qq.hold ? r.seconds : r.got;
     T.log.push({ area: E.PLACEMENT[T.a].area, ex: qq.ex, need: qq.hold || qq.n, got, hold: !!qq.hold, passed: !!r.passed });

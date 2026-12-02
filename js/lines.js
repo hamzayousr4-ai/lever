@@ -1,7 +1,7 @@
 // Everything the coach says. Every sentence the app can speak is listed here so a natural voice
 // can be pre-recorded for it (scripts/build-voice.py). Unknown sentences fall back to the device voice.
 import { EX } from './exercises.js';
-import { PROFILES } from './repcount.js';
+import { PROFILES, VARIANTS, ANGLE_CUE } from './repcount.js';
 
 // How names should sound (display spelling -> spoken spelling).
 export const SAY_AS = { Hamza: 'Humza' };
@@ -70,6 +70,7 @@ export function allSentences(names = ['Hamza']) {
   for (let n = 1; n <= 90; n++) for (const u of [n === 1 ? 'rep' : 'reps', 'seconds', 'each side', 'seconds each side']) add(`${n} ${u}.`);
   for (const p of Object.values(PROFILES)) add(cue(p.cueShallow));
   add(cue('Hips are sagging — squeeze your glutes')); add(cue('Hips too high — flatten out'));
+  add('Not counted.'); add(cue(ANGLE_CUE)); for (const v of Object.values(VARIANTS)) add(cue(v.cue));
   for (const n of names) [hey, nice, greet, proud].forEach(f => add(f(n)));
   add('Level up.'); add('New rank.'); add('Rank up!');
   add('Proven!'); add('Target reached!');
