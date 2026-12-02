@@ -879,7 +879,7 @@ h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
 .tgrid .rankchip{margin:0}
 @media(min-width:1000px){.tgrid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
 @media(max-width:999px){
-  .session-art{aspect-ratio:auto;height:clamp(270px,78vw,340px)}
+  .session-art{aspect-ratio:auto;height:clamp(214px,59vw,270px)}
   .session h2{font-size:clamp(40px,11vw,52px)}
   .pagehead{margin-bottom:16px}
   .session-art .demo img{padding:46px 8px 10px}
