@@ -4,7 +4,7 @@ import * as E from './engine.js';
 import * as store from './store.js';
 import * as voice from './voice.js';
 import * as L from './lines.js';
-import { cameraSupported, canCount } from './camera.js';
+import { cameraSupported, canCount, openCounter, openHold } from './camera.js';
 import * as pwa from './pwa.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -79,7 +79,7 @@ function render(keepScroll) {
 }
 
 // ---------------- onboarding ----------------
-const ob = { name: 'Hamza', age: 14, exp: 'intermediate', cap: { pushups: 28, pike: 'some', legs: 'bulgarian', hollow: 25, crow: false }, days: [1, 3, 5], minutes: 45, limits: {} };
+const ob = { place: null, placeLog: [], name: 'Hamza', age: 14, exp: 'intermediate', cap: { pushups: 28, pike: 'some', legs: 'bulgarian', hollow: 25, crow: false }, days: [1, 3, 5], minutes: 45, limits: {} };
 function chipGroup(name, opts, val, multi = false) {
   return `<div class="chips" data-group="${name}">${opts.map(([v, l]) => `<button type="button" class="chip" data-v="${v}" aria-pressed="${multi ? !!val[v] : String(val) === String(v)}">${l}</button>`).join('')}</div>`;
 }
@@ -95,13 +95,7 @@ function onboarding(step) {
       <div class="stack"><label class="field">First name <input type="text" id="o-name" value="${esc(ob.name)}" autocomplete="given-name" maxlength="30"></label>
       <label class="field">Age <input type="number" id="o-age" value="${ob.age}" min="10" max="80" inputmode="numeric"></label>
       <div class="field">Calisthenics experience ${chipGroup('exp', [['beginner', 'Beginner'], ['intermediate', 'Intermediate'], ['advanced', 'Advanced']], ob.exp)}</div></div>`,
-    () => `<p class="eyebrow">Step 2 of 5</p><h2 style="margin:8px 0 6px">What can you do right now?</h2><p class="mut small" style="margin-bottom:18px">Be honest — week 1 calibrates everything anyway. No need to test a max.</p>
-      <div class="stack">
-      <label class="field">Strict push-ups in one set (chest near the floor): <span class="num" id="o-pu-v" style="font-size:22px">${ob.cap.pushups}</span><input type="range" id="o-pu" min="0" max="60" value="${ob.cap.pushups}"></label>
-      <div class="field">Pike push-ups / handstands ${chipGroup('pike', [['none', 'Never tried'], ['some', 'A few pike push-ups'], ['solid', '10+ pike push-ups'], ['handstand', 'Wall handstand 20 s+']], ob.cap.pike)}</div>
-      <div class="field">Single-leg strength ${chipGroup('legs', [['basic', 'Squats only'], ['split', 'Split squats are easy'], ['bulgarian', 'Bulgarian split squats are easy'], ['pistol', 'Working on pistols']], ob.cap.legs)}</div>
-      <label class="field">Hollow body hold (seconds): <span class="num" id="o-ho-v" style="font-size:22px">${ob.cap.hollow}</span><input type="range" id="o-ho" min="0" max="90" step="5" value="${ob.cap.hollow}"></label>
-      <div class="field">Crow pose ${chipGroup('crow', [['false', 'Can’t hold it yet'], ['true', 'Can hold 5+ seconds']], String(ob.cap.crow))}</div></div>`,
+    () => `<p class="eyebrow">Step 2 of 5 · Placement test</p><div id="pt"></div>`,
     () => `<p class="eyebrow">Step 3 of 5</p><h2 style="margin:8px 0 18px">When will you train?</h2>
       <div class="stack"><div class="field">Training days (pick 2–4) ${chipGroup('days', [1, 2, 3, 4, 5, 6, 0].map(d => [d, DOW[d]]), Object.fromEntries(ob.days.map(d => [d, true])), true)}</div>
       <p class="small mut" id="o-days-msg"></p>
@@ -114,7 +108,10 @@ function onboarding(step) {
       const prof = profileFromOb();
       const st = E.initialState(prof);
       ob._preview = st;
-      return `<p class="eyebrow">Step 5 of 5</p><h2 style="margin:8px 0 6px">Your starting levels</h2><p class="mut small" style="margin-bottom:14px">Placed from your answers. Week 1 calibration sets confirm or move each one.</p>
+      const rr = E.rank(st);
+      return `<p class="eyebrow">Step 5 of 5</p><section class="startrank" style="--tc:${rr.tier.col}"><span class="sr-crest">${badge(rr.tierIdx, rr.level, 150, { shine: true })}</span><div><p class="sr-k">Your starting rank</p><h2>${rr.tier.name}</h2><p class="small">Level ${rr.level} of ${rr.maxLevel}${rr.nextTier ? ` · ${rr.met} of ${E.RANK_AREAS.length} standards met for ${rr.nextTier.name}` : ''}</p></div></section>
+      <p class="mut small" style="margin:4px 0 14px">${ob.place ? 'From what you proved on camera.' : 'Nothing proven yet, so you start at the beginning.'} Starting ranks top out at Intermediate I; the rest is earned in training. Week 1 calibration sets fine-tune every target.</p>
+      <h3 style="margin:6px 0 10px">Your starting levels</h3>
       ${Object.keys(st.paths).map(p => { const id = E.currentEx(st, p), lad = ladderFor(p); return `<div class="exrow">${demo(id)}<div><b>${esc(EX[id].name)}</b><span class="small mut">${PATHS[p].name} · level ${lad.indexOf(id) + 1} of ${lad.length}</span></div><span class="pill">${tgt(id, st.ex[id].target)}</span></div>`; }).join('')}
       ${prof.age < 18 ? `<div class="card soft small" style="margin-top:18px"><b>Built for ${prof.age}.</b> Hard sets, real progressions — but never to failure, no max tests, rest days between sessions, and pain always means stop. Sleep 8–10 hours and eat enough; that is when the strength actually gets built.</div>` : ''}`;
     }
@@ -142,6 +139,13 @@ function onboarding(step) {
   const ag = $('#o-age'); if (ag) ag.oninput = () => ob.age = +ag.value || 14;
   const dm = $('#o-days-msg');
   if (dm) { const s = [...ob.days].sort(); const consec = s.some((d, i) => s.includes((d + 1) % 7)); dm.textContent = ob.days.length < 2 || ob.days.length > 4 ? 'Choose between 2 and 4 days.' : consec ? 'Heads-up: back-to-back days. Lever alternates session types, but a rest day between hard sessions recovers best.' : `${ob.days.length} sessions a week with rest days between — ideal.`; }
+  if (step === 2) {
+    const nx = $('#o-next');
+    if (!ob.place) { nx.disabled = true; nx.textContent = 'Finish the test to continue'; }
+    placementTest($('#pt'), (res, log) => { ob.place = res; ob.placeLog = log; nx.disabled = false; nx.textContent = 'See my rank'; }, { intro: !ob.place });
+    if (ob.place) { $('#pt').innerHTML = `<div class="ptest"><h2>Test done</h2><p class="mut">You can retake it now or any time later from My Program.</p><button class="btn" id="pt-redo">Retake the test</button></div>`; $('#pt-redo').onclick = () => { ob.place = null; onboarding(2); }; }
+  }
+  if (step === steps.length - 1 && !ob._revealed) { ob._revealed = true; setTimeout(() => { burst($('.sr-crest'), 30, 1.4); fanfare(true); }, 450); }
   $('#o-back')?.addEventListener('click', () => onboarding(step - 1));
   $('#o-next').onclick = () => {
     if (step === 3 && (ob.days.length < 2 || ob.days.length > 4)) return toast('Pick 2 to 4 training days');
@@ -150,7 +154,7 @@ function onboarding(step) {
     location.hash = '#train'; route(); toast('Program ready. Week 1 starts today.');
   };
 }
-function profileFromOb() { return { name: ob.name || 'Hamza', age: ob.age, exp: ob.exp, cap: { ...ob.cap }, days: [...ob.days], minutes: ob.minutes, limits: { ...ob.limits }, equipment: {}, override: {} }; }
+function profileFromOb() { return { name: ob.name || 'Hamza', age: ob.age, exp: ob.exp, cap: { ...ob.cap }, place: ob.place ? { ...ob.place } : {}, days: [...ob.days], minutes: ob.minutes, limits: { ...ob.limits }, equipment: {}, override: {} }; }
 
 // ---------------- Train ----------------
 let trainMode = 'full', trainMinutes = 30, trainTpl = null;
@@ -184,7 +188,7 @@ function viewTrain(sub = trainSub) {
   const kicker = S.active ? 'Session in progress' : !S.sessions.length ? 'Your first session' : doneToday ? 'Done today · next up' : isDay ? 'Today' : `Next session · ${DOW[nextDay]}`;
   const greet = !S.sessions.length ? `Let's start, ${esc(S.profile.name)}.` : doneToday ? `Good work today, ${esc(S.profile.name)}.` : isDay ? `Training day, ${esc(S.profile.name)}.` : `Rest day, ${esc(S.profile.name)}.`;
   const sub2 = !S.sessions.length ? 'Week 1 calibrates everything — your first set of each main exercise sets your real targets.' : doneToday ? `Recovery is part of the program. Next session ${DOW[nextDay]}.` : isDay ? phase.note : 'Missed a session this week? You can still train today.';
-  const flags = it => [it.focus && 'Focus', it.calib && 'Calibration set', it.trial && 'Trial set', it.primer && 'Technique primer', it.swapNote && 'Swapped'].filter(Boolean);
+  const flags = it => [it.rankFor && `Rank: ${it.rankFor.rank}`, it.focus && 'Focus', it.calib && 'Calibration set', it.trial && 'Trial set', it.primer && 'Technique primer', it.swapNote && 'Swapped'].filter(Boolean);
   const notes = lastS ? lastS.items.filter(i => i.decision && i.decision.kind !== 'skip') : [];
   const doneWeek = S.sessions.filter(s => s.week === week).length;
   let body = '';
@@ -198,7 +202,7 @@ function viewTrain(sub = trainSub) {
       <p class="small mut">${doneWeek} of ${S.profile.days.length} sessions done · week ${week} · ${phase.name}</p></div>
       <div class="plist wlist">${rows.map(r => `<div class="wrow ${r.pd === progDay ? 'today' : ''}"><span class="num hd">${r.dt.getDate()}<small>${DOW[r.d]}</small></span><span class="grow"><b>${esc(r.name)}</b><span class="small mut">${r.did ? `Done · ${r.did.minutes || '–'} min` : r.plan ? (r.pd < progDay ? 'Missed' : r.pd === progDay ? 'Today' : 'Planned') : 'Recovery day'}</span></span>${r.did ? '<span class="pill good">Done</span>' : r.pd === progDay && r.plan ? '<span class="pill acc">Today</span>' : ''}</div>`).join('')}</div>`;
   }
-  if (trainSub === 'notes') body = notes.length ? `<p class="small mut tabnote">From your last session, ${lastS.date}. Every change Lever makes to your plan is explained here.</p><div class="panel">${notes.map(i => `<div class="cnote k-${i.decision.kind}"><b>${esc(EX[i.id].name)}</b><p>${esc(i.decision.text)}</p></div>`).join('')}</div>` : '<div class="empty">After each session, this is where Lever explains every change it makes to your plan.</div>';
+  if (trainSub === 'notes') body = (lastS?.rankNotes?.length ? rankNotesHtml(lastS.rankNotes) : '') + (notes.length ? `<p class="small mut tabnote">From your last session, ${lastS.date}. Every change Lever makes to your plan is explained here.</p><div class="panel">${notes.map(i => `<div class="cnote k-${i.decision.kind}"><b>${esc(EX[i.id].name)}</b><p>${esc(i.decision.text)}</p></div>`).join('')}</div>` : '<div class="empty">After each session, this is where Lever explains every change it makes to your plan.</div>');
   app.innerHTML = `<div class="wrap wide"><div id="ib"></div>
     ${E.blockDone(S) && !S.active ? `<section class="blockdone"><div><span class="kicker">Six weeks complete</span><h2>Block ${S.block} done. Ready for the next one?</h2><p>The next block starts from the levels you've earned — not from scratch. Week 1 re-calibrates, then the targets climb again. Check Then vs Now in My Progress first.</p></div><div class="row"><button class="btn pri big" id="nextblock">Start block ${S.block + 1}</button><a class="btn" href="#progress/compare">See my progress</a></div></section>` : ''}
     <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}${E.focusOf(S) !== 'balanced' ? ` · ${E.FOCI[E.focusOf(S)].name} focus` : ''}</p><h1>${greet}</h1><p class="lede">${sub2}</p></div>${weekRing(week)}</header>
@@ -231,9 +235,9 @@ function viewTrain(sub = trainSub) {
     sheet.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { trainTpl = b.dataset.t === up ? null : b.dataset.t; closeSheet(); viewTrain(); });
   });
   $('#nextblock')?.addEventListener('click', () => {
-    const cur = E.focusOf(S);
+    const sug = E.suggestFocus(S), cur = sug ? sug.focus : E.focusOf(S);
     openSheet(`<p class="eyebrow">Block ${S.block + 1}</p><h2 class="xtitle">Pick a focus</h2><p class="mut" style="margin-bottom:14px">Focus movements get an extra set every session and can earn trial sets sooner. Everything else keeps its level. The bar to level up rises a notch this block.</p>
-      <div class="stack">${Object.entries(E.FOCI).map(([k, f]) => `<button class="tplpick" data-f="${k}" aria-pressed="${k === cur}"><span class="grow"><b>${f.name}</b><span class="small mut">${f.note}</span></span>${k === cur ? '<span class="pill">Last block</span>' : ''}</button>`).join('')}</div>`);
+      <div class="stack">${Object.entries(E.FOCI).map(([k, f]) => `<button class="tplpick" data-f="${k}" aria-pressed="${k === cur}"><span class="grow"><b>${f.name}</b><span class="small mut">${f.note}</span></span>${sug && k === sug.focus ? `<span class="pill acc">Suggested</span>` : k === E.focusOf(S) ? '<span class="pill">Last block</span>' : ''}</button>`).join('')}</div>${sug ? `<p class="small mut" style="margin-top:12px">Suggested because ${sug.areas.join(' and ').toLowerCase()} ${sug.areas.length > 1 ? 'are' : 'is'} what's missing for ${esc(sug.next)}.</p>` : ''}`);
     sheet.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { E.nextBlock(S, b.dataset.f); save(); closeSheet(); toast(`Block ${S.block} started — ${E.FOCI[b.dataset.f].name} focus`); route(); });
   });
 }
@@ -242,7 +246,7 @@ function viewTrain(sub = trainSub) {
 let tick = 0, wake = null;
 function sessionLines(sess) {
   const t = [L.hey(S.profile.name), L.line('warm'), L.line('rate'), L.line('ten'), L.line('last'), L.line('done'), L.line('doneUp'), L.nice(S.profile.name), ...L.ENCOURAGE];
-  for (const it of sess.items) { t.push(L.intro(it, it.calib ? L.line('calib') : '')); for (let k = 1; k <= it.sets; k++) t.push(L.setLine(k)); EX[it.id].cues.forEach(c => t.push(L.cue(c))); }
+  for (const it of sess.items) { t.push(L.intro(it, it.calib ? L.line('calib') : '')); if (it.rankFor) t.push(`This one counts toward ${it.rankFor.say}.`); for (let k = 1; k <= it.sets; k++) t.push(L.setLine(k)); EX[it.id].cues.forEach(c => t.push(L.cue(c))); }
   return t;
 }
 function startCheck() {
@@ -329,7 +333,7 @@ function announce() {
   const it = curItem(); if (!it) return;
   const e = EX[it.id];
   const lead = it.calib ? L.line('calib') : it.trial ? L.line('trialLead') : '';
-  voice.say(L.intro(it, lead));
+  voice.say(L.intro(it, lead) + (it.rankFor ? ` This one counts toward ${it.rankFor.say}.` : ''));
 }
 function pIntro() {
   const it = curItem(), e = EX[it.id], a = A();
@@ -338,6 +342,7 @@ function pIntro() {
     <div class="row"><span class="pill acc">${E.describeTarget(it)}</span>${e.tempo ? `<span class="pill">Tempo ${e.tempo}</span>` : ''}<span class="pill">Rest ${it.rest}s</span><span class="pill">Stop with ${it.rir} left</span></div>
     ${it.calib ? `<div class="dec"><b>${it.calibKind === 'review' ? 'Review set' : 'Calibration set'}</b><span class="small">Set 1: do as many clean ${e.type === 'hold' ? 'seconds' : 'reps'} as you can while keeping about two in reserve. Lever sets your targets from it. Not a max test.</span></div>` : ''}
     ${it.primer ? `<div class="dec"><b>Technique focus</b><span class="small">Last week's report flagged form here. One slow primer set at 60% first, then work sets.</span></div>` : ''}
+    ${it.rankFor ? `<div class="dec rankdec" style="--tc:${E.RANKS[it.rankFor.tierIdx].col}">${badge(it.rankFor.tierIdx, it.rankFor.tierIdx + 1, 44)}<span><b>Counts toward ${esc(it.rankFor.rank)}</b><span class="small">${esc(it.rankFor.area)} is one of your missing standards. You need: ${esc(EX[it.rankFor.needId].name)}. Clean, full reps here are what move it.</span></span></div>` : ''}
     ${it.swapNote ? `<div class="dec"><b>Swapped</b><span class="small">${esc(it.swapNote)}</span></div>` : ''}
     ${it.trial && !it.trialResult ? `<div class="dec"><b>Trial set available</b><span class="small">You're near the top of this level. Try one set of ${esc(EX[it.trial.id].name)}: ${tgt(it.trial.id, it.trial.target)} with solid form earns it now.</span><div class="row" style="margin-top:10px"><button class="btn sm pri" id="trial">Try it</button><button class="btn sm" id="notrial">Not today</button></div></div>` : ''}
     <ul class="clean">${e.cues.map(c => `<li>${esc(c)}</li>`).join('')}</ul>`,
@@ -569,7 +574,7 @@ function pSum() {
     <span class="rs-body"><span class="rs-top"><b class="rs-name">${tb.name}</b><span class="rs-lvtag">Level <b class="rs-lv num">${rb.level}</b></span></span>
     <span class="rbar big"><i class="rfill rs-fill" style="width:${Math.max(3, (rb.total % 1) * 100)}%"><b class="rspark"></b></i></span>
     <span class="rs-foot"><span class="rs-sub">Level ${rb.level} → ${rb.level + 1}</span><span class="rs-delta"></span><span class="rs-pct num">${Math.round((rb.total % 1) * 100)}%</span></span></span></div>` : '';
-  shell(`<p class="eyebrow">Session complete · ${last.minutes} min</p>${stage}<h2>What changes next time</h2>
+  shell(`<p class="eyebrow">Session complete · ${last.minutes} min</p>${stage}${rankNotesHtml(last.rankNotes, !a.rankShown)}<h2>What changes next time</h2>
     <div class="row"><div class="grow"><div class="num" style="font-size:44px">${reps}</div><span class="small mut">quality reps</span></div><div class="grow"><div class="num" style="font-size:44px">${secs}s</div><span class="small mut">time under tension in holds</span></div><div class="grow"><div class="num" style="font-size:44px">${last.items.length}</div><span class="small mut">exercises</span></div></div>
     ${a.result.milestones.map(m => { const d = E.MILESTONES.find(x => x[0] === m); return `<div class="dec k-levelup"><b>Milestone: ${d[1]}</b><span class="small">${d[2]}</span></div>`; }).join('')}
     ${last.items.map(i => `<div class="dec k-${i.decision.kind}"><b>${label[i.decision.kind]} · ${esc(EX[i.id].name)}</b><span class="small">${esc(i.decision.text)}</span></div>`).join('')}
@@ -578,6 +583,7 @@ function pSum() {
   $('#ok').onclick = () => { S.active = null; trainTpl = null; save(); closePlayer(); location.hash = '#train'; };
   if (rk && !a.rankShown) {
     a.rankShown = true; save();
+    setTimeout(() => player.querySelectorAll('.rnotes .rfill.grow').forEach(f => { f.style.width = f.dataset.to + '%'; }), 900);
     const root = $('#rs');
     animateRank(root, rk.before.total, rk.after.total, rk.before.tierIdx, rk.after.tierIdx).then(() => { if (rk.after.tierIdx > rk.before.tierIdx) setTimeout(() => rankUp(rk.after.tierIdx, rk.after.level), 400); });
   }
@@ -979,6 +985,64 @@ function rankSnapshot(S) {
     weekSessions: S.sessions.filter(s => s.date >= weekAgo).length, weekGain: +((r.total - (before ? before.total : (log[0]?.total ?? r.total)))).toFixed(1) };
 }
 
+// Coach notes on the next rank: how far today's session moved each missing standard.
+function rankNotesHtml(notes, animate = false) {
+  if (!notes?.length) return '';
+  const nx = E.RANKS.find(r => r.name === notes[0].next), col = nx ? nx.col : '#cfd8e3';
+  return `<div class="rnotes" style="--tc:${col}"><p class="rnotes-h"><b>Toward ${esc(notes[0].next)}</b><span class="small">What today did for your missing standards</span></p>${notes.map(n => `<div class="rnote${n.met ? ' met' : ''}"><span class="rn-top"><b>${esc(n.area)}</b><span class="small">${n.met ? 'Standard met ✓' : `${Math.round(n.before * 100)}% → <b class="num">${Math.round(n.after * 100)}%</b>`}</span></span>
+    <span class="rbar"><i class="rfill${animate ? ' grow' : ''}" style="width:${Math.max(3, (animate ? n.before : n.after) * 100)}%" data-to="${Math.max(3, n.after * 100)}"><b class="rspark"></b></i></span><span class="tiny">${n.met ? `${esc(EX[n.needId].name)} unlocked.` : n.after > n.before ? `Needs ${esc(EX[n.needId].name)}.` : `No change today. Needs ${esc(EX[n.needId].name)}: every set at the top of the range moves it.`}</span></div>`).join('')}</div>`;
+}
+
+// ---------------- Placement test ----------------
+// Area by area, hardest question first. 'No' moves to an easier question; 'Yes' must be proven on camera.
+// Renders into `el`; calls onDone({ push, legs, ... } steps, log) when every area is decided.
+const AREA_NAME = Object.fromEntries(E.RANK_AREAS.map(a => [a.key, a.name]));
+function placementTest(el, onDone, { intro = true } = {}) {
+  const T = { a: 0, q: 0, res: {}, log: [], phase: intro ? 'intro' : 'ask', msg: '' };
+  const camOk = cameraSupported();
+  try { if (localStorage.getItem('lever.skiptest')) { E.PLACEMENT.forEach(ar => T.res[ar.area] = 1); T.phase = 'done'; setTimeout(() => onDone(T.res, T.log)); } } catch {} // automated tests only
+  const strip = () => `<div class="pt-strip">${E.PLACEMENT.map((ar, i) => `<span class="${i < T.a ? 'done' : i === T.a && T.phase !== 'done' ? 'cur' : ''}"><b>${AREA_NAME[ar.area]}</b>${i < T.a || T.phase === 'done' ? `<em>${T.res[ar.area] > 1 ? '✓ Proven' : 'Base'}</em>` : ''}</span>`).join('')}</div>`;
+  const render = () => {
+    if (T.phase === 'intro') {
+      el.innerHTML = `<div class="ptest"><h2>Prove your level</h2>
+        <p class="mut">Five areas: push, legs, core, back and overhead. Each question gets easier. Answer <b>yes</b> and you prove it on camera, and the rep counter or hold checker has to see it. Answer <b>no</b> and you move to an easier one.</p>
+        <div class="pt-rules"><p><b>Honest beats high.</b> A failed proof just moves you to the next question.</p><p><b>Starting rank tops out at Intermediate I.</b> Everything above that is earned in training.</p>${camOk ? '' : '<p class="warn"><b>No camera here.</b> Proofs need the camera, so a yes can\'t count on this device. Open Lever on your phone to take the test, or start from the beginning and retake it later in My Program.</p>'}</div>
+        <div class="row"><button class="btn pri big" id="pt-go">Start the test</button><button class="btn ghost" id="pt-skip">${camOk ? 'Skip for now' : 'Start from the beginning'}</button></div>${camOk ? '<p class="tiny mut">Skipping starts every area at the first step. You can take the test any time from My Program.</p>' : ''}</div>`;
+      el.querySelector('#pt-go').onclick = () => { T.phase = 'ask'; render(); };
+      el.querySelector('#pt-skip')?.addEventListener('click', () => { E.PLACEMENT.forEach(ar => T.res[ar.area] = 1); T.phase = 'done'; render(); onDone(T.res, T.log); });
+      return;
+    }
+    if (T.phase === 'done') {
+      el.innerHTML = `<div class="ptest">${strip()}<h2>Test complete</h2><ul class="pt-sum">${E.PLACEMENT.map(ar => { const l = T.log.find(x => x.area === ar.area && x.passed); return `<li class="${l ? 'ok' : ''}"><span class="pt-ic">${l ? '✓' : '–'}</span><span><b>${AREA_NAME[ar.area]}</b><span class="small mut">${l ? (l.hold ? `Held ${esc(EX[l.ex].name.toLowerCase())} for ${l.got} s` : `${l.got} × ${esc(EX[l.ex].name.toLowerCase())}`) : 'Starting at the first step'}</span></span></li>`; }).join('')}</ul></div>`;
+      return;
+    }
+    const ar = E.PLACEMENT[T.a], qq = ar.qs[T.q];
+    el.innerHTML = `<div class="ptest">${strip()}
+      <div class="pt-card"><span class="pt-demo">${demo(qq.ex)}</span><div class="pt-q"><span class="pt-k">${AREA_NAME[ar.area]} · question ${T.q + 1} of ${ar.qs.length}</span><h3>${esc(qq.q)}</h3>
+        <p class="small mut">${esc(EX[qq.ex].cues?.[0] || '')}</p></div></div>
+      ${T.msg ? `<p class="pt-msg">${T.msg}</p>` : ''}
+      <div class="pt-btns"><button class="btn" id="pt-no">No</button><button class="btn pri" id="pt-yes" ${camOk ? '' : 'disabled'}>Yes — prove it</button></div>
+      ${camOk ? '<p class="tiny mut">The camera checks it on this phone. Nothing is recorded or uploaded.</p>' : '<p class="tiny mut">Proofs need a camera. Answer No for now and retake the test from My Program on your phone.</p>'}</div>`;
+    el.querySelector('#pt-no').onclick = () => next(false);
+    el.querySelector('#pt-yes').onclick = () => prove(qq);
+  };
+  const decide = step => { const ar = E.PLACEMENT[T.a]; T.res[ar.area] = step; T.a++; T.q = 0; T.msg = ''; if (T.a >= E.PLACEMENT.length) { T.phase = 'done'; render(); onDone(T.res, T.log); } else render(); };
+  const next = () => { const ar = E.PLACEMENT[T.a]; if (T.q + 1 < ar.qs.length) { T.q++; render(); } else decide(1); };
+  async function prove(qq) {
+    voice.unlock();
+    const name = EX[qq.ex].name;
+    let r = null;
+    if (qq.hold) r = await openHold({ exId: qq.ex, name, seconds: qq.hold, beep: voice.beep, say: t => voice.say(t, true) });
+    else { const c = await openCounter({ exId: qq.ex, name, target: qq.n, uni: !!qq.uni, beep: voice.beep, say: t => voice.say(t, true) }); if (c) r = { got: qq.uni ? Math.min(c.l ?? c.reps, c.r ?? c.reps) : c.reps, passed: (qq.uni ? Math.min(c.l ?? 0, c.r ?? 0) : c.reps) >= qq.n }; }
+    if (!r) return render(); // cancelled — ask again
+    const got = qq.hold ? r.seconds : r.got;
+    T.log.push({ area: E.PLACEMENT[T.a].area, ex: qq.ex, need: qq.hold || qq.n, got, hold: !!qq.hold, passed: !!r.passed });
+    if (r.passed) { fanfare(false); toast(qq.hold ? `Proven: ${name.toLowerCase()} for ${got} s` : `Proven: ${got} × ${name.toLowerCase()}`); decide(qq.step); }
+    else { T.msg = `Not this time: ${got}${qq.hold ? ' s' : ''} of ${qq.hold || qq.n}${qq.uni ? ' on each leg' : ''}. Next question.`; next(); }
+  }
+  render();
+}
+
 // ---------------- cloud backup helpers ----------------
 function cloudLine() {
   const c = store.cloud, t = c.last || S?.cloudAt;
@@ -1069,7 +1133,8 @@ function progScreen(k, { week, adj }) {
       <label class="field">Name <input type="text" id="s-name" value="${esc(p.name)}" maxlength="30"></label>
       <div class="field">Training days ${chipGroup('days', [1, 2, 3, 4, 5, 6, 0].map(d => [d, DOW[d]]), Object.fromEntries(p.days.map(d => [d, true])), true)}<span class="tiny mut">Pick 2 to 4.</span></div>
       <div class="field">Session length ${chipGroup('minutes', [[30, '30 min'], [45, '45 min'], [60, '60 min']], p.minutes)}</div></div>
-    <div class="panel stack" style="margin-top:16px"><div class="field">Block focus ${chipGroup('focus', Object.entries(E.FOCI).map(([k, f]) => [k, f.name]), E.focusOf(S))}<span class="tiny mut">${esc(E.FOCI[E.focusOf(S)].note)} Focus movements can also earn trial sets sooner. You can change it any time; it's best set at the start of a block.</span></div></div>
+    <div class="panel stack" style="margin-top:16px"><div class="field">Block focus ${chipGroup('focus', Object.entries(E.FOCI).map(([k, f]) => [k, f.name]), E.focusOf(S))}<span class="tiny mut">${esc(E.FOCI[E.focusOf(S)].note)} Focus movements can also earn trial sets sooner. You can change it any time; it's best set at the start of a block.</span>${(() => { const sg = E.suggestFocus(S); return sg && sg.focus !== E.focusOf(S) ? `<span class="tiny" style="color:var(--acc);font-weight:700">Suggested: ${E.FOCI[sg.focus].name}, which targets ${sg.areas.join(' and ').toLowerCase()} for ${esc(sg.next)}.</span>` : ''; })()}</div></div>
+    <div class="panel stack" style="margin-top:16px"><div><b>Placement test</b><p class="small mut" style="margin-top:4px">Got stronger outside Lever, or skipped the test? Prove it on camera. It can only raise your levels, never lower them, and starting levels top out at Intermediate I.</p></div><button class="btn sm" id="s-retest" style="justify-self:start">Retake placement test</button></div>
     <div class="panel stack" style="margin-top:16px"><div class="field">Protect these areas ${chipGroup('limits', [['wrists', 'Wrists'], ['shoulders', 'Shoulders'], ['knees', 'Knees'], ['back', 'Lower back']], p.limits, true)}<span class="tiny mut">Lever picks gentler options for anything ticked.</span></div>
       ${Object.keys(p.override || {}).length ? `<div class="field">Permanent swaps <div class="chips">${Object.entries(p.override).map(([pa, id]) => `<button class="chip" data-unswap="${pa}">${esc(EX[id].name)} ✕</button>`).join('')}</div></div>` : ''}</div>`;
   if (k === 'voice') return `<div class="panel"><div class="srow"><div><b>Spoken coaching</b><p class="small mut">Exercise intros, rest countdowns, encouragement</p></div><button class="tog" role="switch" id="s-voice" aria-checked="${!!S.settings.voice}" aria-label="Spoken coaching"></button></div>
@@ -1126,6 +1191,17 @@ function progBind(k) {
   on('#s-time', 'onchange', e => { S.settings.time = e.target.value; save(); pwa.syncPush(S).catch(() => {}); });
   if (k === 'alerts') pwa.renderPanel($('#pwa-panel'), S, { save, toast, rerender: re, openSheet });
   on('#s-ics', 'onclick', () => downloadIcs());
+  on('#s-retest', 'onclick', () => {
+    openSheet('<div id="pt2"></div>');
+    placementTest($('#pt2'), res => {
+      const before = E.rank(S), st = E.placeSteps(res), up = [];
+      for (const a of E.RANK_AREAS) { const ps = S.paths[a.path], lad = ladderFor(a.path), i = st[a.key] - 1; if (ps && i > ps.idx) { ps.idx = i; ps.ready = 0; E.ensureEx(S, lad[i]); up.push(a.name); } }
+      save(); pwa.syncPush(S).catch(() => {});
+      const after = E.rank(S);
+      $('#pt2').insertAdjacentHTML('beforeend', `<p class="pt-msg" style="margin-top:14px">${up.length ? `Raised: ${up.join(', ')}.` : 'No change: you were already at or above what you proved.'}</p><button class="btn pri" id="pt2-ok">Done</button>`);
+      $('#pt2-ok').onclick = () => { closeSheet(); re(); if (after.tierIdx > before.tierIdx) rankUp(after.tierIdx, after.level); };
+    });
+  });
   on('#s-copy', 'onclick', async () => { try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied — paste it somewhere safe'); } catch { $('#imp').hidden = false; $('#imp-t').value = JSON.stringify(S); $('#imp-t').select(); toast('Select all and copy the text below'); } });
   on('#s-imp', 'onclick', () => { $('#imp').hidden = !$('#imp').hidden; });
   on('#imp-go', 'onclick', () => { try { const n = JSON.parse($('#imp-t').value); if (!n.v || !n.profile) throw 0; S = n; save(); toast('Backup restored'); route(); } catch { toast('That does not look like a Lever backup'); } });

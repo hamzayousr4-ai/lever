@@ -14,6 +14,7 @@ async def main():
             pg = await b.new_page(viewport={'width':w,'height':h}, device_scale_factor=2)
             pg.on('pageerror', lambda e: errs.append(str(e)))
             await pg.goto(URL); await pg.wait_for_timeout(400)
+            await pg.evaluate("localStorage.setItem('lever.skiptest','1')")
             for _ in range(6): await pg.click('#o-next'); await pg.wait_for_timeout(100)
             await pg.wait_for_timeout(3300)
             await pg.evaluate("window.__lever.rankUp(4, 25)")

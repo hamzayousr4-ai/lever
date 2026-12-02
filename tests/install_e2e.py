@@ -15,6 +15,7 @@ async def main():
             await pg.click('#ib-go'); await pg.wait_for_timeout(400)
             await pg.screenshot(path=f'/tmp/shots/i-{name}-guide.png')
             await pg.click('#sx'); 
+            await pg.evaluate("localStorage.setItem('lever.skiptest','1')")
             for _ in range(6): await pg.click('#o-next'); await pg.wait_for_timeout(120)
             await pg.wait_for_timeout(400); print(name, 'train banner:', await pg.locator('.ibanner').count())
             await pg.click('#ib-x'); await pg.goto('http://localhost:8766/#progress'); await pg.goto('http://localhost:8766/#train'); await pg.wait_for_timeout(300)

@@ -21,6 +21,7 @@ async def main():
         for w,h in [(320,568),(390,844),(768,1024),(1280,900)]:
             pg = await b.new_page(viewport={'width':w,'height':h}); pg.on('pageerror', lambda e: errs.append(str(e)))
             await pg.goto(URL); await pg.wait_for_timeout(400)
+            await pg.evaluate("localStorage.setItem('lever.skiptest','1')")
             for _ in range(6): await pg.click('#o-next'); await pg.wait_for_timeout(90)
             await pg.wait_for_timeout(3300)
             res = {}
@@ -34,6 +35,24 @@ async def main():
             await pg.evaluate("window.__lever.rankUp(5, 31)"); await pg.wait_for_timeout(4800)
             res['ceremony'] = await pg.evaluate(AUDIT, '.rankup .ru-in')
             if w==390: await pg.screenshot(path='/tmp/shots/ov-ceremony.png')
+            await pg.evaluate("document.getElementById('ru-ok')?.click()"); await pg.wait_for_timeout(400)
+            # summary with rank notes (close the previous summary first)
+            await pg.evaluate("document.getElementById('ok')?.click()"); await pg.wait_for_timeout(400)
+            await pg.evaluate("""(()=>{const S=window.__lever.state; S.sessions[S.sessions.length-1].rankNotes=[{area:'Core',needId:'hollow',before:.2,after:.45,met:false,next:'Intermediate I'},{area:'Overhead',needId:'tempo_pike',before:.8,after:1,met:true,next:'Intermediate I'}]; S.active={phase:'sum',mode:'full',started:Date.now(),rankShown:true,sess:{templateName:'Test',items:[],est:30,notes:[]},result:{decisions:[],milestones:[],rank:{before:{total:10.6,level:11,tierIdx:1},after:{total:11.4,level:12,tierIdx:1}}}};})()""")
+            await pg.goto(URL+'#progress'); await pg.goto(URL+'#train'); await pg.wait_for_timeout(300); await pg.click('#start'); await pg.wait_for_timeout(600)
+            res['rank notes'] = await pg.evaluate(AUDIT, '.rnotes')
+            await pg.evaluate("document.getElementById('ok')?.click()"); await pg.wait_for_timeout(300)
+            # placement test screens
+            q = await b.new_page(viewport={'width':w,'height':h})
+            await q.goto(URL); await q.wait_for_timeout(300); await q.click('#o-next'); await q.wait_for_timeout(120); await q.click('#o-next'); await q.wait_for_timeout(200)
+            res['test intro'] = await q.evaluate(AUDIT, '.ptest')
+            await q.click('#pt-go'); await q.wait_for_timeout(200); res['test question'] = await q.evaluate(AUDIT, '.ptest')
+            await q.evaluate("window.__leverFakeCam=[{reps:21,summary:{}}]"); await q.click('#pt-yes'); await q.wait_for_timeout(200)
+            for _ in range(7): await q.click('#pt-no'); await q.wait_for_timeout(120)
+            res['test done'] = await q.evaluate(AUDIT, '.ptest')
+            for _ in range(3): await q.click('#o-next'); await q.wait_for_timeout(150)
+            await q.wait_for_timeout(900); res['start rank'] = await q.evaluate(AUDIT, '.startrank, .exrow')
+            await q.close()
             for k,v in res.items():
                 total += len(v); print(f'{w}px {k}:', 'OK' if not v else v)
             await pg.close()

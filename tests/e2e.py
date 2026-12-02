@@ -36,7 +36,7 @@ async def main():
         pg.on('console', lambda m: errs.append('CONSOLE '+m.text) if m.type=='error' else None)
         await pg.goto(URL); await pg.wait_for_timeout(600)
         await pg.screenshot(path=f'{shots}/01-welcome.png')
-        await pg.click('#o-next')
+        await pg.evaluate("localStorage.setItem('lever.skiptest','1')"); await pg.click('#o-next')
         await pg.fill('#o-name','Hamza'); await pg.click('#o-next')
         await pg.screenshot(path=f'{shots}/02-capabilities.png')
         await pg.click('#o-next'); await pg.click('#o-next'); await pg.click('#o-next')

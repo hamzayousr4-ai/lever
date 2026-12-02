@@ -55,6 +55,7 @@ export function initialState(profile) {
     rotate: 'bird_dog',
     skill: c.crow ? 'crow_long' : 'crow'
   };
+  if (profile.place) { const st = placeSteps(profile.place); for (const a of RANK_AREAS) at[a.path] = ladderFor(a.path)[st[a.key] - 1]; }
   const paths = {}, ex = {};
   for (const p of activePaths()) {
     const ladder = ladderFor(p);
@@ -103,6 +104,24 @@ export const RANKS = [
   { name: 'Advanced III', say: 'Advanced three', metal: 'Ruby', col: '#ff4d6a', m: ['#ffdce3', '#ff3b5c', '#6e0a1e', '#ff94a8'], std: [8, 8, 5, 5, 5] },
   { name: 'Elite', say: 'Elite', metal: 'Prismatic', col: '#ffd84a', m: ['#fff6b0', '#ff7ab6', '#3d4cff', '#7affd4'], std: [9, 9, 6, 6, 5] }
 ];
+// ---------- Placement test ----------
+// For each rank area, questions run hardest → easiest. 'Yes' must be proven on camera; the first proof places you.
+// Starting rank can never exceed Intermediate I: proofs place you at most at its standard in every area.
+export const PLACE_CAP = RANKS[2].std;
+export const PLACEMENT = [
+  { area: 'push', qs: [{ q: 'Can you do 20 diamond push-ups in a row?', ex: 'diamond_pu', n: 20, step: 3 }, { q: 'Can you do 20 push-ups in a row, chest to the floor?', ex: 'pushup', n: 20, step: 2 }] },
+  { area: 'legs', qs: [{ q: 'Can you do 12 split squats on each leg, back knee almost touching the floor?', ex: 'split_squat', n: 12, uni: true, step: 3 }, { q: 'Can you do 30 squats in a row, thighs to parallel?', ex: 'squat', n: 30, step: 2 }] },
+  { area: 'core', qs: [{ q: 'Can you hold a hollow body hold for 30 seconds?', ex: 'hollow', hold: 30, step: 3 }, { q: 'Can you hold a boat hold for 30 seconds?', ex: 'boat', hold: 30, step: 2 }] },
+  { area: 'back', qs: [{ q: 'Can you hold a reverse tabletop for 30 seconds?', ex: 'rev_tabletop', hold: 30, step: 3 }, { q: 'Can you hold a superman for 30 seconds — chest and legs off the floor?', ex: 'superman', hold: 30, step: 2 }] },
+  { area: 'overhead', qs: [{ q: 'Can you do 8 pike push-ups, 3 seconds on the way down?', ex: 'tempo_pike', n: 8, step: 2 }] }
+];
+// Steps proven in the test, capped (and never below 1).
+export function placeSteps(results) {
+  const out = {};
+  RANK_AREAS.forEach((a, i) => { out[a.key] = Math.max(1, Math.min(PLACE_CAP[i], results?.[a.key] || 1)); });
+  return out;
+}
+
 // Average rank gain per session over the last few sessions (for 'about N sessions away').
 export function pace(state) {
   const log = state.rankLog || [], k = Math.min(8, log.length - 1);
@@ -131,6 +150,19 @@ export function rank(state) {
   return { total: +total.toFixed(3), level, frac: level >= maxLevel ? 1 : total - Math.floor(total), maxLevel, tier: RANKS[ti], tierIdx: ti, nextTier: nt, reqs, met: reqs.filter(r => r.met).length, parts };
 }
 
+// The block focus that best targets the standards still missing for the next rank (null if none needed).
+export function suggestFocus(state) {
+  const r = rank(state); if (!r.nextTier) return null;
+  const gaps = r.reqs.filter(q => !q.met); if (!gaps.length) return null;
+  let best = null, bestScore = 0;
+  for (const [k, f] of Object.entries(FOCI)) { if (k === 'balanced') continue; const sc = gaps.reduce((t, q) => t + (f.paths.includes(q.path) ? 1 + q.left : 0), 0); if (sc > bestScore) { best = k; bestScore = sc; } }
+  return best ? { focus: best, areas: gaps.filter(q => FOCI[best].paths.includes(q.path)).map(q => q.area), next: r.nextTier.name } : null;
+}
+// Progress (0..1) toward each next-rank standard, used for the 'toward your next rank' coach notes.
+export function rankProgress(state) {
+  const r = rank(state); if (!r.nextTier) return { next: null, areas: [] };
+  return { next: r.nextTier.name, tierIdx: r.tierIdx, areas: r.reqs.map(q => ({ area: q.area, path: q.path, needId: q.needId, met: q.met, p: q.met ? 1 : Math.min(1, (q.step - 1 + q.frac) / Math.max(1, q.need - 1)) })) };
+}
 export const focusOf = state => FOCI[state.profile.focus] ? state.profile.focus : 'balanced';
 function startTarget(id) { const [lo, hi] = EX[id].r; return Math.round(lo + (hi - lo) * 0.3); }
 
@@ -206,6 +238,8 @@ export function nextTemplate(state) {
 }
 
 export function buildSession(state, mode = 'full', opts = {}) {
+  // movements whose current ladder step is holding back the next rank
+  const rankBlock = {}; { const rr = rank(state); if (rr.nextTier) for (const q of rr.reqs) if (!q.met) rankBlock[q.path] = { rank: rr.nextTier.name, say: rr.nextTier.say, tierIdx: rr.tierIdx + 1, needId: q.needId, area: q.area }; }
   const week = weekOf(state), tpl = opts.template || nextTemplate(state);
   const [sm, ss, sa] = SETS[week];
   const adj = state.adjust[week] || {};
@@ -236,7 +270,7 @@ export function buildSession(state, mode = 'full', opts = {}) {
     const calib = (week === 1 && !ps.calibrated) || (week === 6 && !ps.review);
     const item = {
       id, path, role, sets, target: state.ex[id].target, rest: EX[id].type === 'hold' ? Math.min(REST[role], 90) : REST[role],
-      calib, calibKind: week === 6 ? 'review' : 'calibration', log: [], swapNote, focus: focused || undefined,
+      calib, calibKind: week === 6 ? 'review' : 'calibration', log: [], swapNote, focus: focused || undefined, rankFor: rankBlock[path] || undefined,
       primer: adj.techFocus?.includes(path) && !calib, rir: RIR[week]
     };
     // movement-progression trial sets (week 4+, near ready, not in technique focus)
@@ -432,7 +466,7 @@ export function decideFinisher(state, fin) {
 
 // ---------- complete a session ----------
 export function completeSession(state, sess) {
-  const rankBefore = rank(state);
+  const rankBefore = rank(state), progBefore = rankProgress(state);
   const recovery = sess.mode === 'recovery';
   const decisions = [];
   for (const it of sess.items) {
@@ -444,8 +478,11 @@ export function completeSession(state, sess) {
   state.rotation = tk >= 0 ? tk + 1 : state.rotation + 1;
   const record = { ...sess, date: iso(today(state._dayOffset || 0)), pday: programDay(state), done: true };
   delete record.cursor;
-  const rankAfter = rank(state);
+  const rankAfter = rank(state), progAfter = rankProgress(state);
   record.rank = rankAfter.total;
+  // coach notes on the next rank: only areas trained today that are still short of the standard (or just met it)
+  const trained = new Set(sess.items.map(i => i.path));
+  record.rankNotes = progBefore.next ? progBefore.areas.filter(a => trained.has(a.path) && (!a.met)).map(a => { const b = progAfter.areas.find(x => x.path === a.path); return { area: a.area, needId: a.needId, before: a.p, after: b ? b.p : a.p, met: !!b?.met, next: progBefore.next }; }) : [];
   state.rankLog = state.rankLog || [];
   state.rankLog.push({ date: record.date, total: rankAfter.total, tier: rankAfter.tierIdx });
   state.sessions.push(record);

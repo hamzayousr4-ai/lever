@@ -9,6 +9,7 @@ async def main():
         pg = await b.new_page(viewport={'width':390,'height':844}, device_scale_factor=2)
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type=='error' else None)
         await pg.goto(URL); await pg.wait_for_timeout(500)
+        await pg.evaluate("localStorage.setItem('lever.skiptest','1')")
         for _ in range(6): await pg.click('#o-next'); await pg.wait_for_timeout(120)
         await pg.wait_for_timeout(500)
         r = await pg.evaluate("(()=>{const r=window.__lever.E.rank(window.__lever.state);return [r.level,Math.round(r.frac*100),r.tier.name,r.maxLevel]})()"); print('start rank:', r)

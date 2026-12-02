@@ -7,6 +7,7 @@ async def main():
         pg = await ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto('http://localhost:8765/index.html'); await pg.wait_for_timeout(500)
+        await pg.evaluate("localStorage.setItem('lever.skiptest','1')")
         for _ in range(6): await pg.click('#o-next')
         await pg.click('#start'); await pg.click('#go'); await pg.click('#go')
         await pg.click('#skip')                      # skip the jump block -> push-up exercise

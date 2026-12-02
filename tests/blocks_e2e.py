@@ -9,6 +9,7 @@ async def main():
         pg = await b.new_page(viewport={'width':390,'height':844}, device_scale_factor=2)
         pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type=='error' else None)
         await pg.goto(URL); await pg.wait_for_timeout(500)
+        await pg.evaluate("localStorage.setItem('lever.skiptest','1')")
         for _ in range(6): await pg.click('#o-next'); await pg.wait_for_timeout(120)
         print('start push level:', await pg.evaluate("window.__lever.E.currentEx(window.__lever.state,'push')"))
         await pg.evaluate("window.__lever.setDayOffset(43)"); await pg.goto(URL+'#progress'); await pg.goto(URL+'#train'); await pg.wait_for_timeout(500)

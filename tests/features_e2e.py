@@ -10,6 +10,7 @@ async def main():
         pg = await A.new_page(); pg.on('pageerror', lambda e: errs.append('A '+str(e))); pg.on('console', lambda m: errs.append('A '+m.text) if m.type=='error' else None)
         await pg.goto(URL); await pg.wait_for_timeout(600)
         print('restore box on welcome:', await pg.locator('#c-code').count())
+        await pg.evaluate("localStorage.setItem('lever.skiptest','1')")
         for _ in range(6): await pg.click('#o-next'); await pg.wait_for_timeout(150)
         await pg.wait_for_timeout(400)
         # session picker

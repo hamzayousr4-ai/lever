@@ -9,6 +9,7 @@ async def main():
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
         await pg.goto('http://localhost:8765/index.html'); await pg.wait_for_timeout(500)
+        await pg.evaluate("localStorage.setItem('lever.skiptest','1')")
         for _ in range(6): await pg.click('#o-next')
         # open the counter exactly as the workout screen does
         await pg.evaluate("""(async () => { const m = await import('./js/camera.js'); window.__res = null;

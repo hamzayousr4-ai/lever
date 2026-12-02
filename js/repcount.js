@@ -14,11 +14,11 @@ export const PROFILES = {
 };
 
 const MAP = {
-  push: ['pushup', 'tempo_pu', 'decline_pu', 'diamond_pu', 'archer_pu', 'pp_pu', 'wide_pu', 'spider_pu', 'incline_pu', 'plyo_pu', 'burpee'],
-  pike: ['pike_pu', 'tempo_pike'],
-  squat: ['squat', 'split_squat', 'bss', 'cossack', 'shrimp', 'pistol', 'rev_lunge', 'jump_stick', 'jump_cont', 'split_jump'],
-  bridge: ['bridge', 'sl_bridge'],
-  hinge: ['good_morning', 'sl_rdl_reps']
+  push: ['pushup', 'tempo_pu', 'close_pu', 'decline_pu', 'decline_tempo', 'diamond_pu', 'archer_pu', 'archer_tempo', 'pp_pu', 'wide_pu', 'spider_pu', 'incline_pu', 'plyo_pu', 'burpee'],
+  pike: ['pike_pu', 'tempo_pike', 'pause_pike'],
+  squat: ['squat', 'split_squat', 'bss', 'bss_tempo', 'cossack', 'shrimp', 'pistol', 'pistol_tempo', 'rev_lunge', 'jump_stick', 'jump_cont', 'split_jump'],
+  bridge: ['bridge', 'sl_bridge', 'sl_bridge_pause'],
+  hinge: ['good_morning', 'gm_tempo', 'sl_rdl_reps']
 };
 export function profileFor(exId) {
   for (const [k, ids] of Object.entries(MAP)) if (ids.includes(exId)) return k;
