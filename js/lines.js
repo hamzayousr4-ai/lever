@@ -2,6 +2,8 @@
 // can be pre-recorded for it (scripts/build-voice.py). Unknown sentences fall back to the device voice.
 import { EX } from './exercises.js';
 import { PROFILES, VARIANTS, ANGLE_CUE } from './repcount.js';
+import { HOLDS } from './holds.js';
+import { CAM_LINES } from './camera.js';
 
 // How names should sound (display spelling -> spoken spelling).
 export const SAY_AS = { Hamza: 'Humza' };
@@ -70,7 +72,8 @@ export function allSentences(names = ['Hamza']) {
   for (let n = 1; n <= 90; n++) for (const u of [n === 1 ? 'rep' : 'reps', 'seconds', 'each side', 'seconds each side']) add(`${n} ${u}.`);
   for (const p of Object.values(PROFILES)) add(cue(p.cueShallow));
   add(cue('Hips are sagging — squeeze your glutes')); add(cue('Hips too high — flatten out'));
-  add('Not counted.'); add(cue(ANGLE_CUE)); for (const v of Object.values(VARIANTS)) add(cue(v.cue));
+  add('Not counted.'); CAM_LINES.forEach(add); for (const h of Object.values(HOLDS)) { add(cue(h.cue)); }
+  ['Calibrated. New working target.', 'Trial passed. Level-up confirmed at the end of the session.', 'Not yet. Stay at this level and keep building.', 'Last set removed. Log it again.', 'Round marked missed.'].forEach(add); add(cue(ANGLE_CUE)); for (const v of Object.values(VARIANTS)) add(cue(v.cue));
   for (const n of names) [hey, nice, greet, proud].forEach(f => add(f(n)));
   add('Level up.'); add('New rank.'); add('Rank up!');
   add('Proven!'); add('Target reached!');

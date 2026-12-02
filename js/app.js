@@ -530,7 +530,7 @@ function logSet(v, l, r) {
   const cam = a.cam; a.cam = null;
   if (info.kind === 'primer') { it.primerDone = true; } else it.log.push({ v, l, r, calib: info.kind === 'calib', t: Date.now(), ...(cam ? { cam } : {}) });
   // calibration adjusts remaining targets in-session
-  if (info.kind === 'calib') { it.log[it.log.length - 1].target0 = it.target; it.target = Math.max(E.range(S, it.id)[0], Math.min(E.range(S, it.id)[1], Math.round(v * 0.8))); toast(`Calibrated: working target ${tgt(it.id, it.target)}`); }
+  if (info.kind === 'calib') { it.log[it.log.length - 1].target0 = it.target; it.target = Math.max(E.range(S, it.id)[0], Math.min(E.range(S, it.id)[1], Math.round(v * 0.8))); toast(`Calibrated: working target ${tgt(it.id, it.target)}`); voice.say(`Calibrated. New working target. ${L.target(it.id, it.target)}`); }
   const doneSets = it.log.length >= it.sets;
   const P = info.kind === 'primer' ? null : partner(it);
   if (P && P.log.length < P.sets && (P.log.length < it.log.length || doneSets)) {
@@ -551,7 +551,7 @@ function pTrialRate() {
     const b = ev.target.closest('button'); if (!b) return;
     it.trialResult.tech = +b.dataset.v;
     const pass = it.trialResult.v >= E.trialNeed(it.trialResult.id) && it.trialResult.tech >= 4;
-    toast(pass ? 'Trial passed — level-up confirmed at the end of the session' : 'Not yet — stay at this level and keep building');
+    toast(pass ? 'Trial passed — level-up confirmed at the end of the session' : 'Not yet — stay at this level and keep building'); voice.say(pass ? 'Trial passed. Level-up confirmed at the end of the session.' : 'Not yet. Stay at this level and keep building.');
     voice.say(L.line(pass ? 'trialPass' : 'trialFail'));
     it.trial = null; a.phase = 'set'; save(); renderPlayer();
   };
@@ -567,7 +567,7 @@ function pRest() {
     <p class="small mut" style="text-align:center">Last set: ${it.log[it.log.length - 1].v}${EX[it.id].type === 'hold' ? ' s' : ' reps'} · target ${it.target}</p>`,
     `<div class="row"><button class="btn grow" id="plus">+15 s</button><button class="btn pri grow" id="skip">Start next set</button></div><button class="btn ghost wide" id="undo">Fix last set (${it.log[it.log.length - 1].v}${EX[it.id].type === 'hold' ? ' s' : ' reps'})</button>`);
   $('#plus').onclick = () => { a.restEnd += 15000; save(); };
-  $('#undo').onclick = () => { const l = it.log.pop(); a.val = l.v; a.vl = l.l ?? l.v; a.vr = l.r ?? l.v; a.side1 = null; if (l.calib) it.target = l.target0 ?? it.target; a.phase = 'set'; a.holdStart = null; save(); voice.stop(); renderPlayer(); toast('Last set removed — log it again'); };
+  $('#undo').onclick = () => { const l = it.log.pop(); a.val = l.v; a.vl = l.l ?? l.v; a.vr = l.r ?? l.v; a.side1 = null; if (l.calib) it.target = l.target0 ?? it.target; a.phase = 'set'; a.holdStart = null; save(); voice.stop(); renderPlayer(); toast('Last set removed — log it again'); voice.say('Last set removed. Log it again.'); };
   $('#skip').onclick = endRest;
 }
 function endRest() {
@@ -622,7 +622,7 @@ function pFin() {
       : running ? `<button class="btn wide" id="miss">I missed this round</button>` : `<button class="btn pri wide" id="fgo" style="min-height:56px">Start the clock</button><button class="btn ghost wide" id="fskip">Skip finisher</button>`);
   $('#fgo')?.addEventListener('click', () => { a.finStart = Date.now(); f.log = Array(f.rounds).fill(true); a.spoke = {}; save(); voice.say(`${L.line('go')} ${L.target(f.moves[0].id, f.moves[0].n)} ${L.name(f.moves[0].id)}`); renderPlayer(); });
   $('#fskip')?.addEventListener('click', () => { a.sess.finisher = null; a.phase = 'cool'; save(); renderPlayer(); });
-  $('#miss')?.addEventListener('click', () => { f.log[round - 1] = false; save(); toast(`Round ${round} marked missed`); });
+  $('#miss')?.addEventListener('click', () => { f.log[round - 1] = false; save(); toast(`Round ${round} marked missed`); voice.say('Round marked missed.'); });
   $('#fe')?.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; f.effort = +b.dataset.v; save(); pFin(); });
   $('#fdone')?.addEventListener('click', () => { a.phase = 'cool'; save(); renderPlayer(); });
 }
