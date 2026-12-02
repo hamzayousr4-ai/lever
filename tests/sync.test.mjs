@@ -13,6 +13,18 @@ assert.equal((await r.json()).state.sessions.length, 1);
 assert.equal((await sync(R('GET', null, '?code=AAAAA-AAAAA'))).status, 404);
 assert.equal((await sync(R('GET', null, '?code=nope'))).status, 400);
 assert.equal((await sync(R('POST', { state: { nope: 1 } }))).status, 400, 'rejects junk');
+// parent view: read-only code, never reveals the backup code, can't be used to write or restore
+await sync(R('POST', { code, state: { ...st(3, 3000), cloudCode: code } }));
+r = await sync(R('POST', { code, watch: true })); assert.equal(r.status, 200); const { watch } = await r.json(); assert.ok(validCode(watch) && watch !== code);
+r = await sync(R('GET', null, '?watch=' + watch)); assert.equal(r.status, 200); const wj = await r.json();
+assert.equal(wj.state.sessions.length, 3); assert.equal(wj.state.cloudCode, undefined, 'backup code hidden'); assert.ok(!JSON.stringify(wj).includes(code), 'no backup code anywhere');
+assert.equal((await sync(R('GET', null, '?code=' + watch))).status, 404, 'watch code cannot restore');
+await sync(R('POST', { code: watch, state: st(9, 9e12) }));
+assert.equal((await sync(R('GET', null, '?watch=' + watch)).then(x => x.json())).state.sessions.length, 3, 'watch code cannot overwrite');
+assert.equal((await sync(R('GET', null, '?code=' + code)).then(x => x.json())).state.sessions.length, 3, 'backup untouched');
+assert.equal((await sync(R('POST', { code: 'AAAAA-AAAAA', watch: true }))).status, 404, 'no watch code without a backup');
+assert.equal((await sync(R('DELETE', null, '?watch=' + watch))).status, 204);
+assert.equal((await sync(R('GET', null, '?watch=' + watch))).status, 404, 'watch code revoked');
 assert.equal((await sync(R('DELETE', null, '?code=' + code))).status, 204);
 assert.equal((await sync(R('GET', null, '?code=' + code))).status, 404, 'deleted');
 console.log('SYNC TESTS PASSED');

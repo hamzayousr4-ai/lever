@@ -58,4 +58,4 @@ async def main():
             await pg.close()
         await b.close()
     print('ISSUES:', total, '| ERRORS:', errs or 'none')
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

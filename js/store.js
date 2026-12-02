@@ -80,6 +80,7 @@ export async function cloudRestore(code) {
 }
 export async function cloudDisable(deleteCopy) {
   const code = state?.cloudCode; if (!code) return;
+  if (state.watchCode) { fetch(API + '?watch=' + encodeURIComponent(state.watchCode), { method: 'DELETE' }).catch(() => {}); delete state.watchCode; }
   delete state.cloudCode; delete state.cloudAt; writeLocal(); setCloud('off');
   if (deleteCopy) await call('DELETE', null, code).catch(() => {});
 }
@@ -90,6 +91,26 @@ export function cloudConnect(onRemote) {
   if (!state?.cloudCode) return;
   cloud.status = 'on'; cloud.last = state.cloudAt || null;
   cloudPull();
+}
+
+// Parent view: a read-only link. The parent's device never stores or changes the athlete's data.
+export async function watchCreate() {
+  if (!state?.cloudCode) throw new Error('no-backup');
+  if (state.watchCode) return state.watchCode;
+  const { ok, j } = await call('POST', { code: state.cloudCode, watch: true });
+  if (!ok || !j.watch) throw new Error(j.error || 'server');
+  state.watchCode = j.watch; save(); return j.watch;
+}
+export async function watchRevoke() {
+  const w = state?.watchCode; if (!w) return;
+  delete state.watchCode; save();
+  await fetch(API + '?watch=' + encodeURIComponent(w), { method: 'DELETE' }).catch(() => {});
+}
+export async function watchFetch(w) {
+  const r = await fetch(API + '?watch=' + encodeURIComponent(w), { cache: 'no-store' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'server');
+  return j;
 }
 
 export function reset() { if (state?.cloudCode) cloudDisable(false); state = null; try { localStorage.removeItem(KEY); } catch {} if (docRef) docRef.delete().catch(() => {}); }

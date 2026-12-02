@@ -9,6 +9,17 @@ const clean = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').repla
 
 export default async req => {
   const store = getStore('lever-sync');
+  const watch = clean(new URL(req.url).searchParams.get('watch'));
+  // Parent view: a separate read-only code. It can read a summary copy, never write or reveal the backup code.
+  if (watch && req.method === 'GET') {
+    if (!validCode(watch)) return json({ error: 'bad-code' }, 400);
+    const w = await store.get('w/' + watch, { type: 'json' }).catch(() => null);
+    const d = w && await store.get(w.code, { type: 'json' }).catch(() => null);
+    if (!d) return json({ error: 'not-found' }, 404);
+    const { cloudCode, watchCode, cloudAt, ...state } = d.state;
+    return json({ state, updatedAt: d.updatedAt });
+  }
+  if (watch && req.method === 'DELETE') { if (validCode(watch)) await store.delete('w/' + watch); return new Response(null, { status: 204 }); }
   if (req.method === 'GET') {
     const code = clean(new URL(req.url).searchParams.get('code'));
     if (!validCode(code)) return json({ error: 'bad-code' }, 400);
@@ -24,6 +35,12 @@ export default async req => {
   const text = await req.text();
   if (text.length > 4e6) return json({ error: 'too-big' }, 413);
   let b; try { b = JSON.parse(text); } catch { return json({ error: 'bad-json' }, 400); }
+  if (b?.watch) {
+    const code = clean(b.code);
+    if (!validCode(code) || !(await store.get(code, { type: 'json' }).catch(() => null))) return json({ error: 'not-found' }, 404);
+    const w = newCode(); await store.setJSON('w/' + w, { code, at: Date.now() });
+    return json({ watch: w });
+  }
   if (!b?.state?.profile || !b.state.v) return json({ error: 'bad-state' }, 400);
   let code = b.code ? clean(b.code) : newCode();
   if (!validCode(code)) return json({ error: 'bad-code' }, 400);

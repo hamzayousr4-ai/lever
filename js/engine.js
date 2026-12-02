@@ -479,7 +479,7 @@ export function completeSession(state, sess) {
   const record = { ...sess, date: iso(today(state._dayOffset || 0)), pday: programDay(state), done: true };
   delete record.cursor;
   const rankAfter = rank(state), progAfter = rankProgress(state);
-  record.rank = rankAfter.total;
+  record.rank = rankAfter.total; record.rankBefore = rankBefore.total;
   // coach notes on the next rank: only areas trained today that are still short of the standard (or just met it)
   const trained = new Set(sess.items.map(i => i.path));
   record.rankNotes = progBefore.next ? progBefore.areas.filter(a => trained.has(a.path) && (!a.met)).map(a => { const b = progAfter.areas.find(x => x.path === a.path); return { area: a.area, needId: a.needId, before: a.p, after: b ? b.p : a.p, met: !!b?.met, next: progBefore.next }; }) : [];

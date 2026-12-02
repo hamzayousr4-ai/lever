@@ -6,6 +6,7 @@ import * as voice from './voice.js';
 import * as L from './lines.js';
 import { cameraSupported, canCount, openCounter, openHold } from './camera.js';
 import * as pwa from './pwa.js';
+import * as H from './hooks.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,6 +22,75 @@ const stepOf = id => { const e = EX[id], l = e && PATHS[e.path] ? ladderFor(e.pa
 const unitOf = id => EX[id].type === 'hold' ? 's' : '';
 const tgt = (id, n) => `${n}${EX[id].type === 'hold' ? ' s' : ' reps'}${EX[id].uni ? ' per side' : ''}`;
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// "2026-12-04" -> "4 Dec" (or "Fri 4 Dec")
+const fmtD = (d, wd) => { if (!d) return ''; const z = E.parseIso(d); return `${wd ? DOW[z.getDay()] + ' ' : ''}${z.getDate()} ${MON[z.getMonth()]}`; };
+// ---------- streak, weekly challenges, medals ----------
+const HICO = {
+  cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  bolt: '<path d="M13 3 5 14h6l-1 7 8-11h-6l1-7z"/>',
+  star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+  flame: '<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.1 0-3.6 2.7-5.6 3.9-8.9.4 2 1.6 3.2 2.6 3.7.3-2.6 1.7-5 3.6-6.7-.2 2.9 2.9 5.4 2.9 9.9 0 4.6-2.6 8.1-6.5 8.1z"/>',
+  up: '<path d="M5 19 19 5M9 5h10v10"/>',
+  cam: '<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  check: '<path d="m6 12.5 4 4 8-9"/>',
+};
+const hsvg = (k, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${HICO[k]}</svg>`;
+const camOn = () => { try { return cameraSupported(); } catch { return false; } };
+// Challenges must match on every device (the parent view included), so the athlete's phone records whether it has a camera.
+const camFlag = () => { if (S && camOn() && !S.camOk) { S.camOk = true; save(); } return !!S?.camOk; };
+function flameBadge(n, lit) {
+  return `<span class="flame${lit ? '' : ' out'}"><svg viewBox="0 0 48 56" aria-hidden="true"><defs><linearGradient id="flg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e8361a"/><stop offset=".55" stop-color="#ff6b2c"/><stop offset="1" stop-color="#ffb03a"/></linearGradient></defs>
+    <path class="fo" d="M24 54C12.5 54 5 46.4 5 36.2 5 25.6 13 19.8 16.5 10c1.2 5.8 4.6 9.4 7.7 10.9C25 13.2 29.3 6.2 34.8 1.3c-.6 8.5 8.2 15.8 8.2 29C43 43.8 35.5 54 24 54z"/><path class="fi" d="M24 51c-5.8 0-9.6-3.8-9.6-9 0-5.6 4.4-8.6 6-13.4.9 3 2.7 4.7 4.3 5.3.5-3.6 2.7-7.2 5.2-9.3-.3 4.3 3.7 7.9 3.7 14.2C33.6 45.9 29.8 51 24 51z"/></svg><b class="num">${n}</b></span>`;
+}
+function dayStrip(st) {
+  const L1 = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  return `<ol class="dstrip">${st.days.map(d => `<li class="${d.did ? 'd-did' : d.planned ? (d.past && !d.today ? 'd-miss' : 'd-plan') : 'd-rest'}${d.today ? ' d-today' : ''}"><span>${L1[d.dow]}</span><i>${d.did ? hsvg('check') : ''}</i></li>`).join('')}</ol>`;
+}
+function chalRow(c, fresh) {
+  const C = 2 * Math.PI * 17, f = Math.min(1, c.cur / c.target);
+  return `<li class="chal${c.done ? ' done' : ''}${fresh ? ' fresh' : ''}" data-c="${c.id}"><span class="cring"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" class="tr"/><circle cx="20" cy="20" r="17" class="fg" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - f)).toFixed(1)}"/></svg>${hsvg(c.done ? 'check' : c.icon, 'ci')}</span>
+    <span class="cbody"><b>${esc(c.name)}</b><span>${esc(c.desc)}</span></span><span class="cnum num">${c.done ? 'Done' : `${c.cur}<small>/${c.target}</small>`}</span></li>`;
+}
+function streakLine(st) {
+  const more = Math.max(0, st.planned - st.done), s = n => n === 1 ? '' : 's';
+  if (!st.planned) return 'No training days left this week. Your streak carries on Monday.';
+  if (st.doneNow) return `Week done. Your streak is safe until Monday.`;
+  if (!st.alive) return st.prev ? `This week can't be completed now. A new streak starts Monday.` : 'A new streak starts Monday.';
+  return st.weeks ? `${more} more session${s(more)} this week keeps it alive.` : `Train all ${st.planned} planned day${s(st.planned)} this week to start one.`;
+}
+// Session summary: the week's challenges, with anything just completed lit up.
+function sumHooks(h) {
+  if (!h) return '';
+  const head = h.perfect ? 'Perfect week. All three challenges done.' : h.weekDone ? `Week complete. ${h.weeks}-week streak.` : h.fresh.length ? `Challenge complete: ${h.fresh.map(id => H.POOL[id].name).join(' and ')}.` : 'This week';
+  return `<div class="sumhooks${h.fresh.length || h.weekDone ? ' win' : ''}" id="sh"><p class="sh-h">${esc(head)}</p>${weekCard({ fresh: h.fresh, readOnly: true })}</div>`;
+}
+function celebrateHooks(h) {
+  if (!h || !(h.fresh.length || h.weekDone)) return;
+  const el = $('#sh'); if (!el) return;
+  el.scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'center' });
+  setTimeout(() => { el.classList.add('pop'); fanfare(h.perfect); el.querySelectorAll('.chal.fresh .cring').forEach(r => burst(r, 16, .7)); if (h.weekDone) burst(el.querySelector('.flame'), 20, .8); }, 500);
+}
+// Weekly medals, newest first: three slots per week, one per challenge.
+function medalShelf() {
+  const m = S.medals || {}, keys = Object.keys(m).sort().reverse(), mc = H.medalCount(S), cur = H.challenges(S, { camera: camFlag() });
+  const wkKey = E.iso(H.mondayOf(E.today(S._dayOffset || 0)));
+  const all = keys.includes(wkKey) ? keys : [wkKey, ...keys];
+  return `<div class="shelf"><div class="shelf-h"><div><b class="num">${mc.total}</b><span>challenge medals</span></div><div><b class="num">${mc.perfect}</b><span>perfect weeks</span></div></div>
+    <ol class="mweeks">${all.slice(0, 8).map(k => { const got = m[k] || [], ids = k === wkKey ? cur.map(c => c.id) : got.concat(Array(Math.max(0, 3 - got.length)).fill(null));
+      return `<li class="${got.length >= 3 ? 'perfect' : ''}"><span>${k === wkKey ? 'This week' : 'Week of ' + fmtD(k)}</span><span class="mrow">${ids.slice(0, 3).map(id => `<i class="${id && got.includes(id) ? 'on' : ''}" title="${id ? H.POOL[id].name : ''}">${id ? hsvg(H.POOL[id].icon) : ''}</i>`).join('')}</span></li>`; }).join('')}</ol></div>`;
+}
+function weekCard({ fresh = [], readOnly = false, st = H.streak(S), ch = H.challenges(S, { camera: camFlag() }), medals = H.medalCount(S) } = {}) {
+  const lit = st.weeks > 0 && st.alive;
+  return `<section class="wkcard${lit ? ' lit' : ''}">
+    <div class="wk-top">${flameBadge(st.weeks, lit)}<div class="wk-t"><b>${st.weeks ? `${st.weeks}-week streak` : 'Week streak'}</b><span>${streakLine(st)}</span></div>
+      <span class="medal" title="Challenge medals earned"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="rb" d="M8 2h3l2 6H10zM13 2h3l-2 6h-3z"/><circle cx="12" cy="15" r="6.5"/><path class="st" d="m12 11.6 1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z"/></svg><b class="num">${medals.total}</b></span></div>
+    ${dayStrip(st)}
+    <div class="wk-ch"><div class="wk-h"><b>This week's challenges</b><span>${ch.filter(c => c.done).length} of 3${ch.every(c => c.done) ? ' · perfect week' : ''}</span></div>
+    <ol class="chals">${ch.map(c => chalRow(c, fresh.includes(c.id))).join('')}</ol></div>
+    ${readOnly ? '' : `<p class="wk-foot">Best streak: ${st.best} week${st.best === 1 ? '' : 's'} · New challenges every Monday</p>`}
+  </section>`;
+}
 
 function demo(imgOrEx, opts = {}) {
   const img = EX[imgOrEx] ? EX[imgOrEx].img : imgOrEx;
@@ -66,6 +136,8 @@ let swX = null, swY = 0;
 addEventListener('touchstart', e => { const t = e.touches[0]; swX = t.clientX < 30 && standaloneApp() && sheet.hidden && player.hidden && document.querySelector('.pback') ? t.clientX : null; swY = t.clientY; }, { passive: true });
 addEventListener('touchend', e => { if (swX == null) return; const t = e.changedTouches[0], dx = t.clientX - swX, dy = Math.abs(t.clientY - swY); swX = null; const b = document.querySelector('.pback'); if (dx > 70 && dy < 70 && b && getComputedStyle(b).display !== 'none') b.click(); }, { passive: true });
 function render(keepScroll) {
+  const ph = location.hash.match(/^#parent\/([A-Za-z0-9-]+)/);
+  if (ph) { tabs.hidden = true; if (!sheet.hidden) closeSheet(); return viewParent(ph[1].toUpperCase()); }
   if (!S) { tabs.hidden = true; return onboarding(0); }
   tabs.hidden = false;
   if (!sheet.hidden) closeSheet();
@@ -202,11 +274,10 @@ function viewTrain(sub = trainSub) {
       <p class="small mut">${doneWeek} of ${S.profile.days.length} sessions done · week ${week} · ${phase.name}</p></div>
       <div class="plist wlist">${rows.map(r => `<div class="wrow ${r.pd === progDay ? 'today' : ''}"><span class="num hd">${r.dt.getDate()}<small>${DOW[r.d]}</small></span><span class="grow"><b>${esc(r.name)}</b><span class="small mut">${r.did ? `Done · ${r.did.minutes || '–'} min` : r.plan ? (r.pd < progDay ? 'Missed' : r.pd === progDay ? 'Today' : 'Planned') : 'Recovery day'}</span></span>${r.did ? '<span class="pill good">Done</span>' : r.pd === progDay && r.plan ? '<span class="pill acc">Today</span>' : ''}</div>`).join('')}</div>`;
   }
-  if (trainSub === 'notes') body = (lastS?.rankNotes?.length ? rankNotesHtml(lastS.rankNotes) : '') + (notes.length ? `<p class="small mut tabnote">From your last session, ${lastS.date}. Every change Lever makes to your plan is explained here.</p><div class="panel">${notes.map(i => `<div class="cnote k-${i.decision.kind}"><b>${esc(EX[i.id].name)}</b><p>${esc(i.decision.text)}</p></div>`).join('')}</div>` : '<div class="empty">After each session, this is where Lever explains every change it makes to your plan.</div>');
+  if (trainSub === 'notes') body = (lastS?.rankNotes?.length ? rankNotesHtml(lastS.rankNotes) : '') + (notes.length ? `<p class="small mut tabnote">From your last session, ${fmtD(lastS.date, true)}. Every change Lever makes to your plan is explained here.</p><div class="panel">${notes.map(i => `<div class="cnote k-${i.decision.kind}"><b>${esc(EX[i.id].name)}</b><p>${esc(i.decision.text)}</p></div>`).join('')}</div>` : '<div class="empty">After each session, this is where Lever explains every change it makes to your plan.</div>');
   app.innerHTML = `<div class="wrap wide"><div id="ib"></div>
     ${E.blockDone(S) && !S.active ? `<section class="blockdone"><div><span class="kicker">Six weeks complete</span><h2>Block ${S.block} done. Ready for the next one?</h2><p>The next block starts from the levels you've earned — not from scratch. Week 1 re-calibrates, then the targets climb again. Check Then vs Now in My Progress first.</p></div><div class="row"><button class="btn pri big" id="nextblock">Start block ${S.block + 1}</button><a class="btn" href="#progress/compare">See my progress</a></div></section>` : ''}
     <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}${E.focusOf(S) !== 'balanced' ? ` · ${E.FOCI[E.focusOf(S)].name} focus` : ''}</p><h1>${greet}</h1><p class="lede">${sub2}</p></div>${weekRing(week)}</header>
-    ${rankChip(E.rank(S))}
     <section class="session">
       <div class="session-txt">
         <div class="row" style="justify-content:space-between;gap:10px"><span class="kicker">${kicker}</span>${S.active ? '' : `<button class="chgbtn" id="chg">${trainTpl ? 'Your pick · change' : 'Change session'}</button>`}</div>
@@ -220,6 +291,7 @@ function viewTrain(sub = trainSub) {
       </div>
       ${first ? `<div class="session-art">${demo(first.id)}<span class="art-cap">First up · ${esc(EX[first.id].name)}</span></div>` : ''}
     </section>
+    <div class="tgrid">${weekCard()}${rankChip(E.rank(S))}</div>
     ${subnav('train', [['plan', 'Exercises', sess.items.length + (sess.finisher ? 1 : 0)], ['week', 'This week', `${doneWeek}/${S.profile.days.length}`], ['notes', 'Coach notes', notes.length || '']], trainSub)}
     <div class="tabbody">${body}</div>
   </div>`;
@@ -557,7 +629,10 @@ function finishSession() {
   a.sess.items = a.sess.items.filter(i => i.log.length);
   a.sess.minutes = Math.round((Date.now() - a.started) / 60000);
   a.sess.mode = a.mode;
+  const chBefore = H.challenges(S, { camera: camFlag() }), stBefore = H.streak(S);
   const res = E.completeSession(S, a.sess);
+  const chAfter = H.challenges(S, { camera: camFlag() }), stAfter = H.streak(S), aw = H.award(S, chBefore, chAfter);
+  res.hooks = { fresh: aw.fresh.map(c => c.id), perfect: aw.perfect, weekDone: stAfter.doneNow && !stBefore.doneNow, weeks: stAfter.weeks };
   pwa.syncPush(S).catch(() => {});
   a.result = res; a.phase = 'sum'; save(); renderPlayer();
   const lv = res.decisions.find(d => d.kind === 'levelup'), rk = res.rank;
@@ -576,6 +651,7 @@ function pSum() {
     <span class="rs-foot"><span class="rs-sub">Level ${rb.level} → ${rb.level + 1}</span><span class="rs-delta"></span><span class="rs-pct num">${Math.round((rb.total % 1) * 100)}%</span></span></span></div>` : '';
   shell(`<p class="eyebrow">Session complete · ${last.minutes} min</p>${stage}${rankNotesHtml(last.rankNotes, !a.rankShown)}<h2>What changes next time</h2>
     <div class="row"><div class="grow"><div class="num" style="font-size:44px">${reps}</div><span class="small mut">quality reps</span></div><div class="grow"><div class="num" style="font-size:44px">${secs}s</div><span class="small mut">time under tension in holds</span></div><div class="grow"><div class="num" style="font-size:44px">${last.items.length}</div><span class="small mut">exercises</span></div></div>
+    ${sumHooks(a.result.hooks)}
     ${a.result.milestones.map(m => { const d = E.MILESTONES.find(x => x[0] === m); return `<div class="dec k-levelup"><b>Milestone: ${d[1]}</b><span class="small">${d[2]}</span></div>`; }).join('')}
     ${last.items.map(i => `<div class="dec k-${i.decision.kind}"><b>${label[i.decision.kind]} · ${esc(EX[i.id].name)}</b><span class="small">${esc(i.decision.text)}</span></div>`).join('')}
     ${last.finisher?.decision ? `<div class="dec"><b>Finisher</b><span class="small">${esc(last.finisher.decision)}</span></div>` : ''}`,
@@ -585,7 +661,7 @@ function pSum() {
     a.rankShown = true; save();
     setTimeout(() => player.querySelectorAll('.rnotes .rfill.grow').forEach(f => { f.style.width = f.dataset.to + '%'; }), 900);
     const root = $('#rs');
-    animateRank(root, rk.before.total, rk.after.total, rk.before.tierIdx, rk.after.tierIdx).then(() => { if (rk.after.tierIdx > rk.before.tierIdx) setTimeout(() => rankUp(rk.after.tierIdx, rk.after.level), 400); });
+    animateRank(root, rk.before.total, rk.after.total, rk.before.tierIdx, rk.after.tierIdx).then(() => { if (rk.after.tierIdx > rk.before.tierIdx) setTimeout(() => rankUp(rk.after.tierIdx, rk.after.level), 400); else celebrateHooks(a.result.hooks); });
   }
 }
 function onTick() {
@@ -720,7 +796,7 @@ function viewProgress(sub = progTab) {
     const r = E.rank(S), log = S.rankLog || [];
     const close = r.parts.filter(p => !p.top).sort((a, b) => b.frac - a.frac);
     const spark = log.length >= 2 ? (() => { const W = 600, H = 120, v = log.map(x => x.total + 1), lo = Math.floor(Math.min(...v)), hi = Math.ceil(Math.max(...v)) + 0.001; const x = i => 8 + (W - 16) * i / (v.length - 1), y = t => H - 12 - (H - 24) * (t - lo) / (hi - lo); const pts = v.map((t, i) => `${x(i).toFixed(1)},${y(t).toFixed(1)}`).join(' ');
-      return `<svg viewBox="0 0 ${W} ${H}" class="rspark-line" preserveAspectRatio="none"><polygon points="8,${H - 12} ${pts} ${x(v.length - 1)},${H - 12}" fill="color-mix(in srgb, ${r.tier.col} 18%, transparent)"/><polyline points="${pts}" fill="none" stroke="${r.tier.col}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><div class="row" style="justify-content:space-between"><span class="tiny mut">${log[0].date}</span><span class="tiny mut">Level ${Math.floor(v[0])} → ${Math.floor(v[v.length - 1])}</span><span class="tiny mut">${log[log.length - 1].date}</span></div>`; })() : '<p class="small mut">Your level history draws itself after your next two sessions.</p>';
+      return `<svg viewBox="0 0 ${W} ${H}" class="rspark-line" preserveAspectRatio="none"><polygon points="8,${H - 12} ${pts} ${x(v.length - 1)},${H - 12}" fill="color-mix(in srgb, ${r.tier.col} 18%, transparent)"/><polyline points="${pts}" fill="none" stroke="${r.tier.col}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><div class="row" style="justify-content:space-between"><span class="tiny mut">${fmtD(log[0].date)}</span><span class="tiny mut">Level ${Math.floor(v[0])} → ${Math.floor(v[v.length - 1])}</span><span class="tiny mut">${fmtD(log[log.length - 1].date)}</span></div>`; })() : '<p class="small mut">Your level history draws itself after your next two sessions.</p>';
     const nx = r.nextTier, lvlSess = Math.max(1, Math.ceil((1 - r.frac) / E.pace(S)));
     body = `<section class="rhero" style="--tc:${r.tier.col}"><div class="rh-glow"></div>
       <div class="rh-badge">${badge(r.tierIdx, r.level, 190, { shine: true, cls: 'hero' })}</div>
@@ -746,7 +822,7 @@ function viewProgress(sub = progTab) {
       <section class="panel"><h3>Technique confidence</h3><p class="small mut">Average form rating per session</p><div class="fig" id="techfig">${techAll.length < 2 ? '<p class="mut small">Needs two sessions to draw a trend.</p>' : ''}</div></section>
     </div>
     <div class="sechead" style="margin-top:28px"><h2>Personal bests</h2><span class="small mut">Best single set on each exercise</span></div>
-    ${pbs.length ? `<div class="pbs">${pbs.map(p => `<button class="pb" data-ex="${p.id}">${demo(p.id)}<span><b>${esc(EX[p.id].name)}</b><span class="tiny mut">${PATHS[EX[p.id].path]?.name || 'Conditioning'} · ${p.date}</span></span><span class="num">${p.v}<small class="tiny mut">${EX[p.id].type === 'hold' ? ' s' : ''}</small></span></button>`).join('')}</div>` : '<div class="empty">Your best sets show up here after your first session.</div>'}
+    ${pbs.length ? `<div class="pbs">${pbs.map(p => `<button class="pb" data-ex="${p.id}">${demo(p.id)}<span><b>${esc(EX[p.id].name)}</b><span class="tiny mut">${PATHS[EX[p.id].path]?.name || 'Conditioning'} · ${fmtD(p.date)}</span></span><span class="num">${p.v}<small class="tiny mut">${EX[p.id].type === 'hold' ? ' s' : ''}</small></span></button>`).join('')}</div>` : '<div class="empty">Your best sets show up here after your first session.</div>'}
     <div class="sechead" style="margin-top:28px"><h2>This week's report</h2><a class="small linky" href="#progress/reports">All reports →</a></div>
     <div class="reports">${report(reports[reports.length - 1], true)}</div>`;
   if (progTab === 'compare') body = `<p class="small mut tabnote">Calibration on the left, latest on the right. Built only from sets you logged.</p>
@@ -756,10 +832,10 @@ function viewProgress(sub = progTab) {
       <div class="tncell now"><span>Now</span><b>${esc(EX[r.now.id].name)}</b><em class="num">${r.now.best}${unitOf(r.now.id) || ' reps'}</em>${r.levelNow > r.levelThen ? `<small>+${r.levelNow - r.levelThen} level${r.levelNow - r.levelThen > 1 ? 's' : ''}</small>` : r.now.best > r.then.best && r.now.id === r.then.id ? `<small>+${r.now.best - r.then.best}${unitOf(r.now.id) || ' reps'}</small>` : ''}</div></div>`).join('')}</div>` : `<div class="empty">Complete your first session and your calibration results become the "then". Week 6 review sets become the final "now".</div>`}
     ${S.blocks.length ? `<div class="sechead" style="margin-top:28px"><h2>Earlier blocks</h2></div><div class="reports">${S.blocks.map(b => `<details class="report"><summary><span class="num rw">B${b.n}</span><span class="grow"><b>Block ${b.n}</b><span class="small mut">${b.start} to ${b.end} · ${b.sessions} sessions</span></span></summary><div class="rtable">${b.thenNow.map(r => `<div><span>${PATHS[r.path]?.name || r.path}</span><span class="mut">${esc(EX[r.then.id]?.name || '')} → ${esc(EX[r.now.id]?.name || '')}</span><span class="num">${r.now.best}</span><span class="mut">${r.then.best} before</span></div>`).join('')}</div></details>`).join('')}</div>` : ''}`;
   if (progTab === 'reports') body = `<p class="small mut tabnote">Each report shapes the following week. Tap one to open it.</p><div class="reports">${[...reports].reverse().map(r => report(r, r.week === week)).join('')}</div>`;
-  if (progTab === 'milestones') body = `<p class="small mut tabnote">${got} of ${E.MILESTONES.length} earned. Earned by doing the work — never handed out.</p><div class="miles">${E.MILESTONES.map(([k, n, d]) => `<div class="mile ${S.milestones[k] ? 'got' : ''}"><i>${S.milestones[k] ? '✓' : ''}</i><b>${n}</b><span>${d}</span>${S.milestones[k] ? `<em>${S.milestones[k]}</em>` : ''}</div>`).join('')}</div>`;
-  if (progTab === 'history') body = S.sessions.length ? `<p class="small mut tabnote">Tap a session to see every set.</p><div class="history">${[...S.sessions].reverse().map((s, k) => `<button class="hrow" data-s="${S.sessions.length - 1 - k}"><span class="num hd">${s.date.slice(8)}<small>${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+s.date.slice(5, 7) - 1]}</small></span><span class="grow"><b>${esc(s.templateName)}</b><span class="small mut">Week ${s.week} · ${s.mode === 'full' ? 'full' : s.mode === 'time' ? 'short on time' : 'recovery-aware'} · ${s.minutes || '–'} min</span></span>${s.items.some(i => i.decision?.kind === 'levelup') ? '<span class="pill acc">Level up</span>' : `<span class="pill">${s.items.length} exercises</span>`}</button>`).join('')}</div>` : '<div class="empty">No sessions yet.</div>';
-  app.innerHTML = `<div class="wrap wide"><header class="pagehead"><div><p class="eyebrow">My progress · week ${week} of 6</p><h1>${S.sessions.length ? 'Here is what has changed.' : 'Your record starts with session one.'}</h1></div></header>
-    ${subnav('progress', [['rank', 'Rank'], ['overview', 'Overview'], ['compare', 'Then vs now'], ['reports', 'Reports', reports.length], ['milestones', 'Milestones', `${got}/${E.MILESTONES.length}`], ['history', 'History', S.sessions.length || '']], progTab)}
+  if (progTab === 'milestones') body = `${medalShelf()}<h3 class="subh">Milestones</h3><p class="small mut tabnote">${got} of ${E.MILESTONES.length} earned. Earned by doing the work, never handed out.</p><div class="miles">${E.MILESTONES.map(([k, n, d]) => `<div class="mile ${S.milestones[k] ? 'got' : ''}"><i>${S.milestones[k] ? '✓' : ''}</i><b>${n}</b><span>${d}</span>${S.milestones[k] ? `<em>${fmtD(S.milestones[k])}</em>` : ''}</div>`).join('')}</div>`;
+  if (progTab === 'history') body = S.sessions.length ? `<p class="small mut tabnote">Tap a session to see every set.</p><div class="history">${[...S.sessions].reverse().map((s, k) => `<button class="hrow" data-s="${S.sessions.length - 1 - k}"><span class="num hd">${s.date.slice(8)}<small>${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+s.date.slice(5, 7) - 1]}</small></span><span class="grow"><b>${esc(s.templateName)}</b><span class="small mut">Week ${s.week} · ${s.mode === 'full' ? 'full' : s.mode === 'time' ? 'short on time' : 'recovery-aware'}${s.minutes ? ` · ${s.minutes} min` : ''}</span></span>${s.items.some(i => i.decision?.kind === 'levelup') ? '<span class="pill acc">Level up</span>' : `<span class="pill">${s.items.length} exercises</span>`}</button>`).join('')}</div>` : '<div class="empty">No sessions yet.</div>';
+  app.innerHTML = `<div class="wrap wide"><header class="pagehead"><div><p class="eyebrow">My progress · week ${week} of 6</p><h1>${S.sessions.length ? 'What’s changed.' : 'Session one starts it.'}</h1></div></header>
+    ${subnav('progress', [['rank', 'Rank'], ['overview', 'Overview'], ['compare', 'Then vs now'], ['reports', 'Reports', reports.length], ['milestones', 'Awards', `${got + H.medalCount(S).total}`], ['history', 'History', S.sessions.length || '']], progTab)}
     <div class="tabbody">${body}</div></div>`;
   app.querySelectorAll('[data-s]').forEach(r => r.onclick = () => openSessionDetail(S.sessions[+r.dataset.s]));
   app.querySelectorAll('.pb[data-ex], .mrow[data-ex], .fast[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
@@ -772,7 +848,7 @@ function viewProgress(sub = progTab) {
   }
 }
 function openSessionDetail(s) {
-  openSheet(`<p class="eyebrow">${s.date} · week ${s.week} · ${s.mode}</p><h2 class="xtitle">${esc(s.templateName)}</h2>
+  openSheet(`<p class="eyebrow">${fmtD(s.date, true)} · week ${s.week} · ${{ full: 'full session', time: 'short on time', recovery: 'recovery' }[s.mode] || s.mode}</p><h2 class="xtitle">${esc(s.templateName)}</h2>
     <div class="history" style="margin-top:14px">${s.items.map(i => `<div class="altrow static">${demo(i.id)}<div><b>${esc(EX[i.id].name)}</b><span>${i.log.map(l => l.v).join(' / ')}${EX[i.id].type === 'hold' ? ' s' : ' reps'} · target ${i.target} · form ${i.tech || '–'}/5</span><span class="dtext">${esc(i.decision?.text || '')}</span></div></div>`).join('')}</div>`);
 }
 
@@ -1065,6 +1141,49 @@ function restoreFlow(code, el) {
   else go();
 }
 
+// ---------------- Parent view (read-only) ----------------
+// Opened from a link on a parent's phone. Reads a copy of the athlete's progress; never saves or changes anything.
+let parentCache = null;
+async function viewParent(code) {
+  window.scrollTo(0, 0);
+  if (parentCache?.code !== code) {
+    app.innerHTML = `<div class="wrap pview"><p class="eyebrow">Parent view</p><h1>Loading…</h1></div>`;
+    try { const j = await store.watchFetch(code); parentCache = { code, st: E.migrate(j.state), at: j.updatedAt }; }
+    catch (e) {
+      app.innerHTML = `<div class="wrap pview"><p class="eyebrow">Parent view</p><h1>${e.message === 'not-found' ? 'This link has been turned off.' : 'Can’t load right now.'}</h1>
+        <p class="lede">${e.message === 'not-found' ? 'Ask for a new parent link from Lever: My Program, then Parent view.' : 'Check your connection and try again.'}</p>
+        <button class="btn pri" id="pv-retry" style="margin-top:20px">Try again</button></div>`;
+      $('#pv-retry').onclick = () => { parentCache = null; viewParent(code); };
+      return;
+    }
+  }
+  const P = parentCache.st, x = H.parentSummary(P), r = x.r, last = x.last, name = esc(x.name);
+  const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+  const when = x.daysSince == null ? 'No sessions yet' : x.daysSince === 0 ? 'Today' : x.daysSince === 1 ? 'Yesterday' : `${x.daysSince} days ago`;
+  const formWord = v => v >= 4.5 ? 'Excellent' : v >= 3.8 ? 'Solid' : v >= 3 ? 'Mostly good' : 'Needs attention';
+  const nudge = x.daysSince == null ? `${name} hasn't trained yet. The first session sets every target.`
+    : x.pains.length ? `${name} flagged pain recently. Worth asking how it feels. If it was sharp, in a joint, or hasn't settled, a physio can check it.`
+    : x.daysSince >= 5 ? `It's been ${x.daysSince} days since the last session. A nudge might help.`
+    : x.st.doneNow ? `Every planned session is done this week. That's worth a well done.`
+    : x.challenges.some(c => c.done) ? `${x.challenges.filter(c => c.done).length} of 3 weekly challenges done so far.` : `On track this week.`;
+  app.innerHTML = `<div class="wrap pview">
+    <header class="pv-head"><p class="eyebrow">Parent view · read only</p><h1>${name}'s training</h1><p class="small mut">Updated ${ago(parentCache.at)} · <button class="linkbtn" id="pv-ref">Refresh</button></p></header>
+    <p class="pv-nudge">${nudge}</p>
+    ${rankChip(r).replace('<a class="rankchip" href="#progress/rank"', '<div class="rankchip"').replace(/<\/a>$/, '</div>')}
+    ${weekCard({ readOnly: true, st: x.st, ch: x.challenges, medals: x.medals })}
+    <div class="pv-kpis"><div><b class="num">${when}</b><span>last session${last ? ` · ${esc(last.templateName)}` : ''}</span></div>
+      <div><b class="num">${x.form != null ? x.form.toFixed(1) : '–'}</b><span>form, out of 5 (last 2 weeks)${x.form != null ? ` · ${formWord(x.form)}` : ''}</span></div>
+      <div><b class="num">${x.recent.length}</b><span>sessions in the last 2 weeks${x.minutes ? ` · ${x.minutes} min` : ''}</span></div>
+      <div><b class="num">${x.sessions}</b><span>sessions in total</span></div></div>
+    <h3 class="subh">Pain reports, last 4 weeks</h3>
+    <div class="panel">${x.pains.length ? `<ul class="pv-list">${x.pains.map(q => `<li><b>${esc(EX[q.id]?.name || q.id)}</b><span>${fmtD(q.date, true)}</span></li>`).join('')}</ul><p class="tiny mut" style="margin-top:10px">Lever pauses that exercise for a week and swaps in a gentler one.</p>` : `<p class="small">None reported.</p>`}</div>
+    <h3 class="subh">Level-ups, last 4 weeks</h3>
+    <div class="panel">${x.ups.length ? `<ul class="pv-list">${x.ups.map(q => `<li><b>${esc(EX[q.id]?.name || q.id)}</b><span>${fmtD(q.date, true)}</span></li>`).join('')}</ul>` : `<p class="small mut">None yet. Moving up a level takes three good sessions at the top of the range, so they come every few weeks.</p>`}</div>
+    <p class="tiny mut pv-foot">Lever never sets max tests or sets to failure, and anything that hurts gets swapped out. Add this page to your home screen to check in any time.${S ? ' <a href="#program/parent">Back to Lever</a>' : ''}</p>
+  </div>`;
+  $('#pv-ref').onclick = () => { parentCache = null; viewParent(code); };
+}
+
 // ---------------- Program ----------------
 // A hub (grouped menu) with sub-screens at #program/<id>. Phones show one at a time with a back link;
 // wide screens show the menu beside the open screen.
@@ -1075,6 +1194,7 @@ const ICO = {
   training: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
   voice: '<path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/>',
   alerts: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
+  parent: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.8-3.6 3.2-5.6 6-5.6s5.2 2 6 5.6"/><circle cx="17" cy="10" r="2.4"/><path d="M15.6 14.6c2.5-.4 4.6 1.2 5.4 4.4"/>',
   data: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3 3 7 3s7-1.3 7-3"/>',
   safety: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/>',
 };
@@ -1086,6 +1206,7 @@ const PSUB = {
   training: { t: 'Training setup', d: 'Name, days, session length and anything to protect' },
   voice: { t: 'Voice coach', d: 'What the coach says, and how' },
   alerts: { t: 'Reminders', d: 'Notifications, calendar and installing the app' },
+  parent: { t: 'Parent view', d: 'A private, read-only link so a parent can follow along' },
   data: { t: 'Your data', d: 'Where it is saved, backups and starting over' },
   safety: { t: 'Training safely', d: 'How Lever keeps the hard work safe' },
 };
@@ -1106,6 +1227,7 @@ function viewProgram(sub = progSub) {
     training: `${E.FOCI[E.focusOf(S)].name} · ${p.minutes} min`,
     voice: S.settings.voice ? 'On' : 'Off',
     alerts: S.settings.push ? 'Notifications on' : 'Off',
+    parent: S.watchCode ? 'Link on' : 'Off',
     data: S.cloudCode ? 'Cloud backup on' : store.sync.status === 'account' ? 'Account + device' : 'This device only',
     safety: '',
   };
@@ -1114,7 +1236,7 @@ function viewProgram(sub = progSub) {
   const nav = `<header class="phub"><p class="eyebrow">My program</p><h1>${esc(p.name)}'s six weeks</h1></header>
     <a class="pweek" href="#program/plan"><div class="row" style="justify-content:space-between"><span class="small">Block ${S.block} · week ${week} of 6</span><span class="pill">${p.days.length}× a week · ${p.minutes} min</span></div>
       <b>${ph.name}</b><div class="wbar">${E.PHASES.map(x => `<i class="${x.w < week ? 'done' : x.w === week ? 'cur' : ''}"></i>`).join('')}</div></a>
-    ${group('Program', ['plan', 'paths', 'week'])}${group('Settings', ['training', 'voice', 'alerts', 'data'])}${group('About', ['safety'])}`;
+    ${group('Program', ['plan', 'paths', 'week'])}${group('Settings', ['training', 'voice', 'alerts', 'parent', 'data'])}${group('About', ['safety'])}`;
   app.innerHTML = `<div class="wrap wide"><div class="prog${progSub ? ' in' : ''}"><nav class="pnav" aria-label="My program">${nav}</nav>
     <section class="pdetail">${cur ? `<a class="pback" href="#program">${svg('<path d="M15 6l-6 6 6 6"/>')}My program</a><header class="dhead"><h2>${PSUB[cur].t}</h2><p class="mut">${PSUB[cur].d}</p></header>${progScreen(cur, { week, adj })}` : ''}</section></div></div>`;
   if (cur) progBind(cur);
@@ -1147,6 +1269,15 @@ function progScreen(k, { week, adj }) {
   if (k === 'alerts') return `<div class="panel stack"><label class="field">Usual training time <input type="time" id="s-time" value="${esc(S.settings.time || '16:30')}"></label><span class="tiny mut">Used by notifications and calendar alerts.</span></div>
     <h3 class="subh">Notifications &amp; app</h3><div class="panel stack" id="pwa-panel"></div>
     <h3 class="subh">Calendar</h3><div class="panel stack"><p class="small mut">Adds your training days to your phone's calendar for the rest of this block, with an alert 15 minutes before.</p><button class="btn sm pri" id="s-ics" style="justify-self:start">Add to my calendar</button></div>`;
+  if (k === 'parent') {
+    if (!store.cloudAvailable()) return `<div class="callout" style="margin-top:0"><b>Parent view works in the online app</b><p>Open Lever at levercalisthenics.netlify.app (or the installed app) to make a parent link.</p></div>`;
+    const url = S.watchCode ? `${location.origin}${location.pathname}#parent/${S.watchCode}` : '';
+    return `<div class="pview-what panel"><p>A parent opens the link on their own phone and sees how training is going. They can't change anything.</p>
+        <ul class="ticks"><li>Rank, level and week streak</li><li>This week's sessions and challenges</li><li>Form ratings and level-ups</li><li>Any pain flagged after a set, so it can be checked</li></ul></div>
+      ${S.watchCode ? `<div class="panel stack"><div class="codebox"><span class="tiny mut">Parent link</span><b class="plink" id="plink">${esc(url.replace(/^https?:\/\//, ''))}</b><span class="tiny mut">Send it to a parent. Anyone with the link can see this progress, so keep it in the family.</span></div>
+        <div class="row"><button class="btn sm pri" id="pl-share">Share link</button><button class="btn sm" id="pl-copy">Copy</button><a class="btn sm" href="#parent/${esc(S.watchCode)}">Preview</a><button class="btn ghost sm" id="pl-off">Turn off</button></div></div>`
+      : `<div class="panel stack"><p class="small mut">${S.cloudCode ? 'The link reads your cloud backup, which is already on.' : 'The link reads your cloud backup, so this also turns cloud backup on.'}</p><button class="btn pri" id="pl-on" style="justify-self:start">Create parent link</button></div>`}`;
+  }
   if (k === 'data') {
     const cl = store.cloudAvailable();
     return `${cl ? `<div class="panel stack" id="cloudpanel">${S.cloudCode ? `<div class="srow" style="padding-top:0"><div><b>Cloud backup is on</b><p class="small mut" id="cloudstat">${cloudLine()}</p></div><span class="pill good">On</span></div>
@@ -1210,6 +1341,11 @@ function progBind(k) {
   on('#c-now', 'onclick', async () => { await store.cloudPush(true); toast(store.cloud.status === 'on' ? 'Backed up' : 'Backup failed — will retry when online'); });
   on('#c-off', 'onclick', () => { $('#c-offc').innerHTML = `<div class="callout"><b>Turn off cloud backup?</b><p>This device keeps everything. You can keep the online copy (restore later with the code) or delete it.</p><div class="row" style="margin-top:10px"><button class="btn sm" id="co-keep">Turn off, keep copy</button><button class="btn sm" id="co-del" style="color:var(--warn)">Turn off and delete copy</button><button class="btn ghost sm" id="co-no">Cancel</button></div></div>`;
     $('#co-no').onclick = () => $('#c-offc').innerHTML = ''; $('#co-keep').onclick = async () => { await store.cloudDisable(false); toast('Cloud backup off'); re(); }; $('#co-del').onclick = async () => { await store.cloudDisable(true); toast('Cloud backup off and online copy deleted'); re(); }; });
+  on('#pl-on', 'onclick', async e => { e.target.disabled = true; e.target.textContent = 'Creating…'; try { if (!S.cloudCode) await store.cloudEnable(); else await store.cloudPush(true); await store.watchCreate(); toast('Parent link ready'); } catch { toast('Couldn’t reach the server. Check your connection and try again.'); } re(); });
+  const plUrl = () => `${location.origin}${location.pathname}#parent/${S.watchCode}`;
+  on('#pl-share', 'onclick', async () => { const d = { title: `${p.name}'s training`, text: `Follow ${p.name}'s training in Lever (read-only):`, url: plUrl() }; try { if (navigator.share) await navigator.share(d); else { await navigator.clipboard.writeText(d.url); toast('Link copied'); } } catch {} });
+  on('#pl-copy', 'onclick', async () => { try { await navigator.clipboard.writeText(plUrl()); toast('Link copied'); } catch { toast('Copy failed. Press and hold the link to copy it.'); } });
+  on('#pl-off', 'onclick', async () => { await store.watchRevoke(); toast('Parent link turned off. The old link no longer works.'); re(); });
   on('#c-get', 'onclick', () => restoreFlow($('#c-code').value, $('#c-getc')));
   on('#s-reset', 'onclick', () => { $('#reset-c').innerHTML = `<div class="callout"><b>Delete all sessions and start over?</b><p>This can't be undone.</p><div class="row" style="margin-top:10px"><button class="btn sm" id="rc-no">Cancel</button><button class="btn sm pri" id="rc-yes">Yes, reset</button></div></div>`; $('#rc-no').onclick = () => $('#reset-c').innerHTML = ''; $('#rc-yes').onclick = () => { store.reset(); S = null; location.hash = ''; route(); }; });
 }
