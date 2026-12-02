@@ -1,6 +1,7 @@
 // Camera rep counter. Runs Google MediaPipe Pose Landmarker entirely on the device:
 // video never leaves the phone and nothing is recorded.
 import { RepCounter, profileFor, VARIANTS } from './repcount.js';
+import { HOLDS, geom } from './holds.js';
 
 let landmarker = null, loading = null;
 const base = new URL('../', import.meta.url).href;
@@ -127,30 +128,27 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
 
 // ---------- Hold checker (placement test) ----------
 // Times a hold only while the body is actually in the position; a break longer than a second resets the clock.
-const tilt = (a, b, aspect) => { const dx = Math.abs((a.x - b.x) * aspect), dy = Math.abs(a.y - b.y); return Math.atan2(dy, dx) * 180 / Math.PI; }; // 0 = horizontal
-export const HOLDS = {
-  hollow: { tip: 'Lie on your back side-on to the camera, lower back pressed down, shoulders and legs lifted.', ok: g => g.hip > 125 && g.torso < 40 && g.legs < 40, cue: 'Lie back, lift shoulders and legs, body long' },
-  boat: { tip: 'Sit side-on to the camera, lean back and lift your shins into a V.', ok: g => g.hip > 45 && g.hip < 125 && g.torso > 15 && g.torso < 75, cue: 'Lean back and lift into a V' },
-  rev_tabletop: { tip: 'Side-on to the camera: hands under shoulders, feet flat, push your hips up into a flat table.', ok: g => g.hip > 140 && g.knee > 55 && g.knee < 130 && g.torso < 45, cue: 'Hips up — make a flat table' },
-  superman: { tip: 'Lie face down side-on to the camera, arms forward, lift chest and legs.', ok: g => g.hip > 145 && g.torso < 32 && g.legs < 32, cue: 'Lie face down and lift chest and legs' }
-};
-export const canHold = exId => !!HOLDS[exId];
-export function openHold({ exId, name, seconds, beep, say }) {
+export { HOLDS, canHold } from './holds.js';
+// Placement (proof): the clock resets if the hold breaks for over a second.
+// Training (train: true): the clock only runs while in position, pauses when the shape breaks, and the set
+// ends after 3 s out of position or, on a work set, at the target.
+export function openHold({ exId, name, seconds, beep, say, train = false, calib = false }) {
   if (window.__leverFakeCam?.length) return Promise.resolve(window.__leverFakeCam.shift()); // automated tests only
   return new Promise(resolve => {
     const H = HOLDS[exId];
     const wrap = document.createElement('div'); wrap.className = 'cam';
     wrap.innerHTML = `<div class="cam-stage"><video playsinline muted></video><canvas></canvas>
       <div class="cam-top"><span class="cam-name"></span><button class="cam-flip" aria-label="Switch camera">Flip</button></div>
-      <div class="cam-count"><b class="num">0</b><span class="cam-of">of ${seconds} s</span></div>
+      <div class="cam-count"><b class="num">0</b><span class="cam-of">${train && calib ? 'seconds' : `of ${seconds} s`}</span></div>
       <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div></div>
       <div class="cam-bar"><p class="cam-tip">${H.tip} Prop your phone 2–3 m away with your whole body in frame. The video never leaves your phone.</p>
-      <div class="row"><button class="btn" data-act="cancel">Cancel</button><button class="btn grow" data-act="fail">I couldn't hold it</button></div></div>`;
+      <div class="row"><button class="btn" data-act="cancel">Cancel</button><button class="btn grow" data-act="fail">${train ? 'Stop here' : 'I couldn\'t hold it'}</button></div></div>`;
     document.body.append(wrap);
     const video = wrap.querySelector('video'), canvas = wrap.querySelector('canvas'), cx = canvas.getContext('2d');
     const countEl = wrap.querySelector('.cam-count b'), cueEl = wrap.querySelector('.cam-cue');
     wrap.querySelector('.cam-name').textContent = name;
-    let facing = 'user', stream = null, raf = 0, stopped = false, lastTs = -1, held = 0, lastOk = 0, startedAt = 0, best = 0, done = false, lastSay = 0;
+    let facing = 'user', stream = null, raf = 0, stopped = false, lastTs = -1, held = 0, lastOk = 0, startedAt = 0, best = 0, done = false, lastSay = 0, breaks = 0, prevTs = 0, wasOk = false;
+    const finish = (secs, passed) => { if (done) return; done = true; stop(); resolve({ seconds: Math.floor(secs), passed, breaks }); };
     const show = s => { countEl.innerHTML = String(s).replace(/\d/g, d => `<i class="d">${d}</i>`); };
     const cue = t => { cueEl.textContent = t; };
     async function start() {
@@ -162,13 +160,6 @@ export function openHold({ exId, name, seconds, beep, say }) {
       try { await load(); } catch { cue('The pose tracker could not load. Check your connection once, then it works offline.'); return; }
       cue(H.cue); stopped = false; loop();
     }
-    function geom(lm, aspect) {
-      const vis = s => [11, 23, 25, 27].map(i => lm[i + s]?.visibility ?? 0).reduce((a, b) => a + b) / 4;
-      const s = vis(0) >= vis(1) ? 0 : 1; if (vis(s) < 0.45) return null;
-      const [sh, hip, kn, an] = [11 + s, 23 + s, 25 + s, 27 + s].map(i => lm[i]);
-      const A = (a, b, c) => { const v1 = [(a.x - b.x) * aspect, a.y - b.y], v2 = [(c.x - b.x) * aspect, c.y - b.y]; return Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(...v1) * Math.hypot(...v2)) || 1)))) * 180 / Math.PI; };
-      return { hip: A(sh, hip, kn), knee: A(hip, kn, an), torso: tilt(sh, hip, aspect), legs: tilt(hip, an, aspect) };
-    }
     function loop() {
       if (stopped) return;
       raf = requestAnimationFrame(loop);
@@ -178,6 +169,18 @@ export function openHold({ exId, name, seconds, beep, say }) {
       const lm = res?.landmarks?.[0]; draw(lm);
       const g = lm && geom(lm, video.videoWidth / video.videoHeight || 4 / 3);
       const ok = !!(g && H.ok(g));
+      if (train) {
+        const dt = prevTs ? Math.min(0.25, (ts - prevTs) / 1000) : 0; prevTs = ts;
+        if (ok) { if (!startedAt) startedAt = ts; held += dt; lastOk = ts; if (!wasOk && held > 0.5) cue('Back in position, clock running'); }
+        else if (startedAt && wasOk) { breaks++; }
+        wasOk = ok;
+        const sec = Math.floor(held); show(sec);
+        if (ok) { if (sec > 0 && sec % 5 === 0 && ts - lastSay > 1500) { beep && beep(660, 60); lastSay = ts; } if (ts - lastOk < 100 && held > 0.5) cue(!calib && sec >= seconds - 5 ? 'Almost there, hold it!' : 'Holding, keep the shape'); }
+        else if (startedAt) { const out = (ts - lastOk) / 1000; cue(`Clock paused. ${H.cue}`); if (out > 3) { beep && beep(330, 200); cue('Set over'); setTimeout(() => finish(held, true), 500); stopped = true; } }
+        else cue(g ? H.cue : 'Step back so your whole body is in view');
+        if (!calib && !done && held >= seconds) { beep && beep(988, 220); say && say('Target reached!'); cue('Target reached!'); stopped = true; setTimeout(() => finish(held, true), 900); }
+        return;
+      }
       if (ok) { if (!startedAt) startedAt = ts; lastOk = ts; held = (ts - startedAt) / 1000; }
       else if (startedAt && ts - lastOk > 1000) { best = Math.max(best, held); startedAt = 0; held = 0; cue('Hold broke — get back into position and it restarts'); }
       const sec = Math.floor(held); show(sec);
@@ -197,7 +200,7 @@ export function openHold({ exId, name, seconds, beep, say }) {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (e.target.closest('.cam-flip')) { facing = facing === 'user' ? 'environment' : 'user'; start(); return; }
       if (act === 'cancel') { stop(); resolve(null); }
-      if (act === 'fail') { stop(); resolve({ seconds: Math.floor(Math.max(best, held)), passed: false }); }
+      if (act === 'fail') { if (train) finish(held, true); else { stop(); resolve({ seconds: Math.floor(Math.max(best, held)), passed: false }); } }
     });
     start();
   });

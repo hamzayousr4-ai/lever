@@ -4,7 +4,7 @@ import * as E from './engine.js';
 import * as store from './store.js';
 import * as voice from './voice.js';
 import * as L from './lines.js';
-import { cameraSupported, canCount, openCounter, openHold } from './camera.js';
+import { cameraSupported, canCount, canHold, openCounter, openHold } from './camera.js';
 import * as pwa from './pwa.js';
 import * as H from './hooks.js';
 
@@ -464,10 +464,18 @@ function pSet() {
       ${e.uni && info.kind !== 'trial' ? `<div class="sides"><span class="${a.side1 == null ? 'on' : 'done'}">Left${a.side1 != null ? ' · ' + a.side1 + ' s' : ''}</span><span class="${a.side1 != null ? 'on' : ''}">Right</span></div>` : ''}
       <div style="text-align:center"><div class="big num" id="hv">${dg(running ? Math.floor((Date.now() - a.holdStart) / 1000) : 0)}</div><p class="mut">${info.kind === 'calib' ? 'Hold until about 2 seconds of good form are left' : `Target ${tgt(info.id, info.target)}`}</p></div>
       <p class="cue" style="text-align:center">${esc(cue)}</p>`,
-      running ? `<button class="btn pri wide" id="stop" style="min-height:64px;font-size:20px">Stop</button>` : `<button class="btn pri wide" id="hgo" style="min-height:64px;font-size:20px">Start ${e.uni ? (a.side1 == null ? 'left side' : 'right side') : 'hold'}</button><button class="btn ghost wide" id="manual">Log seconds manually</button>`);
+      running ? `<button class="btn pri wide" id="stop" style="min-height:64px;font-size:20px">Stop</button>` : `${cameraSupported() && canHold(info.id) && info.kind !== 'trial' ? `<button class="btn wide" id="hcam" style="min-height:52px">Time it with camera</button>` : ''}<button class="btn pri wide" id="hgo" style="min-height:64px;font-size:20px">Start ${e.uni ? (a.side1 == null ? 'left side' : 'right side') : 'hold'}</button><button class="btn ghost wide" id="manual">Log seconds manually</button>`);
     if (!running) {
       $('#hgo').onclick = () => { a.countdown = Date.now() + 3000; a.holdStart = Date.now() + 3000; a.spoke = {}; save(); voice.say(L.line('count')); renderPlayer(); };
       $('#manual').onclick = () => { a.manual = true; e.type = e.type; pManual(info); };
+      $('#hcam')?.addEventListener('click', async () => {
+        voice.unlock();
+        const res = await openHold({ exId: info.id, name: e.name + (e.uni ? (a.side1 == null ? ' · left side' : ' · right side') : ''), seconds: info.target, beep: voice.beep, say: t => voice.say(t), train: true, calib: info.kind === 'calib' });
+        if (!res) return;
+        // only seconds spent in position count; every break in the shape costs a point of form
+        a.cam = { hold: true, reps: res.seconds, breaks: res.breaks, shallow: 0, line: 0, partials: 0, wrong: 0, tech: res.breaks === 0 ? 5 : res.breaks === 1 ? 4 : 3 };
+        logSet(res.seconds);
+      });
     } else $('#stop').onclick = () => logSet(Math.max(0, Math.round((Date.now() - a.holdStart) / 1000)));
     return;
   }
@@ -477,7 +485,7 @@ function pSet() {
     ${lrUi ? `<div class="lr">${['l', 'r'].map(s => `<div><span>${s === 'l' ? 'Left' : 'Right'}</span><div class="stepper sm"><button id="m${s}" aria-label="One fewer, ${s === 'l' ? 'left' : 'right'}">−</button><div class="num" id="v${s}">${dg(a['v' + s])}</div><button id="p${s}" aria-label="One more, ${s === 'l' ? 'left' : 'right'}">+</button></div></div>`).join('')}</div><p class="tiny mut" style="text-align:center">Start with your weaker side. Targets follow the weaker side.</p>`
     : `<div class="stepper"><button id="m" aria-label="One fewer">−</button><div class="big num" id="rv">${dg(a.val)}</div><button id="p" aria-label="One more">+</button></div>`}
     <p class="cue" style="text-align:center">${esc(cue)}</p>
-    ${a.cam ? `<div class="dec camres"><b>Camera count: ${a.cam.reps} rep${a.cam.reps === 1 ? '' : 's'}${a.cam.l != null && a.cam.r != null ? ` (left ${a.cam.l}, right ${a.cam.r})` : ''}</b><span class="small">${a.cam.shallow ? `${a.cam.shallow} not deep enough · ` : ''}${a.cam.line ? `${a.cam.line} with hips out of line · ` : ''}${a.cam.partials ? `${a.cam.partials} half rep${a.cam.partials > 1 ? 's' : ''} not counted · ` : ''}${!a.cam.shallow && !a.cam.line && !a.cam.partials ? 'Every rep hit full depth. ' : ''}Adjust the numbers above if it missed anything.</span></div>` : ''}`,
+    ${a.cam ? `<div class="dec camres"><b>Camera count: ${a.cam.reps} rep${a.cam.reps === 1 ? '' : 's'}${a.cam.l != null && a.cam.r != null ? ` (left ${a.cam.l}, right ${a.cam.r})` : ''}</b><span class="small">${a.cam.shallow ? `${a.cam.shallow} not deep enough · ` : ''}${a.cam.line ? `${a.cam.line} with hips out of line · ` : ''}${a.cam.partials ? `${a.cam.partials} half rep${a.cam.partials > 1 ? 's' : ''} not counted · ` : ''}${a.cam.wrong ? `${a.cam.wrong} not counted, wrong variation · ` : ''}${!a.cam.shallow && !a.cam.line && !a.cam.partials && !a.cam.wrong ? 'Every rep hit full depth. ' : ''}Adjust the numbers above if it missed anything.</span></div>` : ''}`,
     `${cameraSupported() && canCount(info.id) && info.kind !== 'trial' ? `<button class="btn wide" id="cam" style="min-height:52px">${a.cam ? 'Recount with camera' : 'Count reps with camera'}</button>` : ''}<button class="btn pri wide" id="done" style="min-height:64px;font-size:20px">Log set</button>`);
   $('#cam')?.addEventListener('click', async () => {
     const { openCounter } = await import('./camera.js');
@@ -572,7 +580,7 @@ function pRate() {
   const camTech = cams.length ? Math.min(...cams.map(c => c.tech ?? 5)) : null;
   if (it.tech == null && camTech != null) it.tech = camTech;
   const effort = it.effort, tech = it.tech;
-  const camNote = cams.length ? `Camera checked ${cams.length} set${cams.length > 1 ? 's' : ''}: ${cams.reduce((t, c) => t + c.shallow, 0)} shallow, ${cams.reduce((t, c) => t + c.line, 0)} hips out of line, ${cams.reduce((t, c) => t + c.partials, 0)} half reps. Suggested rating is selected — change it if it's wrong.` : '';
+  const camNote = cams.length ? (cams[0].hold ? `Camera timed ${cams.length} set${cams.length > 1 ? 's' : ''}: the shape broke ${cams.reduce((t, c) => t + (c.breaks || 0), 0)} time${cams.reduce((t, c) => t + (c.breaks || 0), 0) === 1 ? '' : 's'}.` : `Camera checked ${cams.length} set${cams.length > 1 ? 's' : ''}: ${cams.reduce((t, c) => t + c.shallow, 0)} shallow, ${cams.reduce((t, c) => t + c.line, 0)} hips out of line, ${cams.reduce((t, c) => t + c.partials, 0)} half reps${cams.some(c => c.wrong) ? `, ${cams.reduce((t, c) => t + (c.wrong || 0), 0)} wrong variation` : ''}.`) + ` Suggested rating is selected — change it if it's wrong.` : '';
   shell(`<p class="eyebrow">${esc(EX[it.id].name)} · ${it.log.map(l => l.v).join(' / ')}${EX[it.id].type === 'hold' ? ' s' : ''}</p><h2>How did that go?</h2>
     <div class="field">On your last set, how many more good reps could you have done?<div class="scale" id="ef">${[['0', '0 · failed'], ['1', '1'], ['2', '2'], ['3', '3–4'], ['4', '5+']].map(([v, l]) => `<button data-v="${v}" aria-pressed="${effort === +v}">${l}</button>`).join('')}</div></div>
     <div class="field">Technique check-in: did your form hold on every rep?<div class="scale" id="tq">${['Fell apart', 'Shaky', 'Mostly', 'Solid', 'Perfect'].map((l, k) => `<button data-v="${k + 1}" aria-pressed="${tech === k + 1}">${l}</button>`).join('')}</div><span class="tiny mut">${camNote ? esc(camNote) : cameraSupported() ? 'Your honest rating. Use the camera counter on rep exercises and Lever measures depth and body line for you.' : 'Your honest self-rating. In the installed app, the camera can measure depth and body line for you.'}</span></div>
