@@ -19,8 +19,8 @@ export function geom(lm, aspect = 4 / 3) {
     inv: (sh.y - an.y) / len,                         // feet above shoulders (handstand)
   };
 }
-const plank = { tip: 'Side-on to the camera, on your forearms or hands, body in one straight line.', ok: g => g.hip > 150 && g.knee > 145 && g.torso < 40 && g.arm > 0.14 && g.up > 0.04, cue: 'Up on your arms, body in one straight line' };
-const side = { tip: 'Face the camera, propped on one forearm, hips lifted so your body is a straight line.', ok: g => g.hip > 145 && g.knee > 140 && g.torso < 55 && g.arm > 0.1 && g.up > 0.08, cue: 'Lift your hips, body in one straight line' };
+const plank = { tip: 'Side-on to the camera, on your forearms or hands, body in one straight line.', ok: g => g.hip > 135 && g.knee > 145 && g.torso < 40 && g.arm > 0.14 && g.up > 0.04, cue: 'Up on your arms, body in one straight line' };
+const side = { tip: 'Face the camera, propped on one forearm, hips lifted so your body is a straight line.', ok: g => g.hip > 135 && g.knee > 140 && g.torso < 55 && g.arm > 0.1 && g.up > 0.08, cue: 'Lift your hips, body in one straight line' };
 const hollow = { tip: 'Lie on your back side-on to the camera, lower back pressed down, shoulders and legs lifted.', ok: g => g.hip > 125 && g.torso < 40 && g.legs < 40 && g.torso + g.legs > 24 && g.arm < 0.1 && g.up < 0.15 && g.hipUp < 0.02, cue: 'Lie back, lift shoulders and legs, body long' };
 const boat = { tip: 'Sit side-on to the camera, lean back and lift your shins into a V.', ok: g => g.hip > 45 && g.hip < 125 && g.torso > 15 && g.torso < 75 && g.legs > 10 && g.hipUp < -0.1, cue: 'Lean back and lift into a V' };
 const superman = { tip: 'Lie face down side-on to the camera, arms forward, lift chest and legs.', ok: g => g.hip > 145 && g.torso < 32 && g.legs < 32 && g.torso + g.legs > 24 && g.up < 0.2, cue: 'Lie face down and lift chest and legs' };

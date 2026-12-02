@@ -1,6 +1,23 @@
 // Camera rep counter. Runs Google MediaPipe Pose Landmarker entirely on the device:
 // video never leaves the phone and nothing is recorded.
-import { RepCounter, profileFor, VARIANTS } from './repcount.js';
+import { RepCounter, profileFor, VARIANTS, uprightPose } from './repcount.js';
+
+// ---------- picture rotation ----------
+// With rotation lock on, a phone propped sideways can deliver a sideways picture, and pose tracking then sees a
+// standing person as lying down. The rotate button turns the picture (and the tracking) until it's upright; the
+// choice is remembered on this device.
+const ROT_KEY = 'lever.camrot';
+const getRot = () => { try { return +(localStorage.getItem(ROT_KEY) || 0) % 360; } catch { return 0; } };
+const setRot = r => { try { localStorage.setItem(ROT_KEY, String(r % 360)); } catch {} };
+function placeRotated(stage, els, rot, mirror) {
+  const W = stage.clientWidth, H = stage.clientHeight, side = rot % 180 !== 0;
+  for (const el of els) {
+    el.style.width = (side ? H : W) + 'px'; el.style.height = (side ? W : H) + 'px';
+    el.style.inset = 'auto'; el.style.left = '50%'; el.style.top = '50%';
+    el.style.transform = `translate(-50%,-50%)${mirror ? ' scaleX(-1)' : ''} rotate(${rot}deg)`;
+  }
+}
+const ROT_BTN = '<button class="cam-rot" aria-label="Rotate picture" title="Rotate picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>';
 import { HOLDS, geom } from './holds.js';
 
 let landmarker = null, loading = null;
@@ -35,10 +52,10 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     const wrap = document.createElement('div');
     wrap.className = 'cam';
     wrap.innerHTML = `<div class="cam-stage"><video playsinline muted></video><canvas></canvas>
-      <div class="cam-top"><span class="cam-name"></span><button class="cam-flip" aria-label="Switch camera">Flip</button></div>
+      <div class="cam-top"><span class="cam-name"></span><span class="cam-btns">${ROT_BTN}<button class="cam-flip" aria-label="Switch camera">Flip</button></span></div>
       <div class="cam-count"><b class="num">0</b><span class="cam-of"></span></div>
       <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div></div>
-      <div class="cam-bar"><p class="cam-tip">${VARIANTS[exId]?.metric === 'gap' ? 'Turn your phone sideways and prop it on the floor 2–3 m away, angled toward your front (halfway between front and side) so it can see your hands.' : 'Turn your phone sideways, prop it on the floor 2–3 m away and film side-on with your whole body in frame.'} The video never leaves your phone.</p>
+      <div class="cam-bar"><p class="cam-tip">${VARIANTS[exId]?.metric === 'gap' ? 'Prop your phone on the floor 2–3 m away, angled toward your front (halfway between front and side) so it can see your hands.' : 'Prop your phone on the floor 2–3 m away, side-on, with your whole body in frame.'} If the picture is sideways, tap ↻. The video never leaves your phone.</p>
       <p class="cam-nc" hidden></p>
       <div class="row"><button class="btn" data-act="cancel">Cancel</button>${uni ? '<button class="btn" data-act="side">Switch to right side</button>' : ''}<button class="btn pri grow" data-act="done">Use this count</button></div></div>`;
     document.body.append(wrap);
@@ -48,6 +65,10 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     const setLabels = () => { nameEl.textContent = name + (uni ? ` · ${sideName} side` : ''); ofEl.textContent = `of ${target}`; };
     setLabels();
     const cue = (t, force) => { const n = performance.now(); if (!t) return; if (force || n - lastCue > 2500) { cueEl.textContent = t; lastCue = n; } };
+    let rot = getRot(), seenAt = 0;
+    const stage = wrap.querySelector('.cam-stage');
+    const rotate = d => { rot = (rot + d) % 360; setRot(rot); placeRotated(stage, [video, canvas], rot, facing === 'user'); if (counter) { counter.baseAspect && (counter.aspect = counter.baseAspect); counter.baseAspect = null; counter.rot = rot; } };
+    const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
 
     async function start() {
       stop(true);
@@ -55,11 +76,10 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 720 } }, audio: false });
       } catch (e) { cue(e && e.name === 'NotAllowedError' ? 'Camera permission was declined. Allow it in your browser settings to count reps.' : 'No camera available on this device.', true); return; }
       video.srcObject = stream; await video.play().catch(() => {});
-      video.classList.toggle('mirror', facing === 'user');
-      canvas.classList.toggle('mirror', facing === 'user');
+      rotate(0);
       try { await load(); } catch { cue('The pose tracker could not load. Check your connection once, then it works offline.', true); return; }
       counter = counter || new RepCounter(key, { aspect: video.videoWidth / video.videoHeight || 4 / 3, exId, strict });
-      counter.aspect = video.videoWidth / video.videoHeight || 4 / 3;
+      counter.aspect = video.videoWidth / video.videoHeight || 4 / 3; counter.baseAspect = null; counter.rot = rot;
       cue('Get into position — counting starts when you move', true);
       stopped = false; loop();
     }
@@ -76,6 +96,8 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       draw(lm);
       if (!lm) { cue('Step back so your whole body is in view'); return; }
       const out = counter.update(lm.map((p, i) => ({ ...p, visibility: res.landmarks[0][i].visibility ?? 1 })), ts, res.worldLandmarks?.[0]);
+      if (out.visible && !seenAt) seenAt = ts;
+      if (seenAt && counter.reps + counter.wrong + counter.partials === 0 && ts - seenAt > 15000 && ts - seenAt < 15100) cue('Not counting? If the picture is sideways, tap the rotate button.', true);
       if (!out.visible) { cue(out.cue); return; }
       if (out.event === 'rep') {
         countEl.innerHTML = String(counter.reps).replace(/\d/g, d => `<i class="d">${d}</i>`); countEl.parentElement.classList.remove('pop'); void countEl.offsetWidth; countEl.parentElement.classList.add('pop');
@@ -103,14 +125,15 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     function stop(keep) {
       stopped = true; cancelAnimationFrame(raf);
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
-      if (!keep) wrap.remove();
+      if (!keep) { wrap.remove(); removeEventListener('resize', onResize); }
     }
     wrap.addEventListener('click', e => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (e.target.closest('.cam-flip')) { facing = facing === 'user' ? 'environment' : 'user'; start(); return; }
+      if (e.target.closest('.cam-rot')) { rotate(90); cue('Picture turned. Tap again until you\'re upright.', true); return; }
       if (act === 'cancel') { stop(); resolve(null); }
       if (act === 'side') {
-        first = { counter }; counter = new RepCounter(key, { aspect: counter?.aspect || 4 / 3, exId, strict }); ncEl.hidden = true; sideName = 'right'; setLabels(); countEl.textContent = '0';
+        first = { counter }; counter = new RepCounter(key, { aspect: counter?.baseAspect || counter?.aspect || 4 / 3, exId, strict }); counter.rot = rot; ncEl.hidden = true; sideName = 'right'; setLabels(); countEl.textContent = '0';
         e.target.closest('[data-act]').remove(); say && say('Right side.'); cue('Right side — counting', true);
       }
       if (act === 'done') {
@@ -138,7 +161,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     const H = HOLDS[exId];
     const wrap = document.createElement('div'); wrap.className = 'cam';
     wrap.innerHTML = `<div class="cam-stage"><video playsinline muted></video><canvas></canvas>
-      <div class="cam-top"><span class="cam-name"></span><button class="cam-flip" aria-label="Switch camera">Flip</button></div>
+      <div class="cam-top"><span class="cam-name"></span><span class="cam-btns">${ROT_BTN}<button class="cam-flip" aria-label="Switch camera">Flip</button></span></div>
       <div class="cam-count"><b class="num">0</b><span class="cam-of">${train && calib ? 'seconds' : `of ${seconds} s`}</span></div>
       <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div></div>
       <div class="cam-bar"><p class="cam-tip">${H.tip} Prop your phone 2–3 m away with your whole body in frame. The video never leaves your phone.</p>
@@ -149,6 +172,8 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     wrap.querySelector('.cam-name').textContent = name;
     let facing = 'user', stream = null, raf = 0, stopped = false, lastTs = -1, held = 0, lastOk = 0, startedAt = 0, best = 0, done = false, lastSay = 0, breaks = 0, prevTs = 0, wasOk = false;
     const finish = (secs, passed) => { if (done) return; done = true; stop(); resolve({ seconds: Math.floor(secs), passed, breaks }); };
+    let rot = getRot(); const stage = wrap.querySelector('.cam-stage');
+    const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
     const show = s => { countEl.innerHTML = String(s).replace(/\d/g, d => `<i class="d">${d}</i>`); };
     const cue = t => { cueEl.textContent = t; };
     async function start() {
@@ -156,7 +181,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 720 } }, audio: false }); }
       catch (e) { cue(e && e.name === 'NotAllowedError' ? 'Camera permission was declined. Allow it in your browser settings to prove this hold.' : 'No camera available on this device.'); return; }
       video.srcObject = stream; await video.play().catch(() => {});
-      video.classList.toggle('mirror', facing === 'user'); canvas.classList.toggle('mirror', facing === 'user');
+      placeRotated(stage, [video, canvas], rot, facing === 'user');
       try { await load(); } catch { cue('The pose tracker could not load. Check your connection once, then it works offline.'); return; }
       cue(H.cue); stopped = false; loop();
     }
@@ -167,7 +192,8 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       const ts = performance.now(); if (ts - lastTs < 60) return; lastTs = ts;
       let res; try { res = landmarker.detectForVideo(video, ts); } catch { return; }
       const lm = res?.landmarks?.[0]; draw(lm);
-      const g = lm && geom(lm, video.videoWidth / video.videoHeight || 4 / 3);
+      const asp = video.videoWidth / video.videoHeight || 4 / 3, up = lm && uprightPose(lm, null, asp, rot);
+      const g = up && geom(up.lm, up.aspect);
       const ok = !!(g && H.ok(g));
       if (train) {
         const dt = prevTs ? Math.min(0.25, (ts - prevTs) / 1000) : 0; prevTs = ts;
@@ -195,10 +221,11 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       cx.lineWidth = 5 * devicePixelRatio; cx.lineCap = 'round'; cx.strokeStyle = startedAt ? 'rgba(80,220,140,.9)' : 'rgba(255,255,255,.85)';
       for (const [a, b] of BONES) { if ((lm[a].visibility ?? 1) < 0.4 || (lm[b].visibility ?? 1) < 0.4) continue; const [x1, y1] = P(lm[a]), [x2, y2] = P(lm[b]); cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.stroke(); }
     }
-    function stop(keep) { stopped = true; cancelAnimationFrame(raf); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } if (!keep) wrap.remove(); }
+    function stop(keep) { stopped = true; cancelAnimationFrame(raf); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } if (!keep) { wrap.remove(); removeEventListener('resize', onResize); } }
     wrap.addEventListener('click', e => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (e.target.closest('.cam-flip')) { facing = facing === 'user' ? 'environment' : 'user'; start(); return; }
+      if (e.target.closest('.cam-rot')) { rot = (rot + 90) % 360; setRot(rot); onResize(); cue('Picture turned. Tap again until you\'re upright.'); return; }
       if (act === 'cancel') { stop(); resolve(null); }
       if (act === 'fail') { if (train) finish(held, true); else { stop(); resolve({ seconds: Math.floor(Math.max(best, held)), passed: false }); } }
     });

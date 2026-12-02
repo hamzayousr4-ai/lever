@@ -975,3 +975,6 @@ h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
 .cam.nope .cam-stage{animation:nope .5s ease}
 @keyframes nope{0%,100%{box-shadow:inset 0 0 0 0 #e5484d00}30%{box-shadow:inset 0 0 0 6px #e5484dcc}}
 @media(prefers-reduced-motion:reduce){.cam.nope .cam-stage{animation:none}}
+.cam-btns{display:flex;gap:8px}
+.cam-rot{background:rgba(5,8,13,.7);border:0;color:#fff;border-radius:999px;width:40px;min-height:40px;display:grid;place-items:center;padding:0}
+.cam-rot svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}

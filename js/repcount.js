@@ -3,20 +3,29 @@
 
 const L = { shoulder: [11, 12], elbow: [13, 14], wrist: [15, 16], hip: [23, 24], knee: [25, 26], ankle: [27, 28] };
 
-// Movement profiles. countAt: angle that must be crossed for a rep to count.
-// ideal: depth a good rep reaches. top: angle that completes the rep. partialAt: started a rep but did not reach countAt.
+// Movement profiles. Counting is adaptive (see Osc below): a rep is one full cycle of the joint angle (or hip
+// height) through the person's own range, which must be at least `amin`. The fixed angles are only used for form
+// feedback from a side-on view, where 2D angles are accurate: `ideal` is the depth a good rep reaches.
+// Tuned on real videos (RepCount-A, PushUpBench): see tests/bench.
 export const PROFILES = {
-  push: { joint: ['shoulder', 'elbow', 'wrist'], dir: 'flex', countAt: 110, ideal: 95, top: 150, partialAt: 135, line: true, cueShallow: 'Chest lower', name: 'elbow' },
-  pike: { joint: ['shoulder', 'elbow', 'wrist'], dir: 'flex', countAt: 110, ideal: 95, top: 150, partialAt: 135, cueShallow: 'Head closer to the floor', name: 'elbow' },
-  squat: { joint: ['hip', 'knee', 'ankle'], dir: 'flex', countAt: 120, ideal: 100, top: 160, partialAt: 145, cueShallow: 'Go lower', name: 'knee' },
-  bridge: { joint: ['shoulder', 'hip', 'knee'], dir: 'extend', countAt: 155, ideal: 168, top: 135, partialAt: 145, cueShallow: 'Squeeze hips higher', name: 'hip' },
-  hinge: { joint: ['shoulder', 'hip', 'knee'], dir: 'flex', countAt: 125, ideal: 105, top: 160, partialAt: 145, cueShallow: 'Hinge further', name: 'hip' }
+  // pose: body angle from the floor (shoulders to the planted foot) a rep must happen in. 'low' = under 60 degrees
+  // (push-ups, bridges: on the floor), 'up' = over 60 (standing), 'both' = passes through both (burpees).
+  push: { pose: 'low', joint: ['shoulder', 'elbow', 'wrist'], dir: 'flex', amin: 35, ideal: 95, line: true, cueShallow: 'Chest lower', name: 'elbow' },
+  pike: { pose: 'low', joint: ['shoulder', 'elbow', 'wrist'], dir: 'flex', amin: 30, ideal: 95, cueShallow: 'Head closer to the floor', name: 'elbow' },
+  squat: { pose: 'up', joint: ['hip', 'knee', 'ankle'], dir: 'flex', amin: 40, ideal: 100, cueShallow: 'Go lower', name: 'knee' },
+  bridge: { pose: 'low', joint: ['shoulder', 'hip', 'knee'], dir: 'extend', amin: 20, ideal: 168, cueShallow: 'Squeeze hips higher', name: 'hip' },
+  hinge: { pose: 'up', joint: ['shoulder', 'hip', 'knee'], dir: 'flex', amin: 30, ideal: 105, cueShallow: 'Hinge further', name: 'hip' },
+  // jumps and burpees: one rep per rise and fall of the hips (knees and elbows bend more than once per rep)
+  jump: { pose: 'up', signal: 'height', joint: ['shoulder', 'hip', 'ankle'], dir: 'flex', amin: 0.15, decay: 0.05, cueShallow: 'Drive up harder', name: 'hips' },
 };
 
+// Burpees go from standing to the floor and back, so they need both; jumps stay standing.
+const POSE_OVERRIDE = { burpee: 'both' };
 const MAP = {
-  push: ['pushup', 'tempo_pu', 'close_pu', 'decline_pu', 'decline_tempo', 'diamond_pu', 'archer_pu', 'archer_tempo', 'pp_pu', 'wide_pu', 'spider_pu', 'incline_pu', 'plyo_pu', 'burpee'],
+  push: ['pushup', 'tempo_pu', 'close_pu', 'decline_pu', 'decline_tempo', 'diamond_pu', 'archer_pu', 'archer_tempo', 'pp_pu', 'wide_pu', 'spider_pu', 'incline_pu', 'plyo_pu'],
   pike: ['pike_pu', 'tempo_pike', 'pause_pike'],
-  squat: ['squat', 'split_squat', 'bss', 'bss_tempo', 'cossack', 'shrimp', 'pistol', 'pistol_tempo', 'rev_lunge', 'jump_stick', 'jump_cont', 'split_jump'],
+  squat: ['squat', 'split_squat', 'bss', 'bss_tempo', 'cossack', 'shrimp', 'pistol', 'pistol_tempo', 'rev_lunge'],
+  jump: ['jump_stick', 'jump_cont', 'split_jump', 'burpee'],
   bridge: ['bridge', 'sl_bridge', 'sl_bridge_pause'],
   hinge: ['good_morning', 'gm_tempo', 'sl_rdl_reps']
 };
@@ -105,29 +114,130 @@ export function judge(rule, value) {
 // world landmarks if the tracker gave them, else the 2D points scaled to the frame's shape
 const toWorld = (lm, aspect) => lm.map(p => ({ x: p.x * aspect, y: p.y, z: 0 }));
 
+// One candidate signal, counted adaptively. Tracks the person's own top and bottom (slowly forgetting old
+// extremes), and counts a rep each time the signal goes from near the top to near the bottom and back.
+// rest = top of the movement (arms straight, standing, hips down for bridges).
+// Counting thresholds (fractions of the person's own range) and how fast old extremes are forgotten (degrees/s).
+export const TUNE = { up: 0.35, dn: 0.3, decay: 2, amin: 0.8 };
+export class Osc {
+  constructor(amin, flex, decay = TUNE.decay) { this.amin = amin * TUNE.amin; this.flex = flex; this.decay = decay; this.x = null; this.hi = null; this.lo = null; this.A = 0; this.state = 'rest'; this.reps = 0; this.lastT = 0; this.repT = -1e9; this.buf = []; this.started = false; this.ext = null; this.noise = 0; }
+  feed(v, t) {
+    if (v == null || !isFinite(v)) return null;
+    const dt = this.lastT ? Math.min(0.5, (t - this.lastT) / 1000) : 0; this.lastT = t;
+    this.buf.push(v); if (this.buf.length > 3) this.buf.shift();
+    const med = [...this.buf].sort((a, b) => a - b)[this.buf.length >> 1];        // drop single-frame spikes
+    this.x = this.x == null ? med : this.x + 0.4 * (med - this.x);
+    const x = this.flex ? this.x : -this.x;
+    if (this.hi == null) this.hi = this.lo = x;
+    this.hi = Math.max(x, this.hi - this.decay * dt); this.lo = Math.min(x, this.lo + this.decay * dt);
+    const A = this.A = this.hi - this.lo;
+    if (A < this.amin) { if (x > this.lo + A / 2) { this.state = 'rest'; this.started = false; } return null; }
+    const raw = this.flex ? this.x : -this.x;
+    if (this.state === 'rest') {
+      if (x < this.hi - TUNE.up * A && !this.started) { this.started = true; this.ext = raw; }
+      if (this.started) this.ext = this.flex ? Math.min(this.ext, this.x) : Math.max(this.ext, this.x);
+      if (x < this.lo + TUNE.dn * A) { this.state = 'work'; return 'down'; }
+      if (this.started && x > this.hi - 0.15 * A) { this.started = false; return 'partial'; }
+    } else {
+      this.ext = this.flex ? Math.min(this.ext ?? this.x, this.x) : Math.max(this.ext ?? this.x, this.x);
+      if (x > this.hi - TUNE.up * A) { this.state = 'rest'; this.started = false; if (t - this.repT > 400) { this.reps++; this.repT = t; return 'rep'; } }
+    }
+    return null;
+  }
+}
+
+// Turn the pose upright when the camera picture is rotated (phone held sideways with rotation lock on).
+// deg: how far the picture must turn clockwise to put the floor at the bottom (0, 90, 180, 270).
+export function uprightPose(lm, world, aspect, deg) {
+  const d = ((Math.round(deg / 90) * 90) % 360 + 360) % 360;
+  if (!d) return { lm, world, aspect };
+  const im = d === 90 ? p => ({ ...p, x: 1 - p.y, y: p.x }) : d === 180 ? p => ({ ...p, x: 1 - p.x, y: 1 - p.y }) : p => ({ ...p, x: p.y, y: 1 - p.x });
+  const wm = d === 90 ? p => ({ ...p, x: -p.y, y: p.x }) : d === 180 ? p => ({ ...p, x: -p.x, y: -p.y }) : p => ({ ...p, x: p.y, y: -p.x });
+  return { lm: lm.map(im), world: world ? world.map(wm) : world, aspect: d === 180 ? aspect : 1 / aspect };
+}
+
 export class RepCounter {
   constructor(profileKey, opts = {}) {
     this.p = PROFILES[profileKey];
     this.key = profileKey;
     this.aspect = opts.aspect || 1;
     this.reps = 0; this.partials = 0; this.shallow = 0; this.lineFaults = 0;
-    this.state = 'top'; this.extreme = null; this.dipped = false; this.ema = null;
-    this.lineBad = false; this.lastCue = ''; this.events = [];
-    this.visible = false;
+    this.lineBad = false; this.events = []; this.visible = false; this.lens = [];
+    const p = this.p, flex = p?.dir === 'flex';
+    // candidate signals: each side in 2D (only when clearly seen) and in 3D, plus the 3D average of both sides
+    this.C = p?.signal === 'height' ? { ht: new Osc(p.amin, true, p.decay) }
+      : { l2: new Osc(p.amin, flex), r2: new Osc(p.amin, flex), l3: new Osc(p.amin, flex), r3: new Osc(p.amin, flex), a3: new Osc(p.amin, flex) };
+    this.cur = null;
     this.rule = VARIANTS[opts.exId] || null; this.strict = !!opts.strict; this.wrong = 0; this.warned = 0; this.unseen = 0; this.vx = [];
+    this.pose = POSE_OVERRIDE[opts.exId] || p?.pose; this.tilts = []; this.offPose = 0;
   }
-  // returns {angle, event?: 'rep'|'partial', cue?}
+  // body angle from the floor: shoulders to the lower (planted) ankle. ~0 lying, ~90 standing. Uses the 3D
+  // estimate when there is one, so a push-up filmed head-on (body pointing away from the camera) still reads as
+  // lying down; falls back to the 2D picture.
+  // Returns [2D, 3D] (3D null without world landmarks).
+  tilt(lm, W) {
+    const sh = { x: (lm[11].x + lm[12].x) / 2, y: (lm[11].y + lm[12].y) / 2 }, an = lm[27].y > lm[28].y ? lm[27] : lm[28];
+    const t2 = Math.atan2(Math.abs(an.y - sh.y), Math.abs((an.x - sh.x) * this.aspect)) * 180 / Math.PI;
+    if (!W) return [t2, null];
+    const s3 = mid(W, 11, 12), a3 = W[27].y > W[28].y ? W[27] : W[28], v = sub(a3, s3), n = Math.hypot(v.x, v.y, v.z) || 1;
+    return [t2, Math.asin(Math.min(1, Math.abs(v.y) / n)) * 180 / Math.PI];
+  }
+  // how far the hips travel down during the rep, per body length (2D). Squats ~0.3, high knees ~0.03.
+  hipDrop() {
+    const h = this.tilts.map(x => x.hy).filter(v => v != null); if (h.length < 3) return 1;
+    const len = [...this.lens].sort((a, b) => a - b)[Math.floor(this.lens.length * 0.8)] || 1;
+    return (Math.max(...h) - Math.min(...h)) / len;
+  }
+  poseOk() {
+    // burpees: down on the floor since the last rep, and standing at some point in the last few seconds
+    if (this.pose === 'both') { const since = this.tilts.filter(x => x.t > (this.lastRepT || 0)); return since.some(x => x.v < 40) && this.tilts.some(x => x.up > 60); }
+    if (this.tilts.length < 3) return true;
+    const med = k => { const v = this.tilts.map(x => x[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
+    return this.pose === 'low' ? med('v') < 60 : this.pose === 'up' ? med('up') > 60 : true;
+  }
+  get state() { return this.cur ? (this.C[this.cur].state === 'work' ? 'bottom' : 'top') : 'top'; }
+  get dipped() { return !!(this.cur && this.C[this.cur].started); }
+  // returns {visible, angle, event?: 'rep'|'partial'|'wrong', cue?}
   update(lm, t = 0, world = null) {
     const p = this.p; if (!p || !lm) return { visible: false };
+    if (this.rot) { const u = uprightPose(lm, world, this.baseAspect || this.aspect, this.rot); lm = u.lm; world = u.world; this.baseAspect = this.baseAspect || this.aspect; this.aspect = u.aspect; }
+    else if (this.baseAspect) { this.aspect = this.baseAspect; this.baseAspect = null; }
     const names = [...new Set([...p.joint, ...(p.line ? ['hip', 'ankle'] : [])])];
     const { s, vis } = side(lm, names);
     this.visible = vis >= 0.5;
     if (!this.visible) return { visible: false, cue: 'Step back so your whole body is in view' };
-    const [a, b, c] = p.joint.map(n => lm[L[n][s]]);
-    const raw = angle(a, b, c, this.aspect);
-    this.ema = this.ema == null ? raw : this.ema * 0.45 + raw * 0.55;
-    const x = this.ema;
-    let out = { visible: true, angle: x };
+    const W = world && world.length === 33 ? world : null;
+    const ev = {};
+    if (p.signal === 'height') {
+      const m = (a, b) => ({ x: (lm[a].x + lm[b].x) / 2 * this.aspect, y: (lm[a].y + lm[b].y) / 2 });
+      const sh = m(11, 12), hp = m(23, 24), an = m(27, 28);
+      this.lens.push(Math.hypot(sh.x - hp.x, sh.y - hp.y) + Math.hypot(hp.x - an.x, hp.y - an.y)); if (this.lens.length > 60) this.lens.shift();
+      const len = [...this.lens].sort((a, b) => a - b)[Math.floor(this.lens.length * 0.8)] || 1;
+      ev.ht = this.C.ht.feed(-hp.y / len, t);
+    } else {
+      const j = p.joint.map(n => L[n]);
+      const seen = k => j.every(([l, r]) => (lm[k ? r : l].visibility ?? 1) > 0.85);
+      const a2 = k => seen(k) ? angle(...j.map(q => lm[q[k]]), this.aspect) : null;
+      const a3 = k => W ? ang3(...j.map(q => W[q[k]])) : null;
+      const L3 = a3(0), R3 = a3(1);
+      ev.l2 = this.C.l2.feed(a2(0), t); ev.r2 = this.C.r2.feed(a2(1), t);
+      if (W) { ev.l3 = this.C.l3.feed(L3, t); ev.r3 = this.C.r3.feed(R3, t); ev.a3 = this.C.a3.feed((L3 + R3) / 2, t); }
+    }
+    // follow the signal moving the most; switch only at the top of a rep, and only to a clearly bigger one
+    const dom = Object.keys(this.C).reduce((b, k) => (this.C[k].A > (b ? this.C[b].A : 0) ? k : b), null);
+    if (!this.cur) this.cur = dom || (this.C.ht ? 'ht' : W ? 'a3' : s ? 'r2' : 'l2');
+    else if ((dom && dom !== this.cur && this.C[dom].A > 1.25 * this.C[this.cur].A && this.C[this.cur].state === 'rest' && !this.C[this.cur].started)) this.cur = dom;
+    const o = this.C[this.cur], e = ev[this.cur];
+    const out = { visible: true, angle: o.x };
+    // body position during the current rep (reset at the top of each rep)
+    // new rep window: clear the record once the previous frame was resting at the top (not in the frame a rep ends)
+    if (this.pose !== 'both' && this.idle && !o.started && o.state === 'rest') this.tilts = this.tilts.slice(-3);
+    this.idle = !o.started && o.state === 'rest' && !e;
+    if (p.signal !== 'height') { const m = (a, b) => ({ x: (lm[a].x + lm[b].x) / 2 * this.aspect, y: (lm[a].y + lm[b].y) / 2 }); const sh = m(11, 12), hp = m(23, 24), an = m(27, 28); this.lens.push(Math.hypot(sh.x - hp.x, sh.y - hp.y) + Math.hypot(hp.x - an.x, hp.y - an.y)); if (this.lens.length > 60) this.lens.shift(); }
+    const [t2, t3] = this.tilt(lm, W);
+    // lying down if either view says so (the 2D picture misreads a head-on push-up, the 3D estimate a low camera);
+    // standing only if either says standing (both are high for a standing body)
+    this.tilts.push({ t, v: t3 == null ? t2 : Math.min(t2, t3), up: t3 == null ? t2 : Math.max(t2, t3), hy: (lm[23].y + lm[24].y) / 2 }); while (this.tilts.length > 3 && t - this.tilts[0].t > 6000) this.tilts.shift();
     // body line (push-ups): shoulder-hip-ankle should be near straight
     if (p.line) {
       const sh = lm[L.shoulder[s]], hp = lm[L.hip[s]], an = lm[L.ankle[s]];
@@ -135,48 +245,43 @@ export class RepCounter {
       if (line < 155) {
         const yOnLine = sh.y + (an.y - sh.y) * ((hp.x - sh.x) / ((an.x - sh.x) || 1e-6));
         this.lineCue = hp.y > yOnLine ? 'Hips are sagging — squeeze your glutes' : 'Hips too high — flatten out';
-        if (this.state === 'bottom') this.lineBad = true;
+        if (o.state === 'work') this.lineBad = true;
       }
     }
     // sample the variation metric while a rep is in progress
-    if (this.rule && (this.dipped || this.state === 'bottom')) {
-      const l2 = toWorld(lm, this.aspect), w = world && world.length === 33 ? world : l2;
-      const m = METRICS[this.rule.metric](w, l2);
-      this.vx.push(m);
+    if (this.rule && (o.started || o.state === 'work')) {
+      const l2 = toWorld(lm, this.aspect);
+      this.vx.push(METRICS[this.rule.metric](W || l2, l2));
     }
-    const flex = p.dir === 'flex';
-    const deeper = v => flex ? v < this.extreme : v > this.extreme;
-    if (this.state === 'top') {
-      const started = flex ? x < p.partialAt : x > p.partialAt;
-      if (started) { this.dipped = true; this.extreme = x; }
-      if (this.dipped && deeper(x)) this.extreme = x;
-      if (flex ? x < p.countAt : x > p.countAt) { this.state = 'bottom'; this.extreme = x; }
-      else if (this.dipped && (flex ? x > p.top : x < p.top)) {
-        // came back without reaching depth
-        this.dipped = false; this.vx = []; this.partials++; out.event = 'partial'; out.cue = p.cueShallow;
+    if (e === 'partial') { this.partials++; this.vx = []; this.lineBad = false; out.event = 'partial'; out.cue = p.cueShallow; this.events.push({ t, partial: true }); }
+    // squats, lunges and their variations lower the hips; a knee bending while the hips stay put (high knees,
+    // butt kicks, walking about) is not a rep
+    if (e === 'rep' && this.key === 'squat' && this.hipDrop() < 0.14) { this.offPose++; this.vx = []; this.tilts = []; this.lastRepT = t; out.event = 'ignored'; return out; }
+    if (e === 'rep' && !this.poseOk()) {
+      // a movement in the wrong body position (standing up during a push-up set, arms swinging in a squat set)
+      this.offPose++; this.vx = []; this.lineBad = false; if (this.pose !== 'both') this.tilts = []; this.lastRepT = t; out.event = 'ignored'; return out;
+    }
+    if (e === 'rep') {
+      const val = this.rule ? aggregate(this.vx, this.rule.agg) : null, verdict = judge(this.rule, val); this.vx = [];
+      const unseen = !!this.rule && val == null; if (unseen) this.unseen++;
+      // the placement test proves a rank, so there a rep the camera can't check doesn't count; in training it does
+      if (verdict === 'wrong' || (unseen && this.strict)) {
+        this.wrong++; this.lineBad = false; out.event = 'wrong'; out.value = val;
+        out.cue = 'Not counted. ' + (verdict === 'wrong' ? this.rule.cue : ANGLE_CUE); this.events.push({ t, wrong: true, value: val });
+        return out;
       }
-    } else {
-      if (deeper(x)) this.extreme = x;
-      if (flex ? x > p.top : x < p.top) {
-        this.state = 'top'; this.dipped = false;
-        const val = this.rule ? aggregate(this.vx, this.rule.agg) : null, verdict = judge(this.rule, val); this.vx = [];
-        // a check that can't see what it needs doesn't count the rep: otherwise filming from the wrong angle is a loophole
-        const unseen = !!this.rule && val == null; if (unseen) this.unseen++;
-        if (verdict === 'wrong' || unseen) {
-          this.wrong++; this.lineBad = false; out.event = 'wrong'; out.value = val;
-          out.cue = 'Not counted. ' + (unseen ? ANGLE_CUE : this.rule.cue); this.events.push({ t, wrong: true, value: val });
-          return out;
-        }
-        this.reps++;
-        if (verdict === 'warn') this.warned++;
-        const shallow = flex ? this.extreme > p.ideal : this.extreme < p.ideal;
-        if (shallow) this.shallow++;
-        if (this.lineBad) this.lineFaults++;
-        out.event = 'rep'; out.depth = Math.round(this.extreme);
-        out.cue = verdict === 'warn' ? this.rule.cue : shallow ? p.cueShallow : this.lineBad ? this.lineCue : '';
-        this.lineBad = false;
-        this.events.push({ t, depth: out.depth, shallow, line: !!out.cue && !shallow });
-      }
+      this.reps++; this.lastRepT = t;
+      if (verdict === 'warn') this.warned++;
+      // depth is only judged from a side-on 2D view, where the angle is trustworthy
+      const depth = o.ext == null ? null : Math.round(o.ext);
+      const flex = p.dir === 'flex';
+      const shallow = p.signal !== 'height' && this.cur.endsWith('2') && depth != null && (flex ? depth > p.ideal + 10 : depth < p.ideal - 10);
+      if (shallow) this.shallow++;
+      if (this.lineBad) this.lineFaults++;
+      out.event = 'rep'; out.depth = depth;
+      out.cue = verdict === 'warn' ? this.rule.cue : unseen && this.unseen === 1 ? ANGLE_CUE : shallow ? p.cueShallow : this.lineBad ? this.lineCue : '';
+      this.lineBad = false;
+      this.events.push({ t, depth, shallow, line: !!out.cue && !shallow });
     }
     return out;
   }
@@ -184,6 +289,6 @@ export class RepCounter {
     const faults = this.shallow + this.lineFaults + this.partials + this.warned + this.wrong;
     const clean = Math.max(0, this.reps - this.shallow - this.lineFaults);
     const tech = this.reps === 0 ? null : faults === 0 ? 5 : faults / Math.max(1, this.reps) <= 0.2 ? 4 : faults / Math.max(1, this.reps) <= 0.5 ? 3 : 2;
-    return { reps: this.reps, clean: Math.max(0, clean - this.warned), shallow: this.shallow, partials: this.partials, line: this.lineFaults, wrong: this.wrong, variant: this.warned, unseen: this.unseen, tech };
+    return { reps: this.reps, clean: Math.max(0, clean - this.warned), shallow: this.shallow, partials: this.partials, line: this.lineFaults, wrong: this.wrong, variant: this.warned, unseen: this.unseen, offPose: this.offPose, tech };
   }
 }

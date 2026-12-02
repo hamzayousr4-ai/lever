@@ -27,7 +27,7 @@ function view(P3, yaw) {
   const lm = W.map(p => ({ x: 0.15 + p.x * 0.45 / asp, y: 0.75 + p.y * 0.45, visibility: 0.95 }));
   return { lm, W };
 }
-const reps = (n, f) => { const out = []; for (let r = 0; r < n; r++) for (let i = 0; i <= 24; i++) out.push(f(Math.sin(Math.PI * i / 24))); return out; };
+const reps = (n, f) => { const out = []; for (let r = 0; r < n; r++) for (let i = 0; i <= 24; i++) out.push(f(Math.sin(Math.PI * i / 24))); for (let i = 0; i < 10; i++) out.push(f(0)); return out; }; // ends with a short hold at the top, as a real set does
 function runSet(ex, frames, { yaw = 40, strict = false, world = true } = {}) {
   const c = new RepCounter(ex === 'pike_pu' || ex === 'tempo_pike' ? 'pike' : 'push', { aspect: 4 / 3, exId: ex, strict }); let t = 0; const ev = [];
   for (const P of frames) { const { lm, W } = view(P, yaw); const o = c.update(lm, t += 50, world ? W : null); if (o.event) ev.push(o.event); }
@@ -38,10 +38,12 @@ for (const yaw of [0, 40]) { const r = runSet('pushup', reps(5, d => pushup3D(d)
 // diamond push-ups with hands together count
 for (const yaw of [25, 30, 40, 50]) { const r = runSet('diamond_pu', reps(5, d => pushup3D(d, { gap: 0.04 })), { yaw }); assert.equal(r.s.reps, 5, 'diamond counts at yaw ' + yaw + ' ' + JSON.stringify(r.s)); assert.equal(r.s.wrong, 0); }
 // THE BUG: regular push-ups during a diamond set must not count (any angle where the hands are visible)
-for (const yaw of [20, 30, 40, 50]) { const r = runSet('diamond_pu', reps(5, d => pushup3D(d, { gap: 0.45 })), { yaw }); assert.equal(r.s.reps, 0, 'regular push-up rejected at yaw ' + yaw + ' ' + JSON.stringify(r.s)); assert.equal(r.s.wrong, 5); assert.ok(r.ev.every(e => e === 'wrong')); }
-// exactly side-on the hands can't be seen apart, so nothing counts until the phone is turned (no loophole)
-for (const gap of [0.45, 0.04]) { const r = runSet('diamond_pu', reps(3, d => pushup3D(d, { gap })), { yaw: 0 }); assert.equal(r.s.reps, 0); assert.equal(r.s.wrong, 3); assert.equal(r.s.unseen, 3); }
-{ const c = new RepCounter('push', { exId: 'diamond_pu' }); let o, t = 0; for (const P of reps(1, d => pushup3D(d))) { const v = view(P, 0); const x = c.update(v.lm, t += 50, v.W); if (x.event) o = x; } assert.match(o.cue, /Turn the phone/); }
+for (const yaw of [30, 40, 50]) { const r = runSet('diamond_pu', reps(5, d => pushup3D(d, { gap: 0.45 })), { yaw }); assert.equal(r.s.reps, 0, 'regular push-up rejected at yaw ' + yaw + ' ' + JSON.stringify(r.s)); assert.equal(r.s.wrong, 5); assert.ok(r.ev.every(e => e === 'wrong')); }
+// side-on (or nearly) the hands line up behind each other, so the check can't see them. Training: real diamonds
+// must count (that was the bug), with a one-time tip to angle the phone. Placement proof (strict): not counted.
+for (const yaw of [0, 15]) for (const gap of [0.45, 0.04]) { const r = runSet('diamond_pu', reps(3, d => pushup3D(d, { gap })), { yaw }); assert.equal(r.s.reps, 3, `side-on yaw ${yaw} counts`); assert.equal(r.s.wrong, 0); assert.equal(r.s.unseen, 3); }
+{ const c = new RepCounter('push', { exId: 'diamond_pu', aspect: 4 / 3 }); const cues = []; let t = 0; for (const P of reps(3, d => pushup3D(d, { gap: 0.04 }))) { const v = view(P, 0); const x = c.update(v.lm, t += 50, v.W); if (x.event === 'rep') cues.push(x.cue); } assert.match(cues[0], /Turn the phone/); assert.equal(cues[1], '', 'tip only once'); }
+{ const r = runSet('diamond_pu', reps(3, d => pushup3D(d, { gap: 0.04 })), { yaw: 0, strict: true }); assert.equal(r.s.reps, 0, 'placement proof needs the hands in view'); assert.equal(r.s.wrong, 3); }
 // wrong reps lower the technique rating
 { const r = runSet('diamond_pu', [...reps(3, d => pushup3D(d, { gap: 0.04 })), ...reps(2, d => pushup3D(d, { gap: 0.45 }))]); assert.equal(r.s.reps, 3); assert.equal(r.s.wrong, 2); assert.ok(r.s.tech <= 3); }
 // pike push-ups: a flat push-up doesn't count, a real pike does
