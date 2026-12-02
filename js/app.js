@@ -29,7 +29,7 @@ function demo(imgOrEx, opts = {}) {
   const cyc = tempo ? 4.6 : 3.2;
   const a = frames.includes('start') ? 'start' : 'main';
   const pk = frames.includes('peak') ? `<img class="pk" src="${imgSrc(img, 'peak')}" alt="" loading="lazy">` : '';
-  return `<div class="demo" style="--cyc:${cyc}s"><img src="${imgSrc(img, a)}" alt="${esc(opts.alt || (EX[imgOrEx]?.name || img) + ' demonstration')}" loading="lazy">${pk}${opts.tag ? `<span class="tag">${esc(opts.tag)}</span>` : ''}</div>`;
+  return `<div class="demo" style="--cyc:${cyc}s"><img${pk ? ' class="st"' : ''} src="${imgSrc(img, a)}" alt=""${esc(opts.alt || (EX[imgOrEx]?.name || img) + ' demonstration')}" loading="lazy">${pk}${opts.tag ? `<span class="tag">${esc(opts.tag)}</span>` : ''}</div>`;
 }
 
 // ---------------- boot & routing ----------------
@@ -648,7 +648,7 @@ function viewExplore(sub = exSub) {
       <header class="dhead"><h1 class="h1s">${esc(title)}</h1><p class="mut">${ex.q ? `Matching “${esc(ex.q)}”` : lad ? `${list.length} movements, easiest to hardest. The highlighted one is your current level.` : `${list.length} movements`}</p></header>
       <div class="filters">${search}${levels}</div>
       <p class="small mut" style="margin:10px 0 14px">${list.length} shown</p>
-      <div class="grid">${(lad ? [...list].sort((a, b) => lad.indexOf(a.id) - lad.indexOf(b.id)) : list).map(tile).join('') || '<p class="mut">No exercises match. Try fewer filters.</p>'}</div>`;
+      <div class="grid">${(lad ? [...list].sort((a, b) => (lad.indexOf(a.id) + 1 || 99) - (lad.indexOf(b.id) + 1 || 99)) : list).map(tile).join('') || '<p class="mut">No exercises match. Try fewer filters.</p>'}</div>`;
   }
   app.innerHTML = `<div class="wrap wide">${html}<p class="credit">Illustrations and exercise data: <a href="https://repdb.co" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a>.</p></div>`;
   const q = $('#q'); q.oninput = () => { ex.q = q.value; const pos = q.selectionStart; viewExplore(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };

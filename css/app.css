@@ -860,3 +860,16 @@ h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
 .rnote .rfill.grow{transition:width 1.4s cubic-bezier(.3,.7,.2,1)}
 .rnote.met .rn-top .small{color:var(--good);font-weight:700}
 .tabbody .rnotes{background:#0f1b2c;color:#fff}.tabbody .rnotes .small,.tabbody .rnotes .tiny{color:#b9c4d3}
+
+/* illustrations are transparent cut-outs: they sit on whatever surface they're on */
+:root{--stage:transparent}
+.demo{background:transparent}
+.demo img.st{animation:flipst var(--cyc,3.2s) ease-in-out infinite}
+@keyframes flipst{0%,30%{opacity:1}45%,80%{opacity:0}95%,100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.demo img.st{animation:none;opacity:1}}
+.session-art{background:transparent}
+.session-art .demo img{filter:drop-shadow(0 10px 24px #0007)}
+.pl .demo img{filter:drop-shadow(0 8px 18px #0006)}
+.demo img{object-fit:contain;padding:5%}
+.pcard .demo img,.tile .demo img{padding:6% 6% 2%}
+.mthumb .demo img,.fthumb .demo img,.exrow .demo img,.altrow .demo img,.pb .demo img{padding:2%}
