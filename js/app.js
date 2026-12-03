@@ -52,7 +52,7 @@ function dayStrip(st) {
 function chalRow(c, fresh) {
   const C = 2 * Math.PI * 17, f = Math.min(1, c.cur / c.target);
   return `<li class="chal${c.done ? ' done' : ''}${fresh ? ' fresh' : ''}" data-c="${c.id}"><span class="cring"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" class="tr"/><circle cx="20" cy="20" r="17" class="fg" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - f)).toFixed(1)}"/></svg>${hsvg(c.done ? 'check' : c.icon, 'ci')}</span>
-    <span class="cbody"><b>${esc(c.name)}</b><span>${esc(c.desc)}</span></span><span class="cnum num">${c.done ? 'Done' : `${c.cur}<small>/${c.target}</small>`}</span></li>`;
+    <span class="chbody"><b>${esc(c.name)}</b><span>${esc(c.desc)}</span></span><span class="cnum num">${c.done ? 'Done' : `${c.cur}<small>/${c.target}</small>`}</span></li>`;
 }
 function streakLine(st) {
   const more = Math.max(0, st.planned - st.done), s = n => n === 1 ? '' : 's';
@@ -280,7 +280,7 @@ function viewTrain(sub = trainSub) {
   }
   if (trainSub === 'notes') body = (lastS?.rankNotes?.length ? rankNotesHtml(lastS.rankNotes) : '') + (notes.length ? `<p class="small mut tabnote">From your last session, ${fmtD(lastS.date, true)}. Every change Lever makes to your plan is explained here.</p><div class="panel">${notes.map(i => `<div class="cnote k-${i.decision.kind}"><b>${esc(EX[i.id].name)}</b><p>${esc(i.decision.text)}</p></div>`).join('')}</div>` : '<div class="empty">After each session, this is where Lever explains every change it makes to your plan.</div>');
   app.innerHTML = `<div class="wrap wide"><div id="ib"></div>
-    ${E.blockDone(S) && !S.active ? `<section class="blockdone"><div><span class="kicker">Six weeks complete</span><h2>Block ${S.block} done. Ready for the next one?</h2><p>The next block starts from the levels you've earned — not from scratch. Week 1 re-calibrates, then the targets climb again. Check Then vs Now in My Progress first.</p></div><div class="row"><button class="btn pri big" id="nextblock">Start block ${S.block + 1}</button><a class="btn" href="#progress/compare">See my progress</a></div></section>` : ''}
+    ${E.blockDone(S) && !S.active ? `<section class="blockdone"><div><span class="kicker">Six weeks complete</span><h2>Block ${S.block} done. Ready for the next one?</h2><p>The next block starts from the levels you've earned — not from scratch. Week 1 re-calibrates, then the targets climb again. Check Then vs Now in My Progress first.</p></div><div class="row"><button class="btn pri lg" id="nextblock">Start block ${S.block + 1}</button><a class="btn" href="#progress/compare">See my progress</a></div></section>` : ''}
     <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}${E.focusOf(S) !== 'balanced' ? ` · ${E.FOCI[E.focusOf(S)].name} focus` : ''}</p><h1>${greet}</h1><p class="lede">${sub2}</p></div>${weekRing(week)}</header>
     <section class="session">
       <div class="session-txt">
@@ -290,7 +290,7 @@ function viewTrain(sub = trainSub) {
         <div class="seg" role="group" aria-label="Session mode">${[['full', 'Full'], ['time', 'Short on time'], ['recovery', 'Recovery']].map(([m, l]) => `<button data-mode="${m}" aria-pressed="${trainMode === m}">${l}</button>`).join('')}</div>
         ${trainMode === 'time' ? `<div class="seg sm" role="group" aria-label="Minutes available">${[20, 30, 40].map(m => `<button data-min="${m}" aria-pressed="${trainMinutes === m}">${m} min</button>`).join('')}</div>` : ''}
         ${sess.notes.length ? `<p class="session-note">${esc(sess.notes[0])}${sess.notes.length > 1 ? ` <span>+${sess.notes.length - 1} more change${sess.notes.length > 2 ? 's' : ''}</span>` : ''}</p>` : ''}
-        <button class="btn pri big" id="start">${ICON.play}${S.active ? 'Resume session' : doneToday ? 'Train again' : 'Start session'}</button>
+        <button class="btn pri lg" id="start">${ICON.play}${S.active ? 'Resume session' : doneToday ? 'Train again' : 'Start session'}</button>
         ${!isDay && trainedYesterday && S.profile.age < 18 && !S.active && S.sessions.length ? `<p class="session-warn">You trained yesterday — a rest day today makes the next session better.</p>` : ''}
       </div>
       ${first ? `<div class="session-art">${demo(first.id)}<span class="art-cap">First up · ${esc(EX[first.id].name)}</span></div>` : ''}
@@ -346,9 +346,14 @@ function progressPct() {
   const done = a.sess.items.reduce((x, i) => x + i.log.length, 0) + (['fin', 'cool', 'sum'].includes(a.phase) ? 2 : a.phase !== 'warm' ? 1 : 0);
   return Math.min(100, Math.round(done / total * 100));
 }
+// a new screen in the player starts at the top (taps within the same screen, like the rep stepper, keep their place)
+let lastScreen = '';
 function shell(main, foot = '') {
-  player.innerHTML = `<div class="pl"><div class="pl-top"><button class="btn ghost sm" id="pl-x" aria-label="Pause and exit">✕</button><div class="pl-prog"><i style="width:${progressPct()}%"></i></div><button class="btn ghost sm" id="pl-v" aria-label="Toggle voice coach">${S.settings.voice ? 'Voice on' : 'Voice off'}</button></div><div class="pl-main">${main}</div><div class="stack">${foot}</div></div>`;
+  const a = A(), key = a ? `${a.phase}|${a.i ?? ''}|${a.sess?.items?.[a.i]?.log?.length ?? ''}|${pausedAt != null}` : '';
+  const top = key !== lastScreen; lastScreen = key;
+  player.innerHTML = `<div class="pl"><div class="pl-top"><button class="btn ghost sm" id="pl-x" aria-label="Pause and exit">✕</button><div class="pl-prog"><i style="width:${progressPct()}%"></i></div><button class="btn ghost sm" id="pl-v" aria-label="Toggle voice coach">${S.settings.voice ? 'Voice on' : 'Voice off'}</button></div><div class="pl-main">${main}</div><div class="stack pl-foot">${foot}</div></div>`;
   $('#pl-x').onclick = exitPrompt;
+  if (top) player.scrollTop = 0;
   $('#pl-v').onclick = () => { S.settings.voice = !S.settings.voice; voice.configure(S.settings); if (!S.settings.voice) voice.stop(); save(); $('#pl-v').textContent = S.settings.voice ? 'Voice on' : 'Voice off'; };
 }
 // Pause screen: a real stop. Rest and hold clocks freeze while it's open and pick up where they left off.
@@ -613,7 +618,7 @@ function pRate() {
   const effort = it.effort, tech = it.tech;
   const camNote = cams.length ? (cams[0].hold ? `Camera timed ${cams.length} set${cams.length > 1 ? 's' : ''}: the shape broke ${cams.reduce((t, c) => t + (c.breaks || 0), 0)} time${cams.reduce((t, c) => t + (c.breaks || 0), 0) === 1 ? '' : 's'}.` : `Camera checked ${cams.length} set${cams.length > 1 ? 's' : ''}: ${cams.reduce((t, c) => t + c.shallow, 0)} shallow, ${cams.reduce((t, c) => t + c.line, 0)} hips out of line, ${cams.reduce((t, c) => t + c.partials, 0)} half reps${cams.some(c => c.wrong) ? `, ${cams.reduce((t, c) => t + (c.wrong || 0), 0)} wrong variation` : ''}.`) + ` Suggested rating is selected — change it if it's wrong.` : '';
   shell(`<p class="eyebrow">${esc(EX[it.id].name)} · ${it.log.map(l => l.v).join(' / ')}${EX[it.id].type === 'hold' ? ' s' : ''}</p><h2>How did that go?</h2>
-    <div class="field">On your last set, how many more good reps could you have done?<div class="scale" id="ef">${[['0', '0 · failed'], ['1', '1'], ['2', '2'], ['3', '3–4'], ['4', '5+']].map(([v, l]) => `<button data-v="${v}" aria-pressed="${effort === +v}">${l}</button>`).join('')}</div></div>
+    <div class="field">On your last set, how many more good reps could you have done?<div class="scale" id="ef">${[['0', '0<small class="sc-sub">failed</small>'], ['1', '1'], ['2', '2'], ['3', '3–4'], ['4', '5+']].map(([v, l]) => `<button data-v="${v}" aria-pressed="${effort === +v}">${l}</button>`).join('')}</div></div>
     <div class="field">Technique check-in: did your form hold on every rep?<div class="scale" id="tq">${['Fell apart', 'Shaky', 'Mostly', 'Solid', 'Perfect'].map((l, k) => `<button data-v="${k + 1}" aria-pressed="${tech === k + 1}">${l}</button>`).join('')}</div><span class="tiny mut">${camNote ? esc(camNote) : cameraSupported() ? 'Your honest rating. Use the camera counter on rep exercises and Lever measures depth and body line for you.' : 'Your honest self-rating. In the installed app, the camera can measure depth and body line for you.'}</span></div>
     <button class="chip" id="pain" aria-pressed="${!!it.pain}" style="justify-self:start">Something hurt (sharp or joint pain)</button>`,
     `<button class="btn pri wide" id="save" style="min-height:56px" ${effort == null || tech == null ? 'disabled' : ''}>Save & continue</button>`);
@@ -686,7 +691,7 @@ function pSum() {
   const rk = a.result.rank, rb = rk && (a.rankShown ? rk.after : rk.before), tb = rb && E.RANKS[rb.tierIdx];
   const stage = rk ? `<div class="rstage" id="rs" style="--tc:${tb.col}"><span class="rs-badge">${badge(rb.tierIdx, rb.level, 96, { shine: true })}</span>
     <span class="rs-body"><span class="rs-top"><b class="rs-name">${tb.name}</b><span class="rs-lvtag">Level <b class="rs-lv num">${rb.level}</b></span></span>
-    <span class="rbar big"><i class="rfill rs-fill" style="width:${Math.max(3, (rb.total % 1) * 100)}%"><b class="rspark"></b></i></span>
+    <span class="rbar lg"><i class="rfill rs-fill" style="width:${Math.max(3, (rb.total % 1) * 100)}%"><b class="rspark"></b></i></span>
     <span class="rs-foot"><span class="rs-sub">Level ${rb.level} → ${rb.level + 1}</span><span class="rs-delta"></span><span class="rs-pct num">${Math.round((rb.total % 1) * 100)}%</span></span></span></div>` : '';
   shell(`<p class="eyebrow">Session complete · ${last.minutes} min</p>${stage}${rankNotesHtml(last.rankNotes, !a.rankShown)}<h2>What changes next time</h2>
     <div class="row"><div class="grow"><div class="num" style="font-size:44px">${reps}</div><span class="small mut">quality reps</span></div><div class="grow"><div class="num" style="font-size:44px">${secs}s</div><span class="small mut">time under tension in holds</span></div><div class="grow"><div class="num" style="font-size:44px">${last.items.length}</div><span class="small mut">exercises</span></div></div>
@@ -966,7 +971,7 @@ function pips(r) {
 }
 function rankBar(frac, col, big = false) {
   const p = Math.round(frac * 100);
-  return `<span class="rbar${big ? ' big' : ''}" style="--tc:${col}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><i class="rfill" style="width:${Math.max(3, p)}%"><b class="rspark"></b></i></span>`;
+  return `<span class="rbar${big ? ' lg' : ''}" style="--tc:${col}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}"><i class="rfill" style="width:${Math.max(3, p)}%"><b class="rspark"></b></i></span>`;
 }
 const sessWord = n => `${n} session${n === 1 ? '' : 's'}`;
 function rankChip(r) {
@@ -1050,7 +1055,7 @@ function rankUp(tierIdx, level) {
       <div class="ru-earned"><span><b class="num">${earned.sessions}</b> sessions</span><span><b class="num">${earned.reps.toLocaleString()}</b> quality reps</span><span><b class="num">${level}</b> level</span></div>
       <div class="ru-path">${E.RANKS.map((r, k) => `<span class="${k < tierIdx ? 'got' : k === tierIdx ? 'now' : ''}">${badge(k, k + 1, 34, { locked: k > tierIdx })}</span>`).join('')}</div>
       ${nx ? `<p class="ru-next">Next: <b>${nx.name}</b> — ${(() => { const rr = E.rank(S); const todo = rr.reqs.filter(q => !q.met).map(q => esc(EX[q.needId].name)); return todo.length ? 'needs ' + todo.join(', ') : 'all standards met'; })()}</p>` : '<p class="ru-next">The top rank. Every standard met.</p>'}
-      <div class="ru-actions"><button class="btn big" id="ru-share">Share</button><button class="btn pri big" id="ru-ok">Keep climbing</button></div>
+      <div class="ru-actions"><button class="btn lg" id="ru-share">Share</button><button class="btn pri lg" id="ru-ok">Keep climbing</button></div>
     </div>`;
   document.body.appendChild(o);
   const close = () => { o.classList.remove('on'); setTimeout(() => o.remove(), 350); };
@@ -1122,7 +1127,7 @@ function placementTest(el, onDone, { intro = true } = {}) {
       el.innerHTML = `<div class="ptest"><h2>Prove your level</h2>
         <p class="mut">Five areas: push, legs, core, back and overhead. Each question gets easier. Answer <b>yes</b> and you prove it on camera, and the rep counter or hold checker has to see it. Answer <b>no</b> and you move to an easier one.</p>
         <div class="pt-rules"><p><b>Honest beats high.</b> A failed proof just moves you to the next question.</p><p><b>Starting rank tops out at Intermediate I.</b> Everything above that is earned in training.</p>${camOk ? '' : '<p class="warn"><b>No camera here.</b> Proofs need the camera, so a yes can\'t count on this device. Open Lever on your phone to take the test, or start from the beginning and retake it later in My Program.</p>'}</div>
-        <div class="row"><button class="btn pri big" id="pt-go">Start the test</button><button class="btn ghost" id="pt-skip">${camOk ? 'Skip for now' : 'Start from the beginning'}</button></div>${camOk ? '<p class="tiny mut">Skipping starts every area at the first step. You can take the test any time from My Program.</p>' : ''}</div>`;
+        <div class="row"><button class="btn pri lg" id="pt-go">Start the test</button><button class="btn ghost" id="pt-skip">${camOk ? 'Skip for now' : 'Start from the beginning'}</button></div>${camOk ? '<p class="tiny mut">Skipping starts every area at the first step. You can take the test any time from My Program.</p>' : ''}</div>`;
       el.querySelector('#pt-go').onclick = () => { T.phase = 'ask'; render(); };
       el.querySelector('#pt-skip')?.addEventListener('click', () => { E.PLACEMENT.forEach(ar => T.res[ar.area] = 1); T.phase = 'done'; render(); onDone(T.res, T.log); });
       return;

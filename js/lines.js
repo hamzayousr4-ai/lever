@@ -3,6 +3,7 @@
 import { EX } from './exercises.js';
 import { PROFILES, VARIANTS, ANGLE_CUE, BODY_CUE } from './repcount.js';
 import { NOTES } from './biomech.js';
+import { SETUP_LINES } from './framing.js';
 import { HOLDS } from './holds.js';
 import { CAM_LINES } from './camera.js';
 
@@ -74,7 +75,7 @@ export function allSentences(names = ['Hamza']) {
   for (const p of Object.values(PROFILES)) add(cue(p.cueShallow));
   add(cue('Hips are sagging — squeeze your glutes')); add(cue('Hips too high — flatten out'));
   add('Not counted.'); CAM_LINES.forEach(add); for (const h of Object.values(HOLDS)) { add(cue(h.cue)); }
-  ['Calibrated. New working target.', 'Trial passed. Level-up confirmed at the end of the session.', 'Not yet. Stay at this level and keep building.', 'Last set removed. Log it again.', 'Round marked missed.'].forEach(add); add(cue(ANGLE_CUE)); for (const c of Object.values(BODY_CUE)) add(cue(c)); for (const n of Object.values(NOTES)) add(cue(n)); for (const v of Object.values(VARIANTS)) add(cue(v.cue));
+  ['Calibrated. New working target.', 'Trial passed. Level-up confirmed at the end of the session.', 'Not yet. Stay at this level and keep building.', 'Last set removed. Log it again.', 'Round marked missed.'].forEach(add); add(cue(ANGLE_CUE)); for (const c of Object.values(BODY_CUE)) add(cue(c)); for (const n of Object.values(NOTES)) add(cue(n)); for (const n of Object.values(SETUP_LINES)) add(cue(n)); for (const v of Object.values(VARIANTS)) add(cue(v.cue));
   for (const n of names) [hey, nice, greet, proud].forEach(f => add(f(n)));
   add('Level up.'); add('New rank.'); add('Rank up!');
   add('Proven!'); add('Target reached!');

@@ -2,6 +2,7 @@
 // video never leaves the phone and nothing is recorded.
 import { RepCounter, profileFor, VARIANTS, uprightPose, PersonLock } from './repcount.js';
 import { SetAnalyzer, compareSides } from './biomech.js';
+import { framing, SetupWatch, SETUP_LINES } from './framing.js';
 
 // ---------- picture rotation ----------
 // With rotation lock on, a phone propped sideways can deliver a sideways picture, and pose tracking then sees a
@@ -59,6 +60,26 @@ const DIAG_KEY = 'lever.diag';
 export const readDiag = () => { try { return JSON.parse(localStorage.getItem(DIAG_KEY)) || []; } catch { return []; } };
 function saveDiag(d) { try { const all = readDiag(); all.unshift(d); localStorage.setItem(DIAG_KEY, JSON.stringify(all.slice(0, 6))); } catch {} }
 const pct = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return Math.round(s[Math.min(s.length - 1, Math.floor(q * s.length))] * 10) / 10; };
+// Setup check shown before the first rep (or before a hold's clock starts): one thing to fix, said once, then a
+// green "all set". It never stops the counter counting.
+function setupCheck(stage, speak, exId) {
+  const el = Object.assign(document.createElement('div'), { className: 'cam-setup', hidden: true }); el.setAttribute('role', 'status'); stage.append(el);
+  const w = new SetupWatch(); let saidGood = false, done = false;
+  return {
+    update(ts, lm, wl, aspect, rot) {
+      if (done) return;
+      const up = lm ? uprightPose(lm, wl, aspect, rot) : null;
+      const v = w.update(ts, framing(up?.lm || null, up?.world || null, up?.aspect || aspect, exId));
+      if (v.id === 'pending') return;
+      el.hidden = false; el.classList.toggle('ok', v.id === 'good'); el.textContent = (v.id === 'good' ? '✓ ' : '') + v.text;
+      if (v.changed && (v.id !== 'good' || !saidGood)) { speak(v.text); if (v.id === 'good') saidGood = true; }
+      // once the setup is confirmed good the phone hasn't moved: show the tick briefly, then step aside (a noisy
+      // frame later shouldn't flip it back to a complaint)
+      if (v.changed && v.id === 'good') setTimeout(() => this.finish(), 1500);
+    },
+    finish() { done = true; el.hidden = true; },
+  };
+}
 const debugOn = () => { try { return localStorage.getItem('lever.debug') === '1'; } catch { return false; } };
 async function load() {
   if (landmarker) return landmarker;
@@ -104,7 +125,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     const speak = speaker(say);
     const cue = (t, force) => { const n = performance.now(); if (!t) return; if (force || n - lastCue > 2500) { if (cueEl.textContent !== t || force) speak(t, force); cueEl.textContent = t; lastCue = n; } };
     let rot = getRot(), seenAt = 0, actual = 0, frozen = null; // frozen: the count when the report panel opened (counting pauses)
-    const lock = new PersonLock();
+    const lock = new PersonLock(), setup = setupCheck(wrap.querySelector('.cam-stage'), speak, exId);
     // movement analysis (measures the counted reps; never counts) and timing for diagnostics
     let an = null, firstAn = null; const perf = { ms: [], eng: [], frames: 0, seen: 0, vis: [], t0: performance.now() };
     const dbg = debugOn() ? Object.assign(document.createElement('pre'), { className: 'cam-dbg' }) : null; if (dbg) wrap.querySelector('.cam-stage').append(dbg);
@@ -146,6 +167,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       if (lm) { perf.seen++; if (perf.vis.length < 6000) perf.vis.push([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].reduce((t, i) => t + (lm[i].visibility ?? 1), 0) / 12); }
       const e0 = performance.now(); an?.frame(ts, lm, wl); if (perf.eng.length < 6000) perf.eng.push(performance.now() - e0);
       if (dbg && perf.frames % 5 === 0) dbg.textContent = debugText();
+      if (!first && counter && counter.reps === 0) setup.update(ts, lm, wl, counter.baseAspect || video.videoWidth / video.videoHeight || 4 / 3, rot); else setup.finish();
       if (!lm) { cue('Step back so your whole body is in view'); return; }
       const out = counter.update(lm.map(p => ({ ...p, visibility: p.visibility ?? 1 })), ts, wl);
       if (out.event === 'rep') an?.rep(ts, { depth: out.depth ?? null });
@@ -258,11 +280,12 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     let facing = 'user', stream = null, raf = 0, stopped = false, lastTs = -1, held = 0, lastOk = 0, startedAt = 0, best = 0, done = false, lastSay = 0, breaks = 0, prevTs = 0, wasOk = false;
     const finish = (secs, passed) => { if (done) return; done = true; stop(); resolve({ seconds: Math.floor(secs), passed, breaks }); };
     let rot = getRot(); const stage = wrap.querySelector('.cam-stage');
-    const lock = new PersonLock();
+    const lock = new PersonLock(); let setup = null;
     const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
     const show = s => { countEl.innerHTML = String(s).replace(/\d/g, d => `<i class="d">${d}</i>`); };
     const speak = speaker(say);
     const cue = (t, force) => { if (cueEl.textContent !== t || force) speak(t, force); cueEl.textContent = t; };
+    setup = setupCheck(stage, speak, exId);
     async function start() {
       stop(true);
       try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 720 } }, audio: false }); }
@@ -278,10 +301,11 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       if (video.readyState < 2) return;
       const ts = performance.now(); if (ts - lastTs < 60) return; lastTs = ts;
       let res; try { res = landmarker.detectForVideo(video, ts); } catch { return; }
-      const who = lock.pick(res?.landmarks), lm = who >= 0 ? res.landmarks[who] : null; draw(lm);
+      const who = lock.pick(res?.landmarks), lm = who >= 0 ? res.landmarks[who] : null, wl = who >= 0 ? res.worldLandmarks?.[who] : null; draw(lm);
       const asp = video.videoWidth / video.videoHeight || 4 / 3, up = lm && uprightPose(lm, null, asp, rot);
       const g = up && geom(up.lm, up.aspect);
       const ok = !!(g && H.ok(g));
+      if (ok || startedAt) setup.finish(); else setup.update(ts, lm, wl, asp, rot);
       if (train) {
         const dt = prevTs ? Math.min(0.25, (ts - prevTs) / 1000) : 0; prevTs = ts;
         if (ok) { if (!startedAt) startedAt = ts; held += dt; lastOk = ts; if (!wasOk && held > 0.5) cue('Back in position, clock running'); }
