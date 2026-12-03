@@ -123,7 +123,7 @@ export async function trace(req, kv) {
   const code = b.code && validCode(clean(b.code)) ? clean(b.code) : newCode();
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const meta = { id, at: Date.now(), ex: String(b.ex || '').slice(0, 30), counted: +b.counted, actual: +b.actual, model: String(b.model || '').slice(0, 8), frames: b.frames.length };
-  await kv.put('trace:' + code + '/' + id, JSON.stringify({ ...meta, rot: +b.rot || 0, aspect: +b.aspect || 0, ua: String(b.ua || '').slice(0, 160), frames: b.frames }), { expirationTtl: 180 * 86400 });
+  await kv.put('trace:' + code + '/' + id, JSON.stringify({ ...meta, rot: +b.rot || 0, aspect: +b.aspect || 0, why: Array.isArray(b.why) ? b.why.slice(0, 200) : [], ua: String(b.ua || '').slice(0, 160), frames: b.frames }), { expirationTtl: 180 * 86400 });
   const idx = (await s.get(code + '/index') || []).concat(meta).slice(-200);
   await kv.put('trace:' + code + '/index', JSON.stringify(idx), { expirationTtl: 180 * 86400 });
   return json({ code, id });

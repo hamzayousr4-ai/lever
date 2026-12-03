@@ -84,7 +84,10 @@ const RULE = (metric, hi, ok, bad, cue, agg = 'median') => ({ metric, hi, ok, ba
 // Only checks that held up when calibrated against the pose model: wide, close-grip, archer and decline
 // push-ups look too similar to a regular push-up on camera to judge fairly, so those are counted, not judged.
 export const VARIANTS = {
-  diamond_pu: RULE('gap', false, 0.55, 0.85, 'Hands together under your chest, in a diamond'),
+  // soft: on real video the hand gap misjudged 84 of 221 regular push-up reps, and hands tucked under the chest are
+  // easy for the tracker to misplace, so in training a "wide" diamond still counts, with the cue. The placement
+  // test (strict) still requires it.
+  diamond_pu: { ...RULE('gap', false, 0.55, 0.85, 'Hands together under your chest, in a diamond'), soft: true },
   pp_pu: RULE('lean', true, 0.42, 0.36, 'Hands lower, by your waist, and lean forward'),
   pike_pu: RULE('hip', false, 135, 155, 'Hips up high into a pike', 'min'),
   tempo_pike: RULE('hip', false, 135, 155, 'Hips up high into a pike', 'min'),
@@ -198,6 +201,7 @@ export class RepCounter {
     this.cur = null;
     this.rule = VARIANTS[opts.exId] || null; this.strict = !!opts.strict; this.wrong = 0; this.warned = 0; this.unseen = 0; this.vx = [];
     this.pose = POSE_OVERRIDE[opts.exId] || p?.pose; this.tilts = []; this.offPose = 0;
+    this.why = []; // why reps were not counted (diagnostics): { t, kind, detail }
   }
   // body angle from the floor: shoulders to the lower (planted) ankle. ~0 lying, ~90 standing. Uses the 3D
   // estimate when there is one, so a push-up filmed head-on (body pointing away from the camera) still reads as
@@ -314,19 +318,24 @@ export class RepCounter {
     if (e === 'partial') { this.partials++; this.vx = []; this.lineBad = false; out.event = 'partial'; out.cue = p.cueShallow; this.events.push({ t, partial: true }); }
     // squats, lunges and their variations lower the hips; a knee bending while the hips stay put (high knees,
     // butt kicks, walking about) is not a rep
-    if (e === 'rep' && this.key === 'squat' && this.hipDrop() < 0.14) { this.offPose++; this.vx = []; this.tilts = []; this.lastRepT = t; out.event = 'ignored'; return out; }
+    const note = (kind, detail) => { if (this.why.length < 200) this.why.push({ t: Math.round(t), kind, ...detail }); };
+    if (e === 'partial') note('partial', {});
+    if (e === 'rep' && this.key === 'squat' && this.hipDrop() < 0.14) { note('hips-still', { drop: Math.round(this.hipDrop() * 100) / 100 }); this.offPose++; this.vx = []; this.tilts = []; this.lastRepT = t; out.event = 'ignored'; return out; }
     if (e === 'rep' && (!this.poseOk() || !this.bodyOk())) {
       // a movement in the wrong body position (standing up during a push-up set, arms swinging in a squat set,
       // a crunch during a bridge set); after two in a row, say what position counts
-      const body = this.poseOk(); this.offPose++; this.offRun = (this.offRun || 0) + 1;
+      const body = this.poseOk(), T = this.tilts, top = k => { const v = T.map(x => x[k]).filter(x => x != null); return v.length ? Math.round(Math.max(...v) * 100) / 100 : null; };
+      note(body ? 'body-position' : 'pose', body ? { arm: top('arm'), lift: top('lift') } : { tilt: Math.round(T.map(x => x.v).sort((a, b) => a - b)[T.length >> 1] ?? -1) }); this.offPose++; this.offRun = (this.offRun || 0) + 1;
       this.vx = []; this.lineBad = false; if (this.pose !== 'both') this.tilts = []; this.lastRepT = t; out.event = 'ignored';
       if (body && this.offRun >= 2) out.cue = BODY_CUE[this.key];
       return out;
     }
     if (e === 'rep') {
-      const val = this.rule ? aggregate(this.vx, this.rule.agg) : null, verdict = judge(this.rule, val); this.vx = [];
+      const val = this.rule ? aggregate(this.vx, this.rule.agg) : null, v0 = judge(this.rule, val), verdict = v0 === 'wrong' && this.rule.soft && !this.strict ? 'warn' : v0; this.vx = [];
+      if (v0 === 'wrong' && verdict === 'warn') note('soft-variation', { value: Math.round(val * 100) / 100 });
       const unseen = !!this.rule && val == null; if (unseen) this.unseen++;
       // the placement test proves a rank, so there a rep the camera can't check doesn't count; in training it does
+      if (verdict === 'wrong' || (unseen && this.strict)) note(verdict === 'wrong' ? 'wrong-variation' : 'unseen-strict', { value: val == null ? null : Math.round(val * 100) / 100 });
       if (verdict === 'wrong' || (unseen && this.strict)) {
         this.wrong++; this.lineBad = false; out.event = 'wrong'; out.value = val;
         out.cue = 'Not counted. ' + (verdict === 'wrong' ? this.rule.cue : ANGLE_CUE); this.events.push({ t, wrong: true, value: val });
@@ -351,6 +360,6 @@ export class RepCounter {
     const faults = this.shallow + this.lineFaults + this.partials + this.warned + this.wrong;
     const clean = Math.max(0, this.reps - this.shallow - this.lineFaults);
     const tech = this.reps === 0 ? null : faults === 0 ? 5 : faults / Math.max(1, this.reps) <= 0.2 ? 4 : faults / Math.max(1, this.reps) <= 0.5 ? 3 : 2;
-    return { reps: this.reps, clean: Math.max(0, clean - this.warned), shallow: this.shallow, partials: this.partials, line: this.lineFaults, wrong: this.wrong, variant: this.warned, unseen: this.unseen, offPose: this.offPose, tech };
+    return { why: this.why.slice(0, 60), reps: this.reps, clean: Math.max(0, clean - this.warned), shallow: this.shallow, partials: this.partials, line: this.lineFaults, wrong: this.wrong, variant: this.warned, unseen: this.unseen, offPose: this.offPose, tech };
   }
 }

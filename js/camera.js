@@ -178,7 +178,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       const sec = (performance.now() - perf.t0) / 1000;
       saveDiag({ at: Date.now(), ex: exId, model: loadedModel, delegate, rot, aspect: Math.round((video.videoWidth / video.videoHeight || 0) * 100) / 100, sec: Math.round(sec),
         fps: Math.round(perf.frames / Math.max(1, sec)), ms50: pct(perf.ms, 0.5), ms95: pct(perf.ms, 0.95), inView: Math.round(100 * perf.seen / Math.max(1, perf.frames)), vis: pct(perf.vis, 0.5), eng95: pct(perf.eng.map(x => x * 1000), 0.95),
-        counted, sides: (bioA ? [[firstAn, bioA], [an, bio]] : [[an, bio]]).map(([z, b]) => b && { ...b, notes: undefined, repsList: z.reps.slice(0, 80) }), notes: best });
+        counted, counter: [first?.counter, counter].filter(Boolean).map(c => { const x = c.summary(); return { reps: x.reps, wrong: x.wrong, offPose: x.offPose, partials: x.partials, unseen: x.unseen, variant: x.variant, why: x.why }; }), sides: (bioA ? [[firstAn, bioA], [an, bio]] : [[an, bio]]).map(([z, b]) => b && { ...b, notes: undefined, repsList: z.reps.slice(0, 80) }), notes: best });
       return bio || bioA ? { rom: bio?.rom ?? bioA?.rom, lower: bio?.lower ?? bioA?.lower, lift: bio?.lift ?? bioA?.lift, src: bio?.src ?? bioA?.src, notes: best.map(n => ({ id: n.id, conf: n.conf })) } : null;
     }
     function draw(lm) {
@@ -215,7 +215,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       if (act === 'rsend') {
         const btn = e.target.closest('button'); btn.disabled = true; btn.textContent = 'Sending…';
         const cur = counter ? counter.summary() : { reps: 0 };
-        try { await report({ ex: exId, counted: frozen, actual, model: loadedModel, rot, aspect: video.videoWidth / video.videoHeight || 4 / 3, frames: trace }); cue('Thanks. Sent to the coach.', true); }
+        try { await report({ ex: exId, counted: frozen, actual, model: loadedModel, why: (counter ? counter.summary().why : []), rot, aspect: video.videoWidth / video.videoHeight || 4 / 3, frames: trace }); cue('Thanks. Sent to the coach.', true); }
         catch { cue('Couldn\'t send right now. Your number is still saved.', true); }
         const bio = finish(frozen);
         setTimeout(() => { stop(); resolve({ reps: actual, l: uni ? actual : undefined, r: undefined, summary: { ...cur, reps: actual, clean: Math.min(cur.clean ?? actual, actual), corrected: true, counted: frozen, bio } }); }, 700);
