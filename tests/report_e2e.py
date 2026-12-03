@@ -1,5 +1,5 @@
 # Camera "Wrong count?" flow: full model + person lock run on a real push-up video, the report reaches the server.
-import asyncio, sys, json
+import asyncio, sys, json, os
 from playwright.async_api import async_playwright
 VIDEO = sys.argv[1] if len(sys.argv) > 1 else '/tmp/cam/pushups.y4m'
 async def main():
@@ -9,7 +9,7 @@ async def main():
         pg = await ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
-        await pg.goto('http://localhost:8765/'); await pg.wait_for_timeout(500)
+        await pg.goto(os.environ.get('BASE', 'http://localhost:8765/')); await pg.wait_for_timeout(500)
         await pg.evaluate("localStorage.setItem('lever.skiptest','1')")
         for _ in range(6): await pg.click('#o-next')
         await pg.evaluate("""(async () => { const m = await import('./js/camera.js'), s = await import('./js/store.js'); window.__res = null;
