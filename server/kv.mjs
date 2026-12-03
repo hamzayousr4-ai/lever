@@ -11,6 +11,6 @@ export function store(kv, name) {
 // In-memory stand-in for KV (tests and local runs without Cloudflare).
 export function memoryKV() {
   const m = new Map();
-  return { m, async get(k) { return m.has(k) ? m.get(k) : null; }, async put(k, v) { m.set(k, String(v)); }, async delete(k) { m.delete(k); },
+  return { m, async get(k) { return m.has(k) ? m.get(k) : null; }, async put(k, v, _opts) { m.set(k, String(v)); }, async delete(k) { m.delete(k); },
     async list({ prefix = '' } = {}) { return { keys: [...m.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }; } };
 }

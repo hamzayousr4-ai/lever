@@ -978,3 +978,12 @@ h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
 .cam-btns{display:flex;gap:8px}
 .cam-rot{background:rgba(5,8,13,.7);border:0;color:#fff;border-radius:999px;width:40px;min-height:40px;display:grid;place-items:center;padding:0}
 .cam-rot svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* camera: wrong count report */
+.cam-wrong{display:block;margin:0 auto 10px;background:none;border:0;color:#cfd6df;font:600 14px var(--ft);text-decoration:underline;text-underline-offset:3px;padding:6px}
+.cam-report{display:grid;gap:12px;text-align:center}
+.cam-rq{font-weight:700;font-size:17px;color:#fff}
+.cam-step{display:flex;align-items:center;justify-content:center;gap:18px}
+.cam-step .btn{width:56px;min-height:56px;font-size:26px;padding:0;color:#fff;background:rgba(255,255,255,.12)}
+.cam-step b{font-size:56px;color:#fff;min-width:80px}
+.cam-rnote{font-size:13px;color:#aab4c0;line-height:1.45}
+.cam-report[hidden],.cam-main[hidden],.cam-wrong[hidden]{display:none}

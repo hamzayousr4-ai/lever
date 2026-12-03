@@ -1,6 +1,6 @@
 // Camera rep counter. Runs Google MediaPipe Pose Landmarker entirely on the device:
 // video never leaves the phone and nothing is recorded.
-import { RepCounter, profileFor, VARIANTS, uprightPose } from './repcount.js';
+import { RepCounter, profileFor, VARIANTS, uprightPose, PersonLock } from './repcount.js';
 
 // ---------- picture rotation ----------
 // With rotation lock on, a phone propped sideways can deliver a sideways picture, and pose tracking then sees a
@@ -33,7 +33,7 @@ export const CAM_LINES = ['Get into position — counting starts when you move',
   'Back in position, clock running', 'Almost there, hold it!', 'Holding, keep the shape', 'Clock paused.', 'Set over', 'Hold broke — get back into position and it restarts',
   'Almost there — hold it!', 'Holding — keep the shape', 'Proven!', 'No camera available on this device.',
   'Camera permission was declined. Allow it in your browser settings to count reps.', 'Camera permission was declined. Allow it in your browser settings to prove this hold.',
-  'The pose tracker could not load. Check your connection once, then it works offline.'];
+  'The pose tracker could not load. Check your connection once, then it works offline.', 'Thanks. Sent to the coach.', "Couldn't send right now. Your number is still saved."];
 const ROT_BTN = '<button class="cam-rot" aria-label="Rotate picture" title="Rotate picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>';
 import { HOLDS, geom } from './holds.js';
 
@@ -45,15 +45,32 @@ export function cameraSupported() {
 }
 export const canCount = exId => !!profileFor(exId);
 
+// Pose model: 'full' places joints more precisely; phones that can't run it fast enough drop to 'lite'
+// automatically (remembered on the device). One person is tracked: asking MediaPipe for two makes it re-detect every
+// frame and the joints get jumpy (tested: one push-up video went from 23 of 30 reps counted to 7). The tracker
+// already sticks to the person it found; PersonLock below stops a passer-by taking over during a brief dropout.
+const MODEL_KEY = 'lever.posemodel';
+export const poseModel = () => { try { return localStorage.getItem(MODEL_KEY) === 'lite' ? 'lite' : 'full'; } catch { return 'full'; } };
+let loadedModel = null;
+// Called with each frame's processing time; switches to lite if full runs slower than ~12 frames a second.
+function speedWatch() {
+  let avg = 0, n = 0;
+  return ms => { n++; avg = n === 1 ? ms : avg * 0.9 + ms * 0.1;
+    if (n > 40 && avg > 80 && loadedModel === 'full') { try { localStorage.setItem(MODEL_KEY, 'lite'); } catch {} try { landmarker.close(); } catch {} landmarker = null; loading = null; n = 0; return true; }
+    return false; };
+}
 async function load() {
   if (landmarker) return landmarker;
   if (loading) return loading;
   loading = (async () => {
     const v = await import(base + 'vendor/mediapipe/vision_bundle.mjs');
     const fs = await v.FilesetResolver.forVisionTasks(base + 'vendor/mediapipe/wasm');
-    const opts = d => ({ baseOptions: { modelAssetPath: base + 'vendor/models/pose_landmarker_lite.task', delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
-    try { landmarker = await v.PoseLandmarker.createFromOptions(fs, opts('GPU')); }
-    catch { landmarker = await v.PoseLandmarker.createFromOptions(fs, opts('CPU')); }
+    const opts = (m, d) => ({ baseOptions: { modelAssetPath: base + `vendor/models/pose_landmarker_${m}.task`, delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+    const make = async m => { try { return await v.PoseLandmarker.createFromOptions(fs, opts(m, 'GPU')); } catch { return await v.PoseLandmarker.createFromOptions(fs, opts(m, 'CPU')); } };
+    let model = poseModel();
+    // offline with only the lite model saved (or the download fails): use lite this time, try full again next time
+    try { landmarker = await make(model); } catch (e) { if (model === 'lite') throw e; model = 'lite'; landmarker = await make('lite'); }
+    loadedModel = model;
     return landmarker;
   })();
   try { return await loading; } catch (e) { loading = null; throw e; }
@@ -62,7 +79,7 @@ async function load() {
 const BONES = [[11, 13], [13, 15], [12, 14], [14, 16], [11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
 
 // Opens a full-screen counter. Resolves with { reps, l, r, summary } or null if cancelled.
-export function openCounter({ exId, name, target, uni, beep, say, strict = false }) {
+export function openCounter({ exId, name, target, uni, beep, say, strict = false, report = null }) {
   if (window.__leverFakeCam?.length) return Promise.resolve(window.__leverFakeCam.shift()); // automated tests only
   return new Promise(resolve => {
     const key = profileFor(exId);
@@ -74,7 +91,12 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div></div>
       <div class="cam-bar"><p class="cam-tip">${VARIANTS[exId]?.metric === 'gap' ? 'Prop your phone on the floor 2–3 m away, angled toward your front (halfway between front and side) so it can see your hands.' : 'Prop your phone on the floor 2–3 m away, side-on, with your whole body in frame.'} If the picture is sideways, tap ↻. The video never leaves your phone.</p>
       <p class="cam-nc" hidden></p>
-      <div class="row"><button class="btn" data-act="cancel">Cancel</button>${uni ? '<button class="btn" data-act="side">Switch to right side</button>' : ''}<button class="btn pri grow" data-act="done">Use this count</button></div></div>`;
+      ${report ? '<button class="cam-wrong" data-act="report">Wrong count?</button>' : ''}
+      <div class="row cam-main"><button class="btn" data-act="cancel">Cancel</button>${uni ? '<button class="btn" data-act="side">Switch to right side</button>' : ''}<button class="btn pri grow" data-act="done">Use this count</button></div>
+      <div class="cam-report" hidden><p class="cam-rq">How many did you really do?</p>
+        <div class="cam-step"><button class="btn" data-act="rminus" aria-label="One less">−</button><b class="num" id="cam-rn">0</b><button class="btn" data-act="rplus" aria-label="One more">+</button></div>
+        <p class="cam-rnote">Sends this set's movement data (joint positions only, never video) so counting can be tuned to you.</p>
+        <div class="row"><button class="btn" data-act="rback">Back</button><button class="btn pri grow" data-act="rsend">Send and use this number</button></div></div></div>`;
     document.body.append(wrap);
     const video = wrap.querySelector('video'), canvas = wrap.querySelector('canvas'), ctx = canvas.getContext('2d');
     const countEl = wrap.querySelector('.cam-count b'), cueEl = wrap.querySelector('.cam-cue'), nameEl = wrap.querySelector('.cam-name'), ofEl = wrap.querySelector('.cam-of'), ncEl = wrap.querySelector('.cam-nc');
@@ -83,7 +105,11 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     setLabels();
     const speak = speaker(say);
     const cue = (t, force) => { const n = performance.now(); if (!t) return; if (force || n - lastCue > 2500) { if (cueEl.textContent !== t || force) speak(t, force); cueEl.textContent = t; lastCue = n; } };
-    let rot = getRot(), seenAt = 0;
+    let rot = getRot(), seenAt = 0, actual = 0, frozen = null; // frozen: the count when the report panel opened (counting pauses)
+    const lock = new PersonLock(), speed = speedWatch();
+    // movement record for "Wrong count?": 12 joints, ~16 frames a second, up to ~4 minutes. Numbers only.
+    const KJ = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28], r3 = v => Math.round(v * 1000) / 1000, trace = [];
+    const rec = (ts, lm, wl) => { if (trace.length < 3600 && (!trace.length || ts - trace[trace.length - 1][0] >= 60)) trace.push([Math.round(ts), KJ.map(i => [r3(lm[i].x), r3(lm[i].y), r3(lm[i].visibility ?? 1)]), wl ? KJ.map(i => [r3(wl[i].x), r3(wl[i].y), r3(wl[i].z)]) : null]); };
     const stage = wrap.querySelector('.cam-stage');
     const rotate = d => { rot = (rot + d) % 360; setRot(rot); placeRotated(stage, [video, canvas], rot, facing === 'user'); if (counter) { counter.baseAspect && (counter.aspect = counter.baseAspect); counter.baseAspect = null; counter.rot = rot; } };
     const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
@@ -108,12 +134,17 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       const ts = performance.now();
       if (ts - lastTs < 45) return; // ~20 fps is plenty
       lastTs = ts;
+      if (!landmarker) { load().catch(() => {}); return; }
       let res;
+      const t0 = performance.now();
       try { res = landmarker.detectForVideo(video, ts); } catch { return; }
-      const lm = res?.landmarks?.[0];
+      if (speed(performance.now() - t0)) return; // switched to the lighter model; it loads on the next frames
+      const who = lock.pick(res?.landmarks), lm = who >= 0 ? res.landmarks[who] : null, wl = who >= 0 ? res.worldLandmarks?.[who] : null;
       draw(lm);
+      if (lm) rec(ts, lm, wl);
+      if (frozen != null) return;
       if (!lm) { cue('Step back so your whole body is in view'); return; }
-      const out = counter.update(lm.map((p, i) => ({ ...p, visibility: res.landmarks[0][i].visibility ?? 1 })), ts, res.worldLandmarks?.[0]);
+      const out = counter.update(lm.map(p => ({ ...p, visibility: p.visibility ?? 1 })), ts, wl);
       if (out.visible && !seenAt) seenAt = ts;
       if (seenAt && counter.reps + counter.wrong + counter.partials === 0 && ts - seenAt > 15000 && ts - seenAt < 15100) cue('Not counting? If the picture is sideways, tap the rotate button.', true);
       if (!out.visible) { cue(out.cue); return; }
@@ -145,7 +176,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
       if (!keep) { wrap.remove(); removeEventListener('resize', onResize); }
     }
-    wrap.addEventListener('click', e => {
+    wrap.addEventListener('click', async e => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (e.target.closest('.cam-flip')) { facing = facing === 'user' ? 'environment' : 'user'; start(); return; }
       if (e.target.closest('.cam-rot')) { rotate(90); cue('Picture turned. Tap again until you\'re upright.', true); return; }
@@ -153,6 +184,19 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       if (act === 'side') {
         first = { counter }; counter = new RepCounter(key, { aspect: counter?.baseAspect || counter?.aspect || 4 / 3, exId, strict }); counter.rot = rot; ncEl.hidden = true; sideName = 'right'; setLabels(); countEl.textContent = '0';
         e.target.closest('[data-act]').remove(); cue('Right side — counting', true);
+      }
+      const main = wrap.querySelector('.cam-main'), rep = wrap.querySelector('.cam-report'), wrongBtn = wrap.querySelector('.cam-wrong'), rn = wrap.querySelector('#cam-rn');
+      const counted = () => (first ? first.counter.reps : 0) + (counter ? counter.reps : 0);
+      if (act === 'report') { frozen = actual = counted(); rn.textContent = actual; main.hidden = true; wrongBtn.hidden = true; rep.hidden = false; wrap.querySelector('.cam-tip').hidden = true; return; }
+      if (act === 'rminus' || act === 'rplus') { actual = Math.max(0, Math.min(300, actual + (act === 'rplus' ? 1 : -1))); rn.textContent = actual; return; }
+      if (act === 'rback') { frozen = null; wrap.querySelector('.cam-tip').hidden = false; rep.hidden = true; main.hidden = false; wrongBtn.hidden = false; return; }
+      if (act === 'rsend') {
+        const btn = e.target.closest('button'); btn.disabled = true; btn.textContent = 'Sending…';
+        const cur = counter ? counter.summary() : { reps: 0 };
+        try { await report({ ex: exId, counted: frozen, actual, model: loadedModel, rot, aspect: video.videoWidth / video.videoHeight || 4 / 3, frames: trace }); cue('Thanks. Sent to the coach.', true); }
+        catch { cue('Couldn\'t send right now. Your number is still saved.', true); }
+        setTimeout(() => { stop(); resolve({ reps: actual, l: uni ? actual : undefined, r: undefined, summary: { ...cur, reps: actual, clean: Math.min(cur.clean ?? actual, actual), corrected: true, counted: frozen } }); }, 700);
+        return;
       }
       if (act === 'done') {
         const cur = counter ? counter.summary() : { reps: 0 };
@@ -191,6 +235,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     let facing = 'user', stream = null, raf = 0, stopped = false, lastTs = -1, held = 0, lastOk = 0, startedAt = 0, best = 0, done = false, lastSay = 0, breaks = 0, prevTs = 0, wasOk = false;
     const finish = (secs, passed) => { if (done) return; done = true; stop(); resolve({ seconds: Math.floor(secs), passed, breaks }); };
     let rot = getRot(); const stage = wrap.querySelector('.cam-stage');
+    const lock = new PersonLock(), speed = speedWatch();
     const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
     const show = s => { countEl.innerHTML = String(s).replace(/\d/g, d => `<i class="d">${d}</i>`); };
     const speak = speaker(say);
@@ -209,8 +254,10 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       raf = requestAnimationFrame(loop);
       if (video.readyState < 2) return;
       const ts = performance.now(); if (ts - lastTs < 60) return; lastTs = ts;
-      let res; try { res = landmarker.detectForVideo(video, ts); } catch { return; }
-      const lm = res?.landmarks?.[0]; draw(lm);
+      if (!landmarker) { load().catch(() => {}); return; }
+      let res; const t0 = performance.now(); try { res = landmarker.detectForVideo(video, ts); } catch { return; }
+      if (speed(performance.now() - t0)) return;
+      const who = lock.pick(res?.landmarks), lm = who >= 0 ? res.landmarks[who] : null; draw(lm);
       const asp = video.videoWidth / video.videoHeight || 4 / 3, up = lm && uprightPose(lm, null, asp, rot);
       const g = up && geom(up.lm, up.aspect);
       const ok = !!(g && H.ok(g));

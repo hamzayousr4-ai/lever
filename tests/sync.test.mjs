@@ -30,3 +30,16 @@ assert.equal((await sync(R('GET', null, '?watch=' + watch))).status, 404, 'watch
 assert.equal((await sync(R('DELETE', null, '?code=' + code))).status, 204);
 assert.equal((await sync(R('GET', null, '?code=' + code))).status, 404, 'deleted');
 console.log('SYNC TESTS PASSED');
+// "Wrong count?" reports: filed under a code, listed and read back, junk refused
+{
+  const { trace } = await import('../server/api.mjs');
+  const T = (method, body, q = '') => new Request('http://x/api/trace' + q, { method, body: body ? JSON.stringify(body) : undefined, headers: { 'content-type': 'application/json' } });
+  let r = await trace(T('POST', { ex: 'diamond_pu', counted: 3, actual: 8, frames: [[0, [], null]] }), kv); assert.equal(r.status, 200);
+  const { code, id } = await r.json(); assert.ok(validCode(code) && id, 'new report code');
+  r = await trace(T('POST', { code, ex: 'squat', counted: 10, actual: 10, frames: [] }), kv); assert.equal(r.status, 200); assert.equal((await r.json()).code, code, 'same code reused');
+  const list = await (await trace(T('GET', null, '?code=' + code), kv)).json(); assert.equal(list.reports.length, 2); assert.equal(list.reports[0].actual, 8);
+  const one = await (await trace(T('GET', null, `?code=${code}&id=${id}`), kv)).json(); assert.equal(one.ex, 'diamond_pu'); assert.equal(one.frames.length, 1);
+  assert.equal((await trace(T('POST', { ex: 'x', frames: 'nope' }), kv)).status, 400, 'junk refused');
+  assert.equal((await trace(T('GET', null, '?code=bad'), kv)).status, 400);
+  console.log('TRACE TESTS PASSED');
+}

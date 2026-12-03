@@ -146,6 +146,30 @@ export class Osc {
   }
 }
 
+// Follow one person. With two people in view (a sibling walking past, someone on the couch), keep tracking the
+// one already being followed (nearest to where they were); start with the biggest, most clearly seen body,
+// which is normally whoever set the phone up to film themselves.
+export class PersonLock {
+  constructor() { this.c = null; this.lost = 0; }
+  static box(lm) {
+    const pts = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].map(i => lm[i]).filter(p => p && (p.visibility ?? 1) > 0.3);
+    if (pts.length < 4) return null;
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, size: Math.max(x1 - x0, y1 - y0), vis: pts.length / 12 };
+  }
+  pick(poses) {
+    const boxes = (poses || []).map(PersonLock.box);
+    if (!boxes.some(Boolean)) { if (++this.lost > 30) this.c = null; return -1; }
+    let best = -1;
+    if (this.c) { let d0 = 0.3; boxes.forEach((b, i) => { if (!b) return; const d = Math.hypot(b.cx - this.c.cx, b.cy - this.c.cy); if (d < d0) { d0 = d; best = i; } }); }
+    // locked person not seen this frame: wait ~1.5 s for them to reappear rather than jumping to a bystander
+    if (best < 0 && this.c && ++this.lost <= 30) return -1;
+    if (best < 0) { let s0 = 0; boxes.forEach((b, i) => { if (b && b.size * b.vis > s0) { s0 = b.size * b.vis; best = i; } }); this.c = null; }
+    const b = boxes[best]; this.c = this.c ? { cx: this.c.cx + 0.5 * (b.cx - this.c.cx), cy: this.c.cy + 0.5 * (b.cy - this.c.cy) } : { cx: b.cx, cy: b.cy }; this.lost = 0;
+    return best;
+  }
+}
+
 // Turn the pose upright when the camera picture is rotated (phone held sideways with rotation lock on).
 // deg: how far the picture must turn clockwise to put the floor at the bottom (0, 90, 180, 270).
 export function uprightPose(lm, world, aspect, deg) {

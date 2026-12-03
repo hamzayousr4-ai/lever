@@ -113,6 +113,18 @@ export async function watchFetch(w) {
   return j;
 }
 
+// "Wrong count?" reports: one set's movement record plus the true count, filed under the backup code (or a
+// report code made on the first report) so the coach can tune counting to this person.
+export async function sendTrace(t) {
+  const code = state?.cloudCode || state?.reportCode || null;
+  const r = await fetch('/api/trace', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, ...t, ua: navigator.userAgent.slice(0, 160) }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'server');
+  if (state && !state.cloudCode && j.code && state.reportCode !== j.code) { state.reportCode = j.code; save(); }
+  if (state) { state.reportsSent = (state.reportsSent || 0) + 1; save(); }
+  return j;
+}
+
 export function reset() { if (state?.cloudCode) cloudDisable(false); state = null; try { localStorage.removeItem(KEY); } catch {} if (docRef) docRef.delete().catch(() => {}); }
 
 // Connect to the artifact database (per-person private doc). onRemote(newState) when remote is newer.

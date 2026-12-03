@@ -490,7 +490,7 @@ function pSet() {
   $('#cam')?.addEventListener('click', async () => {
     const { openCounter } = await import('./camera.js');
     voice.unlock();
-    const res = await openCounter({ exId: info.id, name: e.name, target: info.target, uni: e.uni, beep: voice.beep, say: t => voice.say(L.cue(t)) });
+    const res = await openCounter({ exId: info.id, name: e.name, target: info.target, uni: e.uni, beep: voice.beep, say: t => voice.say(L.cue(t)), report: store.cloudAvailable() ? store.sendTrace : null });
     if (!res) return;
     a.cam = { ...res.summary, l: res.l, r: res.r };
     if (lrUi) { a.vl = res.l ?? res.reps; a.vr = res.r ?? res.l ?? res.reps; } else a.val = res.reps;
@@ -1298,6 +1298,7 @@ function progScreen(k, { week, adj }) {
     <h3 class="subh">${cl ? 'Manual backup' : 'Backup'}</h3><div class="panel stack"><p class="small" id="sync">${store.sync.status === 'account' ? 'Saved to your Claude account and this device.' : 'Saved on this device.'} Copy a backup any time.</p>
       <div class="chips"><button class="btn sm" id="s-copy">Copy backup</button><button class="btn sm" id="s-imp">Restore from backup</button></div>
       <div id="imp" hidden class="stack"><textarea id="imp-t" placeholder="Paste a Lever backup here"></textarea><button class="btn sm pri" id="imp-go">Restore</button></div></div>
+    ${S.reportsSent ? `<h3 class="subh">Count reports</h3><div class="panel stack"><p class="small">${S.reportsSent} wrong-count report${S.reportsSent === 1 ? '' : 's'} sent from the camera screen.</p><p class="small mut">Report code: <b class="num">${esc(S.cloudCode || S.reportCode || '')}</b>. Share it with whoever tunes the app so they can find these sets.</p></div>` : ''}
     <h3 class="subh">Danger zone</h3><div class="panel stack"><p class="small mut">Deletes every session and starts the six weeks again from onboarding.${S.cloudCode ? ' Your cloud copy is kept, so you can restore it with your code.' : ''}</p><button class="btn sm" id="s-reset" style="color:var(--warn);justify-self:start">Reset program</button><div id="reset-c"></div></div>`;
   }
   if (k === 'safety') return `<div class="callout" style="margin-top:0"><b>Training safely at ${p.age}</b><p>Strength training is safe and effective for teens when technique comes first and difficulty climbs gradually. Lever never prescribes sets to failure or max tests, spaces hard sessions with rest days, and swaps out anything that hurts.</p></div>
