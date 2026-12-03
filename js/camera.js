@@ -64,10 +64,10 @@ const pct = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y)
 // green "all set". It never stops the counter counting.
 function setupCheck(stage, speak, exId) {
   const el = Object.assign(document.createElement('div'), { className: 'cam-setup', hidden: true }); el.setAttribute('role', 'status'); stage.append(el);
-  const w = new SetupWatch(); let saidGood = false, done = false;
+  const w = new SetupWatch(); let saidGood = false, done = false, locked = false;
   return {
     update(ts, lm, wl, aspect, rot) {
-      if (done) return;
+      if (done || locked) return;
       const up = lm ? uprightPose(lm, wl, aspect, rot) : null;
       const v = w.update(ts, framing(up?.lm || null, up?.world || null, up?.aspect || aspect, exId));
       if (v.id === 'pending') return;
@@ -75,7 +75,7 @@ function setupCheck(stage, speak, exId) {
       if (v.changed && (v.id !== 'good' || !saidGood)) { speak(v.text); if (v.id === 'good') saidGood = true; }
       // once the setup is confirmed good the phone hasn't moved: show the tick briefly, then step aside (a noisy
       // frame later shouldn't flip it back to a complaint)
-      if (v.changed && v.id === 'good') setTimeout(() => this.finish(), 1500);
+      if (v.changed && v.id === 'good') { locked = true; setTimeout(() => this.finish(), 1500); }
     },
     finish() { done = true; el.hidden = true; },
   };
