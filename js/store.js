@@ -28,7 +28,7 @@ async function pushRemote() {
   if (pending) { pending = false; pushRemote(); }
 }
 // ---------- cloud backup (works on the hosted app; a backup code links devices) ----------
-const API = '/.netlify/functions/sync';
+const API = '/api/sync';
 let cloudTimer = 0, onRemoteCb = null;
 export const cloud = { status: 'off', last: null, error: null };
 const writeLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };

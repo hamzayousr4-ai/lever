@@ -1,7 +1,9 @@
 // Cloud backup function: create, update, conflict, restore, delete.
 import assert from 'node:assert/strict';
-const { default: sync, validCode } = await import('../netlify/functions/sync.mjs');
-const R = (method, body, q = '') => new Request('http://x/.netlify/functions/sync' + q, { method, body: body ? JSON.stringify(body) : undefined, headers: { 'content-type': 'application/json' } });
+import { sync as syncApi, validCode } from '../server/api.mjs';
+import { memoryKV } from '../server/kv.mjs';
+const kv = memoryKV(), sync = req => syncApi(req, kv);
+const R = (method, body, q = '') => new Request('http://x/api/sync' + q, { method, body: body ? JSON.stringify(body) : undefined, headers: { 'content-type': 'application/json' } });
 const st = (n, t) => ({ v: 1, profile: { name: 'Hamza' }, sessions: Array(n).fill({}), updatedAt: t });
 let r = await sync(R('POST', { state: st(1, 1000) })); assert.equal(r.status, 200);
 const { code } = await r.json(); assert.ok(validCode(code), 'code format ' + code);

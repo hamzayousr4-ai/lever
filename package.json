@@ -3,13 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "python3 -m http.server 8000",
+    "start": "node tests/devserver.mjs 8000",
     "build": "node scripts/build-sw.mjs",
-    "setup": "node scripts/setup-push.mjs",
-    "test": "node tests/engine.test.mjs && node tests/hooks.test.mjs && node tests/variant.test.mjs && node tests/holds.test.mjs && node tests/realvideo.test.mjs && node tests/voicecues.test.mjs && node tests/repcount.test.mjs && node tests/due.test.mjs && node --import ./tests/stubs/register.mjs tests/functions.test.mjs && node --import ./tests/stubs/register.mjs tests/sync.test.mjs"
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "test": "node tests/engine.test.mjs && node tests/hooks.test.mjs && node tests/variant.test.mjs && node tests/holds.test.mjs && node tests/realvideo.test.mjs && node tests/voicecues.test.mjs && node tests/repcount.test.mjs && node tests/due.test.mjs && node tests/functions.test.mjs && node tests/sync.test.mjs"
   },
-  "dependencies": {
-    "@netlify/blobs": "^11.1.12",
-    "web-push": "^4.0.0"
+  "devDependencies": {
+    "wrangler": "^4"
   }
 }

@@ -1051,7 +1051,7 @@ async function shareRank(tierIdx, level, earned) {
   g.font = '600 46px Figtree, sans-serif'; g.fillStyle = '#c3ccd8';
   g.fillText(`${S.profile.name} · Level ${level} · ${earned.sessions} sessions · ${earned.reps.toLocaleString()} reps`, W / 2, 1110);
   g.font = '800 64px "Big Shoulders", sans-serif'; g.fillStyle = '#fff'; g.fillText('LEVER', W / 2, 1260);
-  g.font = '600 32px Figtree, sans-serif'; g.fillStyle = '#8e9bab'; g.fillText('levercalisthenics.netlify.app', W / 2, 1305);
+  g.font = '600 32px Figtree, sans-serif'; g.fillStyle = '#8e9bab'; g.fillText(location.host, W / 2, 1305);
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
   const file = new File([blob], `lever-${t.name.toLowerCase().replace(/\s+/g, '-')}.png`, { type: 'image/png' });
   try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: `${t.name} rank`, text: `Just ranked up to ${t.name} on Lever.` }); return; } } catch (e) { if (e.name === 'AbortError') return; }
@@ -1278,7 +1278,7 @@ function progScreen(k, { week, adj }) {
     <h3 class="subh">Notifications &amp; app</h3><div class="panel stack" id="pwa-panel"></div>
     <h3 class="subh">Calendar</h3><div class="panel stack"><p class="small mut">Adds your training days to your phone's calendar for the rest of this block, with an alert 15 minutes before.</p><button class="btn sm pri" id="s-ics" style="justify-self:start">Add to my calendar</button></div>`;
   if (k === 'parent') {
-    if (!store.cloudAvailable()) return `<div class="callout" style="margin-top:0"><b>Parent view works in the online app</b><p>Open Lever at levercalisthenics.netlify.app (or the installed app) to make a parent link.</p></div>`;
+    if (!store.cloudAvailable()) return `<div class="callout" style="margin-top:0"><b>Parent view works in the online app</b><p>Open the Lever web app (or the installed app) to make a parent link.</p></div>`;
     const url = S.watchCode ? `${location.origin}${location.pathname}#parent/${S.watchCode}` : '';
     return `<div class="pview-what panel"><p>A parent opens the link on their own phone and sees how training is going. They can't change anything.</p>
         <ul class="ticks"><li>Rank, level and week streak</li><li>This week's sessions and challenges</li><li>Form ratings and level-ups</li><li>Any pain flagged after a set, so it can be checked</li></ul></div>

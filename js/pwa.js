@@ -3,7 +3,7 @@ let deferredPrompt = null;
 const standalone = () => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch { return false; } };
 const framed = () => { try { return window.self !== window.top; } catch { return true; } };
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const API = '/.netlify/functions';
+const API = '/api';
 
 export function register() {
   if (framed() || !('serviceWorker' in navigator)) return;
