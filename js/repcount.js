@@ -76,6 +76,10 @@ export const METRICS = {
   hip: w => ang3(mid(w, 11, 12), mid(w, 23, 24), mid(w, 27, 28)),
   // one foot off the floor: height gap between the ankles per leg length
   footLift: w => Math.abs(P3(w, 27).y - P3(w, 28).y) / legLen(w),
+  // feet front-to-back along the way the hips face (floor plane), per leg length. Split squats and lunges ~1.1,
+  // squats under 0.35 even with feet wide (on real video). Wide sideways feet don't count, unlike 'stance'.
+  stagger: w => { const a = P3(w, 23), b = P3(w, 24), hx = b.x - a.x, hz = (b.z || 0) - (a.z || 0), n = Math.hypot(hx, hz) || 1;
+    const l = P3(w, 27), r = P3(w, 28); return Math.abs((l.x - r.x) * (-hz / n) + ((l.z || 0) - (r.z || 0)) * (hx / n)) / legLen(w); },
   // stance length: floor distance between the ankles per leg length (squat ~0.4, split ~1)
   stance: w => Math.hypot(P3(w, 27).x - P3(w, 28).x, (P3(w, 27).z || 0) - (P3(w, 28).z || 0)) / legLen(w),
 };
@@ -97,8 +101,8 @@ export const VARIANTS = {
   shrimp: RULE('footLift', true, 0.25, 0.12, 'One leg only, hold the back foot up', 'p85'),
   bss: RULE('footLift', true, 0.3, 0.18, 'Back foot up on the chair'),
   bss_tempo: RULE('footLift', true, 0.3, 0.18, 'Back foot up on the chair'),
-  split_squat: RULE('stance', true, 0.85, 0.7, 'Staggered stance, one foot forward and one back', 'p85'),
-  rev_lunge: RULE('stance', true, 0.85, 0.7, 'Step back into a lunge', 'p85'),
+  split_squat: RULE('stagger', true, 0.55, 0.4, 'Staggered stance, one foot forward and one back', 'p85'),
+  rev_lunge: RULE('stagger', true, 0.55, 0.4, 'Step back into a lunge', 'p85'),
   cossack: RULE('stance', true, 1.0, 0.8, 'Feet wide, then shift to one side', 'p85'),
   sl_bridge: RULE('footLift', true, 0.25, 0.12, 'One foot up, push through the other heel', 'p85'),
   sl_bridge_pause: RULE('footLift', true, 0.25, 0.12, 'One foot up, push through the other heel', 'p85'),

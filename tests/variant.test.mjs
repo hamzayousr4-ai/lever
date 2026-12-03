@@ -59,8 +59,12 @@ for (const id of ['wide_pu', 'close_pu', 'archer_pu', 'decline_pu', 'pushup']) a
 const legs = (ankL, ankR) => { const P = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0 })); P[23] = { x: 0, y: -0.9, z: 0.1 }; P[24] = { x: 0, y: -0.9, z: -0.1 }; P[27] = ankL; P[28] = ankR; const m = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }); P[25] = m(P[23], ankL); P[26] = m(P[24], ankR); return P; };
 assert.equal(judge(VARIANTS.pistol, METRICS.footLift(legs({ x: 0, y: 0, z: 0.1 }, { x: 0, y: 0, z: -0.1 }))), 'wrong', 'two feet down is not a pistol');
 assert.equal(judge(VARIANTS.pistol, METRICS.footLift(legs({ x: 0, y: 0, z: 0.1 }, { x: 0.6, y: -0.4, z: -0.1 }))), 'ok', 'free leg up');
-assert.equal(judge(VARIANTS.split_squat, METRICS.stance(legs({ x: 0, y: 0, z: 0.15 }, { x: 0, y: 0, z: -0.15 }))), 'wrong', 'squat stance');
-assert.equal(judge(VARIANTS.split_squat, METRICS.stance(legs({ x: 0.45, y: 0, z: 0.1 }, { x: -0.45, y: 0, z: -0.1 }))), 'ok', 'split stance');
+assert.equal(judge(VARIANTS.split_squat, METRICS.stagger(legs({ x: 0, y: 0, z: 0.15 }, { x: 0, y: 0, z: -0.15 }))), 'wrong', 'squat stance');
+// feet wide to the sides is still a squat, not a split stance (the old foot-spread check passed this)
+assert.equal(judge(VARIANTS.split_squat, METRICS.stagger(legs({ x: 0.05, y: 0, z: 0.5 }, { x: -0.05, y: 0, z: -0.5 }))), 'wrong', 'wide squat');
+// a short split stance (front-to-back about 0.6 leg lengths) still passes
+assert.equal(judge(VARIANTS.split_squat, METRICS.stagger(legs({ x: 0.3, y: 0, z: 0.1 }, { x: -0.3, y: 0, z: -0.1 }))), 'ok', 'short split');
+assert.equal(judge(VARIANTS.split_squat, METRICS.stagger(legs({ x: 0.45, y: 0, z: 0.1 }, { x: -0.45, y: 0, z: -0.1 }))), 'ok', 'split stance');
 assert.equal(judge(VARIANTS.bss, METRICS.footLift(legs({ x: 0.4, y: 0, z: 0.1 }, { x: -0.5, y: -0.45, z: -0.1 }))), 'ok', 'rear foot on chair');
 assert.equal(judge(VARIANTS.bss, METRICS.footLift(legs({ x: 0.4, y: 0, z: 0.1 }, { x: -0.5, y: -0.08, z: -0.1 }))), 'wrong', 'rear foot on the floor');
 console.log('VARIANT TESTS PASSED');
