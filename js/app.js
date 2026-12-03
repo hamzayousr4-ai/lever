@@ -80,7 +80,7 @@ function medalShelf() {
   const all = keys.includes(wkKey) ? keys : [wkKey, ...keys];
   return `<div class="shelf"><div class="shelf-h"><div><b class="num">${mc.total}</b><span>challenge medals</span></div><div><b class="num">${mc.perfect}</b><span>perfect weeks</span></div></div>
     <ol class="mweeks">${all.slice(0, 8).map(k => { const got = m[k] || [], ids = k === wkKey ? cur.map(c => c.id) : got.concat(Array(Math.max(0, 3 - got.length)).fill(null));
-      return `<li class="${got.length >= 3 ? 'perfect' : ''}"><span>${k === wkKey ? 'This week' : 'Week of ' + fmtD(k)}</span><span class="mrow">${ids.slice(0, 3).map(id => `<i class="${id && got.includes(id) ? 'on' : ''}" title="${id ? H.POOL[id].name : ''}">${id ? hsvg(H.POOL[id].icon) : ''}</i>`).join('')}</span></li>`; }).join('')}</ol></div>`;
+      return `<li class="${got.length >= 3 ? 'perfect' : ''}"><span>${k === wkKey ? 'This week' : 'Week of ' + fmtD(k)}</span><span class="wkmed">${ids.slice(0, 3).map(id => `<i class="${id && got.includes(id) ? 'on' : ''}" title="${id ? H.POOL[id].name : ''}">${id ? hsvg(H.POOL[id].icon) : ''}</i>`).join('')}</span></li>`; }).join('')}</ol></div>`;
 }
 function weekCard({ fresh = [], readOnly = false, st = H.streak(S), ch = H.challenges(S, { camera: camFlag() }), medals = H.medalCount(S) } = {}) {
   const lit = st.weeks > 0 && st.alive;
@@ -111,6 +111,7 @@ async function boot() {
   if (S) E.migrate(S);
   voice.init();
   if (S) voice.configure(S.settings);
+  else voice.loadPack('coach').catch(() => {}); // setup and the placement test speak in the Lever voice too
   route();
   window.addEventListener('hashchange', route);
   const sp = $('#splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }
@@ -335,7 +336,7 @@ async function openPlayer() {
   clearInterval(tick); tick = setInterval(onTick, 250);
   renderPlayer();
 }
-function closePlayer() { player.hidden = true; document.body.style.overflow = ''; clearInterval(tick); voice.stop(); try { wake?.release(); } catch {} route(); }
+function closePlayer() { pausedAt = null; player.hidden = true; document.body.style.overflow = ''; clearInterval(tick); voice.stop(); try { wake?.release(); } catch {} route(); }
 const A = () => S.active;
 const curItem = () => A().sess?.items[A().i];
 
@@ -350,18 +351,43 @@ function shell(main, foot = '') {
   $('#pl-x').onclick = exitPrompt;
   $('#pl-v').onclick = () => { S.settings.voice = !S.settings.voice; voice.configure(S.settings); if (!S.settings.voice) voice.stop(); save(); $('#pl-v').textContent = S.settings.voice ? 'Voice on' : 'Voice off'; };
 }
+// Pause screen: a real stop. Rest and hold clocks freeze while it's open and pick up where they left off.
+let pausedAt = null;
+const IC = {
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>',
+  flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4m0 1h10.5l-2 4 2 4H6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  bin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.8h4V7m-7.5 0 .9 12.2h9.2L17.5 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+// leaving the pause screen any way at all shifts the clocks by the time spent paused
+function unpause() { const a = A(); if (pausedAt != null && a) { const d = Date.now() - pausedAt; for (const k of ['restEnd', 'warmEnd', 'holdStart']) if (a[k] != null) a[k] += d; save(); } pausedAt = null; }
+const resumePlayer = () => renderPlayer();
 function exitPrompt() {
   const a = A();
   if (!a.sess || a.phase === 'check') { S.active = null; save(); return closePlayer(); }
-  player.querySelector('.pl-main').innerHTML = `<h2>Pause this session?</h2><p class="mut">Your sets are saved. Resume any time from Train, or end it now and Lever will learn from what you completed.</p>
-    <button class="btn pri wide" id="q-res">Keep training</button><button class="btn wide" id="q-pause">Pause and close</button><button class="btn ghost wide" id="q-end">End session now</button><button class="btn ghost wide" id="q-discard" style="color:var(--warn)">Discard session</button>`;
-  $('#q-res').onclick = renderPlayer;
-  $('#q-pause').onclick = () => { save(); closePlayer(); };
-  $('#q-end').onclick = () => { a.sess.items = a.sess.items.filter(i => i.log.length); if (!a.sess.items.length) { S.active = null; save(); toast('No sets logged — nothing saved'); return closePlayer(); } finishSession(); };
-  $('#q-discard').onclick = () => { S.active = null; save(); closePlayer(); };
+  if (pausedAt == null) pausedAt = Date.now();
+  voice.stop();
+  const done = a.sess.items.filter(i => i.log.length).length, sets = a.sess.items.reduce((x, i) => x + i.log.length, 0), total = a.sess.items.reduce((x, i) => x + i.sets, 0);
+  const mins = a.started ? Math.max(1, Math.round((Date.now() - a.started) / 60000)) : null;
+  const opt = (id, icon, title, sub, cls = '') => `<button class="qopt ${cls}" id="${id}"><span class="qi">${IC[icon]}</span><span class="qt"><b>${title}</b><span>${sub}</span></span></button>`;
+  shell(`<p class="eyebrow">Paused</p><h2 style="margin:6px 0 16px">Take a breather</h2>
+    <div class="qstat"><div><b class="num">${sets}</b><span>of ${total} sets done</span></div><div><b class="num">${done}</b><span>exercise${done === 1 ? '' : 's'} started</span></div>${mins ? `<div><b class="num">${mins}</b><span>min so far</span></div>` : ''}</div>
+    <p class="small mut" style="margin:14px 0 4px">Every set you've logged is saved.</p>`,
+    `<button class="btn pri wide" id="q-res" style="min-height:56px">${IC.play} Keep training</button>
+    <div class="qopts">${opt('q-pause', 'pause', 'Pause and close', 'Pick up from Train whenever you’re ready')}${opt('q-end', 'flag', 'Finish here', sets ? 'Wrap up with the sets you’ve done. Lever learns from them' : 'Nothing logged yet, so nothing will be saved')}${opt('q-discard', 'bin', 'Discard session', 'Delete this session’s sets', 'danger')}</div>`);
+  const x = $('#pl-x'); x.onclick = resumePlayer; x.setAttribute('aria-label', 'Back to the session');
+  $('#q-res').onclick = resumePlayer;
+  $('#q-pause').onclick = () => { pausedAt = null; save(); closePlayer(); };
+  $('#q-end').onclick = () => { pausedAt = null; a.sess.items = a.sess.items.filter(i => i.log.length); if (!a.sess.items.length) { S.active = null; save(); toast('No sets logged — nothing saved'); return closePlayer(); } finishSession(); };
+  $('#q-discard').onclick = () => {
+    const b = $('#q-discard');
+    if (!b.classList.contains('arm')) { b.classList.add('arm'); b.querySelector('b').textContent = 'Tap again to delete'; b.querySelector('.qt span').textContent = sets ? `${sets} logged set${sets === 1 ? '' : 's'} will be lost` : 'Nothing logged yet'; return; }
+    pausedAt = null; S.active = null; save(); closePlayer();
+  };
 }
 
 function renderPlayer() {
+  unpause();
   const a = A(); if (!a) return closePlayer();
   ({ check: pCheck, warm: pWarm, intro: pIntro, set: pSet, rest: pRest, rate: pRate, fin: pFin, cool: pCool, sum: pSum, swap: pSwap, trialrate: pTrialRate }[a.phase] || pIntro)();
 }
@@ -678,7 +704,7 @@ function pSum() {
   }
 }
 function onTick() {
-  const a = A(); if (!a || player.hidden) return;
+  const a = A(); if (!a || player.hidden || pausedAt != null) return;
   if (a.phase === 'warm') { const l = Math.max(0, a.warmEnd - Date.now()); const el = $('#wt'); if (el) el.innerHTML = dg(`${Math.floor(l / 60000)}:${String(Math.floor(l / 1000) % 60).padStart(2, '0')}`); }
   if (a.phase === 'rest') {
     const it = curItem(); const left = Math.max(0, Math.ceil((a.restEnd - Date.now()) / 1000));
