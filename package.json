@@ -7,7 +7,7 @@
     "build": "node scripts/build-sw.mjs",
     "dev": "npx wrangler dev",
     "deploy": "npx wrangler deploy",
-    "test": "node tests/engine.test.mjs && node tests/hooks.test.mjs && node tests/variant.test.mjs && node tests/holds.test.mjs && node tests/lock.test.mjs && node tests/realvideo.test.mjs && node tests/voicecues.test.mjs && node tests/repcount.test.mjs && node tests/due.test.mjs && node tests/functions.test.mjs && node tests/sync.test.mjs"
+    "test": "node tests/engine.test.mjs && node tests/hooks.test.mjs && node tests/variant.test.mjs && node tests/holds.test.mjs && node tests/lock.test.mjs && node tests/biomech.test.mjs && node tests/realvideo.test.mjs && node tests/voicecues.test.mjs && node tests/repcount.test.mjs && node tests/due.test.mjs && node tests/functions.test.mjs && node tests/sync.test.mjs"
   },
   "devDependencies": {
     "wrangler": "^4"

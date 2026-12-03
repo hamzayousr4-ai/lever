@@ -988,3 +988,11 @@ h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
 .cam-step b{font-size:56px;color:#fff;min-width:80px}
 .cam-rnote{font-size:13px;color:#aab4c0;line-height:1.45}
 .cam-report[hidden],.cam-main[hidden],.cam-wrong[hidden]{display:none}
+/* diagnostics (#diag) */
+.diag .panel{margin-top:14px}
+.dtab{overflow-x:auto}
+.dtab table{border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;min-width:520px}
+.dtab th,.dtab td{padding:4px 8px;border-bottom:1px solid var(--line, #8883);text-align:right}
+.dtab th{font-weight:600;color:var(--mut, #888)}
+.cam-dbg{position:absolute;left:8px;top:64px;margin:0;padding:6px 8px;background:#000a;color:#9ef;font:11px/1.35 ui-monospace,monospace;border-radius:8px;z-index:3;pointer-events:none;white-space:pre}
+.camnote{display:block;margin-top:6px;font-weight:600}

@@ -1,6 +1,7 @@
 // Camera rep counter. Runs Google MediaPipe Pose Landmarker entirely on the device:
 // video never leaves the phone and nothing is recorded.
 import { RepCounter, profileFor, VARIANTS, uprightPose, PersonLock } from './repcount.js';
+import { SetAnalyzer, compareSides } from './biomech.js';
 
 // ---------- picture rotation ----------
 // With rotation lock on, a phone propped sideways can deliver a sideways picture, and pose tracking then sees a
@@ -50,6 +51,15 @@ export const canCount = exId => !!profileFor(exId);
 // MediaPipe for two makes it re-detect every frame and the joints get jumpy (one push-up video: 23 of 30 counted
 // vs 7). The tracker already sticks to the person it found; PersonLock stops a passer-by taking over on a dropout.
 const loadedModel = 'lite';
+let delegate = null;
+
+// Diagnostics for the last few camera sets (the #diag page): tracking quality, timing, and what the movement
+// analysis measured. Numbers only, kept on this device.
+const DIAG_KEY = 'lever.diag';
+export const readDiag = () => { try { return JSON.parse(localStorage.getItem(DIAG_KEY)) || []; } catch { return []; } };
+function saveDiag(d) { try { const all = readDiag(); all.unshift(d); localStorage.setItem(DIAG_KEY, JSON.stringify(all.slice(0, 6))); } catch {} }
+const pct = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return Math.round(s[Math.min(s.length - 1, Math.floor(q * s.length))] * 10) / 10; };
+const debugOn = () => { try { return localStorage.getItem('lever.debug') === '1'; } catch { return false; } };
 async function load() {
   if (landmarker) return landmarker;
   if (loading) return loading;
@@ -57,8 +67,8 @@ async function load() {
     const v = await import(base + 'vendor/mediapipe/vision_bundle.mjs');
     const fs = await v.FilesetResolver.forVisionTasks(base + 'vendor/mediapipe/wasm');
     const opts = d => ({ baseOptions: { modelAssetPath: base + 'vendor/models/pose_landmarker_lite.task', delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
-    try { landmarker = await v.PoseLandmarker.createFromOptions(fs, opts('GPU')); }
-    catch { landmarker = await v.PoseLandmarker.createFromOptions(fs, opts('CPU')); }
+    try { landmarker = await v.PoseLandmarker.createFromOptions(fs, opts('GPU')); delegate = 'GPU'; }
+    catch { landmarker = await v.PoseLandmarker.createFromOptions(fs, opts('CPU')); delegate = 'CPU'; }
     return landmarker;
   })();
   try { return await loading; } catch (e) { loading = null; throw e; }
@@ -95,11 +105,14 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     const cue = (t, force) => { const n = performance.now(); if (!t) return; if (force || n - lastCue > 2500) { if (cueEl.textContent !== t || force) speak(t, force); cueEl.textContent = t; lastCue = n; } };
     let rot = getRot(), seenAt = 0, actual = 0, frozen = null; // frozen: the count when the report panel opened (counting pauses)
     const lock = new PersonLock();
+    // movement analysis (measures the counted reps; never counts) and timing for diagnostics
+    let an = null, firstAn = null; const perf = { ms: [], eng: [], frames: 0, seen: 0, vis: [], t0: performance.now() };
+    const dbg = debugOn() ? Object.assign(document.createElement('pre'), { className: 'cam-dbg' }) : null; if (dbg) wrap.querySelector('.cam-stage').append(dbg);
     // movement record for "Wrong count?": 12 joints, ~16 frames a second, up to ~4 minutes. Numbers only.
     const KJ = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28], r3 = v => Math.round(v * 1000) / 1000, trace = [];
     const rec = (ts, lm, wl) => { if (trace.length < 3600 && (!trace.length || ts - trace[trace.length - 1][0] >= 60)) trace.push([Math.round(ts), KJ.map(i => [r3(lm[i].x), r3(lm[i].y), r3(lm[i].visibility ?? 1)]), wl ? KJ.map(i => [r3(wl[i].x), r3(wl[i].y), r3(wl[i].z)]) : null]); };
     const stage = wrap.querySelector('.cam-stage');
-    const rotate = d => { rot = (rot + d) % 360; setRot(rot); placeRotated(stage, [video, canvas], rot, facing === 'user'); if (counter) { counter.baseAspect && (counter.aspect = counter.baseAspect); counter.baseAspect = null; counter.rot = rot; } };
+    const rotate = d => { rot = (rot + d) % 360; setRot(rot); placeRotated(stage, [video, canvas], rot, facing === 'user'); if (counter) { counter.baseAspect && (counter.aspect = counter.baseAspect); counter.baseAspect = null; counter.rot = rot; } if (an) an.rot = rot; };
     const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
 
     async function start() {
@@ -112,6 +125,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       try { await load(); } catch { cue('The pose tracker could not load. Check your connection once, then it works offline.', true); return; }
       counter = counter || new RepCounter(key, { aspect: video.videoWidth / video.videoHeight || 4 / 3, exId, strict });
       counter.aspect = video.videoWidth / video.videoHeight || 4 / 3; counter.baseAspect = null; counter.rot = rot;
+      an = an || new SetAnalyzer(exId); an.aspect = counter.aspect; an.rot = rot;
       cue('Get into position — counting starts when you move', true);
       stopped = false; loop();
     }
@@ -122,14 +136,19 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       const ts = performance.now();
       if (ts - lastTs < 45) return; // ~20 fps is plenty
       lastTs = ts;
-      let res;
+      let res; const d0 = performance.now();
       try { res = landmarker.detectForVideo(video, ts); } catch { return; }
+      perf.frames++; if (perf.ms.length < 6000) perf.ms.push(performance.now() - d0);
       const who = lock.pick(res?.landmarks), lm = who >= 0 ? res.landmarks[who] : null, wl = who >= 0 ? res.worldLandmarks?.[who] : null;
       draw(lm);
       if (lm) rec(ts, lm, wl);
       if (frozen != null) return;
+      if (lm) { perf.seen++; if (perf.vis.length < 6000) perf.vis.push([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].reduce((t, i) => t + (lm[i].visibility ?? 1), 0) / 12); }
+      const e0 = performance.now(); an?.frame(ts, lm, wl); if (perf.eng.length < 6000) perf.eng.push(performance.now() - e0);
+      if (dbg && perf.frames % 5 === 0) dbg.textContent = debugText();
       if (!lm) { cue('Step back so your whole body is in view'); return; }
       const out = counter.update(lm.map(p => ({ ...p, visibility: p.visibility ?? 1 })), ts, wl);
+      if (out.event === 'rep') an?.rep(ts, { depth: out.depth ?? null });
       if (out.visible && !seenAt) seenAt = ts;
       if (seenAt && counter.reps + counter.wrong + counter.partials === 0 && ts - seenAt > 15000 && ts - seenAt < 15100) cue('Not counting? If the picture is sideways, tap the rotate button.', true);
       if (!out.visible) { cue(out.cue); return; }
@@ -144,6 +163,23 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
         wrap.classList.remove('nope'); void wrap.offsetWidth; wrap.classList.add('nope');
       } else if (out.event === 'partial') { cue(out.cue, true); beep && beep(330, 120); }
       else if (out.event === 'ignored' && out.cue) cue(out.cue);
+    }
+    function debugText() {
+      const sec = (performance.now() - perf.t0) / 1000, last = an?.reps.at(-1);
+      return `${delegate || '?'} ${loadedModel} · ${(perf.frames / sec).toFixed(0)} fps · pose ${pct(perf.ms, 0.5)}/${pct(perf.ms, 0.95)} ms\nin view ${Math.round(100 * perf.seen / Math.max(1, perf.frames))}% · joints ${perf.vis.length ? (perf.vis.at(-1)).toFixed(2) : '-'}` +
+        (last ? `\nrep ${last.i}: ${last.seen ? `range ${last.rom}° (${last.src}) down ${last.lower ?? '-'}s up ${last.lift ?? '-'}s${last.lr != null ? ` L-R ${last.lr}°` : ''}` : last.why}` : '');
+    }
+    // the set's movement summary (both sides for one-sided exercises) and a diagnostics record
+    function finish(counted) {
+      const bio = an ? an.summary() : null, bioA = firstAn ? firstAn.summary() : null;
+      const notes = [...(bioA?.notes || []), ...(bio?.notes || [])];
+      const gap = compareSides(bioA, bio); if (gap) notes.unshift(gap);
+      const best = notes.sort((a, b) => b.conf - a.conf).filter((n, i, a) => a.findIndex(m => m.id === n.id) === i).slice(0, 2);
+      const sec = (performance.now() - perf.t0) / 1000;
+      saveDiag({ at: Date.now(), ex: exId, model: loadedModel, delegate, rot, aspect: Math.round((video.videoWidth / video.videoHeight || 0) * 100) / 100, sec: Math.round(sec),
+        fps: Math.round(perf.frames / Math.max(1, sec)), ms50: pct(perf.ms, 0.5), ms95: pct(perf.ms, 0.95), inView: Math.round(100 * perf.seen / Math.max(1, perf.frames)), vis: pct(perf.vis, 0.5), eng95: pct(perf.eng.map(x => x * 1000), 0.95),
+        counted, sides: (bioA ? [[firstAn, bioA], [an, bio]] : [[an, bio]]).map(([z, b]) => b && { ...b, notes: undefined, repsList: z.reps.slice(0, 80) }), notes: best });
+      return bio || bioA ? { rom: bio?.rom ?? bioA?.rom, lower: bio?.lower ?? bioA?.lower, lift: bio?.lift ?? bioA?.lift, src: bio?.src ?? bioA?.src, notes: best.map(n => ({ id: n.id, conf: n.conf })) } : null;
     }
     function draw(lm) {
       const w = canvas.width = canvas.clientWidth * devicePixelRatio, h = canvas.height = canvas.clientHeight * devicePixelRatio;
@@ -168,7 +204,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       if (e.target.closest('.cam-rot')) { rotate(90); cue('Picture turned. Tap again until you\'re upright.', true); return; }
       if (act === 'cancel') { stop(); resolve(null); }
       if (act === 'side') {
-        first = { counter }; counter = new RepCounter(key, { aspect: counter?.baseAspect || counter?.aspect || 4 / 3, exId, strict }); counter.rot = rot; ncEl.hidden = true; sideName = 'right'; setLabels(); countEl.textContent = '0';
+        first = { counter }; firstAn = an; an = new SetAnalyzer(exId); an.aspect = firstAn?.aspect || 4 / 3; an.rot = rot; counter = new RepCounter(key, { aspect: counter?.baseAspect || counter?.aspect || 4 / 3, exId, strict }); counter.rot = rot; ncEl.hidden = true; sideName = 'right'; setLabels(); countEl.textContent = '0';
         e.target.closest('[data-act]').remove(); cue('Right side — counting', true);
       }
       const main = wrap.querySelector('.cam-main'), rep = wrap.querySelector('.cam-report'), wrongBtn = wrap.querySelector('.cam-wrong'), rn = wrap.querySelector('#cam-rn');
@@ -181,7 +217,8 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
         const cur = counter ? counter.summary() : { reps: 0 };
         try { await report({ ex: exId, counted: frozen, actual, model: loadedModel, rot, aspect: video.videoWidth / video.videoHeight || 4 / 3, frames: trace }); cue('Thanks. Sent to the coach.', true); }
         catch { cue('Couldn\'t send right now. Your number is still saved.', true); }
-        setTimeout(() => { stop(); resolve({ reps: actual, l: uni ? actual : undefined, r: undefined, summary: { ...cur, reps: actual, clean: Math.min(cur.clean ?? actual, actual), corrected: true, counted: frozen } }); }, 700);
+        const bio = finish(frozen);
+        setTimeout(() => { stop(); resolve({ reps: actual, l: uni ? actual : undefined, r: undefined, summary: { ...cur, reps: actual, clean: Math.min(cur.clean ?? actual, actual), corrected: true, counted: frozen, bio } }); }, 700);
         return;
       }
       if (act === 'done') {
@@ -189,8 +226,8 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
         if (uni && first) {
           const a = first.counter.summary(), b = cur;
           const sum = { reps: Math.min(a.reps, b.reps), clean: Math.min(a.clean, b.clean), shallow: a.shallow + b.shallow, partials: a.partials + b.partials, line: a.line + b.line, wrong: (a.wrong || 0) + (b.wrong || 0), tech: Math.min(a.tech ?? 5, b.tech ?? 5) };
-          stop(); resolve({ reps: sum.reps, l: a.reps, r: b.reps, summary: sum });
-        } else { stop(); resolve({ reps: cur.reps, l: uni ? cur.reps : undefined, r: undefined, summary: cur }); }
+          sum.bio = finish(sum.reps); stop(); resolve({ reps: sum.reps, l: a.reps, r: b.reps, summary: sum });
+        } else { cur.bio = finish(cur.reps); stop(); resolve({ reps: cur.reps, l: uni ? cur.reps : undefined, r: undefined, summary: cur }); }
       }
     });
     start();

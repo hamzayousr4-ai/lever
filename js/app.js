@@ -1,3 +1,4 @@
+import { NOTES } from './biomech.js';
 import { EX, PATHS, COOLDOWN, mobilityFor, ladderFor, alternatives, imgSrc } from './exercises.js';
 import { REPDB } from './repdb-data.js';
 import * as E from './engine.js';
@@ -138,6 +139,7 @@ addEventListener('touchend', e => { if (swX == null) return; const t = e.changed
 function render(keepScroll) {
   const ph = location.hash.match(/^#parent\/([A-Za-z0-9-]+)/);
   if (ph) { tabs.hidden = true; if (!sheet.hidden) closeSheet(); return viewParent(ph[1].toUpperCase()); }
+  if (location.hash === '#diag') { tabs.hidden = true; if (!sheet.hidden) closeSheet(); return viewDiag(); }
   if (!S) { tabs.hidden = true; return onboarding(0); }
   tabs.hidden = false;
   if (!sheet.hidden) closeSheet();
@@ -485,7 +487,7 @@ function pSet() {
     ${lrUi ? `<div class="lr">${['l', 'r'].map(s => `<div><span>${s === 'l' ? 'Left' : 'Right'}</span><div class="stepper sm"><button id="m${s}" aria-label="One fewer, ${s === 'l' ? 'left' : 'right'}">−</button><div class="num" id="v${s}">${dg(a['v' + s])}</div><button id="p${s}" aria-label="One more, ${s === 'l' ? 'left' : 'right'}">+</button></div></div>`).join('')}</div><p class="tiny mut" style="text-align:center">Start with your weaker side. Targets follow the weaker side.</p>`
     : `<div class="stepper"><button id="m" aria-label="One fewer">−</button><div class="big num" id="rv">${dg(a.val)}</div><button id="p" aria-label="One more">+</button></div>`}
     <p class="cue" style="text-align:center">${esc(cue)}</p>
-    ${a.cam ? `<div class="dec camres"><b>Camera count: ${a.cam.reps} rep${a.cam.reps === 1 ? '' : 's'}${a.cam.l != null && a.cam.r != null ? ` (left ${a.cam.l}, right ${a.cam.r})` : ''}</b><span class="small">${a.cam.shallow ? `${a.cam.shallow} not deep enough · ` : ''}${a.cam.line ? `${a.cam.line} with hips out of line · ` : ''}${a.cam.partials ? `${a.cam.partials} half rep${a.cam.partials > 1 ? 's' : ''} not counted · ` : ''}${a.cam.wrong ? `${a.cam.wrong} not counted, wrong variation · ` : ''}${!a.cam.shallow && !a.cam.line && !a.cam.partials && !a.cam.wrong ? 'Every rep hit full depth. ' : ''}Adjust the numbers above if it missed anything.</span></div>` : ''}`,
+    ${a.cam ? `<div class="dec camres"><b>Camera count: ${a.cam.reps} rep${a.cam.reps === 1 ? '' : 's'}${a.cam.l != null && a.cam.r != null ? ` (left ${a.cam.l}, right ${a.cam.r})` : ''}</b><span class="small">${a.cam.shallow ? `${a.cam.shallow} not deep enough · ` : ''}${a.cam.line ? `${a.cam.line} with hips out of line · ` : ''}${a.cam.partials ? `${a.cam.partials} half rep${a.cam.partials > 1 ? 's' : ''} not counted · ` : ''}${a.cam.wrong ? `${a.cam.wrong} not counted, wrong variation · ` : ''}${!a.cam.shallow && !a.cam.line && !a.cam.partials && !a.cam.wrong ? 'Every rep hit full depth. ' : ''}Adjust the numbers above if it missed anything.</span>${(a.cam.bio?.notes || []).filter(n => NOTES[n.id]).map(n => `<span class="small camnote">${esc(NOTES[n.id])}</span>`).join('')}</div>` : ''}`,
     `${cameraSupported() && canCount(info.id) && info.kind !== 'trial' ? `<button class="btn wide" id="cam" style="min-height:52px">${a.cam ? 'Recount with camera' : 'Count reps with camera'}</button>` : ''}<button class="btn pri wide" id="done" style="min-height:64px;font-size:20px">Log set</button>`);
   $('#cam')?.addEventListener('click', async () => {
     const { openCounter } = await import('./camera.js');
@@ -493,6 +495,8 @@ function pSet() {
     const res = await openCounter({ exId: info.id, name: e.name, target: info.target, uni: e.uni, beep: voice.beep, say: t => voice.say(L.cue(t)), report: store.cloudAvailable() ? store.sendTrace : null });
     if (!res) return;
     a.cam = { ...res.summary, l: res.l, r: res.r };
+    // the movement analysis's best note for this set, said once after the set (at most one, only when confident)
+    const top = res.summary.bio?.notes?.[0]; if (top && NOTES[top.id]) setTimeout(() => voice.say(L.cue(NOTES[top.id])), 700);
     if (lrUi) { a.vl = res.l ?? res.reps; a.vr = res.r ?? res.l ?? res.reps; } else a.val = res.reps;
     save(); pSet();
   });
@@ -1152,6 +1156,27 @@ function restoreFlow(code, el) {
 // ---------------- Parent view (read-only) ----------------
 // Opened from a link on a parent's phone. Reads a copy of the athlete's progress; never saves or changes anything.
 let parentCache = null;
+// Developer diagnostics (#diag, not linked from the app): what the camera coach saw in the last few sets.
+async function viewDiag() {
+  window.scrollTo(0, 0);
+  const { readDiag, cameraSupported: camOk } = await import('./camera.js');
+  const sets = readDiag(), dbg = (() => { try { return localStorage.getItem('lever.debug') === '1'; } catch { return false; } })();
+  const v = x => x == null ? '<span class="mut">–</span>' : esc(String(x));
+  const repRows = side => (side?.repsList || []).map(r => `<tr><td>${r.i}</td>${r.seen ? `<td>${v(r.rom)}°</td><td>${r.src === 'seen' ? 'seen' : 'est.'}</td><td${r.timeWhy ? ` title="${esc(r.timeWhy)}"` : ''}>${v(r.lower)}</td><td>${v(r.lift)}</td><td>${r.lr != null ? r.lr + '°' : `<span class="mut" title="${esc(r.lrWhy || '')}">n/a</span>`}</td><td>${v(r.line ?? r.lean)}</td><td>${v(r.sway)}</td><td>${v(r.cover)}</td>` : `<td colspan="8" class="mut">${esc(r.why)}</td>`}</tr>`).join('');
+  const sideBlock = (sd, label) => !sd ? '' : `<p class="small">${label}<b>${sd.analysed} of ${sd.reps}</b> reps measured${sd.why ? ` (${esc(sd.why)})` : ''} · range ${v(sd.rom)}° (±${v(sd.romVar)}%) · lowering ${v(sd.lower)} s · lifting ${v(sd.lift)} s · left-right ${v(sd.lr)}° · source ${sd.src === 'seen' ? 'measured from the picture' : sd.src ? '3D estimate' : '–'}</p>
+    ${sd.repsList?.length ? `<div class="dtab"><table><tr><th>#</th><th>range</th><th>from</th><th>down s</th><th>up s</th><th>L−R</th><th>line/lean</th><th>sway</th><th>in view</th></tr>${repRows(sd)}</table></div>` : ''}`;
+  app.innerHTML = `<div class="wrap diag"><p class="eyebrow">Diagnostics</p><h1>Camera coach</h1>
+    <div class="panel stack"><p class="small">Camera ${camOk() ? 'available' : 'not available'} in this browser. Numbers below are from this device's last ${sets.length} camera set${sets.length === 1 ? '' : 's'}; nothing here is sent anywhere.</p>
+      <label class="small"><input type="checkbox" id="dg-dbg"${dbg ? ' checked' : ''}> Show live numbers on the camera screen</label>
+      <div class="row"><button class="btn sm" id="dg-clear">Clear</button><a class="btn sm" href="#">Back to the app</a></div></div>
+    ${sets.length ? sets.map(d => `<div class="panel stack"><p><b>${esc(EX[d.ex]?.name || d.ex)}</b> <span class="small mut">${new Date(d.at).toLocaleString()} · ${d.sec} s</span></p>
+      <p class="small">Tracker: ${esc(d.model)} on ${esc(d.delegate || '?')} · ${d.fps} fps · pose ${v(d.ms50)} ms typical, ${v(d.ms95)} ms slow frames · person in view ${d.inView}% · joint confidence ${v(d.vis)} · rotation ${d.rot}° · counted ${v(d.counted)} · analysis ${v(d.eng95)} µs per frame (slowest 5%)</p>
+      ${d.sides.length > 1 ? sideBlock(d.sides[0], 'Left side: ') + sideBlock(d.sides[1], 'Right side: ') : sideBlock(d.sides[0], '')}
+      <p class="small">Notes: ${d.notes.length ? d.notes.map((n, i) => `${i === 0 ? '<b>spoken</b> ' : ''}“${esc(NOTES[n.id] || n.id)}” (confidence ${n.conf})`).join(' · ') : 'none (no clear pattern, or too few measured reps)'}</p></div>`).join('')
+      : '<div class="panel"><p class="small mut">No camera sets on this device yet. Count a set with the camera, then come back.</p></div>'}</div>`;
+  $('#dg-dbg').onchange = e => { try { localStorage.setItem('lever.debug', e.target.checked ? '1' : '0'); } catch {} };
+  $('#dg-clear').onclick = () => { try { localStorage.removeItem('lever.diag'); } catch {} viewDiag(); };
+}
 async function viewParent(code) {
   window.scrollTo(0, 0);
   if (parentCache?.code !== code) {
