@@ -98,7 +98,7 @@ function demo(imgOrEx, opts = {}) {
   const tempo = EX[imgOrEx]?.tempo;
   const cyc = tempo ? 4.6 : 3.2;
   const a = frames.includes('start') ? 'start' : 'main';
-  const pk = frames.includes('peak') ? `<img class="pk" src="${imgSrc(img, 'peak')}" alt="" loading="lazy">` : '';
+  const pk = frames.includes('peak') ? `<img class="pk" src="${imgSrc(img, 'peak')}" alt="" decoding="async">` : '';
   return `<div class="demo" style="--cyc:${cyc}s"><img${pk ? ' class="st"' : ''} src="${imgSrc(img, a)}" alt=""${esc(opts.alt || (EX[imgOrEx]?.name || img) + ' demonstration')}" loading="lazy">${pk}${opts.tag ? `<span class="tag">${esc(opts.tag)}</span>` : ''}</div>`;
 }
 
