@@ -180,6 +180,10 @@ export function uprightPose(lm, world, aspect, deg) {
   return { lm: lm.map(im), world: world ? world.map(wm) : world, aspect: d === 180 ? aspect : 1 / aspect };
 }
 
+// body-position thresholds (see bodyOk), set on the 379-video benchmark
+export const BODY_CUE = { push: 'Hands under your shoulders, facing the floor', pike: 'Hands under your shoulders, facing the floor', bridge: 'Lie on your back, knees bent, feet flat' };
+export const BODY = { arm: 0.6, lift: 0.2, quad: 0.5, knee: 140 };
+
 export class RepCounter {
   constructor(profileKey, opts = {}) {
     this.p = PROFILES[profileKey];
@@ -211,6 +215,36 @@ export class RepCounter {
     const h = this.tilts.map(x => x.hy).filter(v => v != null); if (h.length < 3) return 1;
     const len = [...this.lens].sort((a, b) => a - b)[Math.floor(this.lens.length * 0.8)] || 1;
     return (Math.max(...h) - Math.min(...h)) / len;
+  }
+  // Where the body is, per torso length (2D, upright picture, y grows downward):
+  //   arm:  how far the wrists are below the shoulders (push-up top ~1, lying with arms by the side ~0.2,
+  //         hands behind the head or pressing a bar up < 0). Highest of the clearly seen sides.
+  //   lift: how far the shoulders are above the hips (lying flat ~0, sitting up / crunching > 0.4).
+  //   knee: the more bent knee, degrees (3D when available).
+  body(lm, W) {
+    const m = (a, b) => ({ x: (lm[a].x + lm[b].x) / 2 * this.aspect, y: (lm[a].y + lm[b].y) / 2 });
+    const sh = m(11, 12), hp = m(23, 24), tor = Math.hypot(sh.x - hp.x, sh.y - hp.y) || 1, vis = i => (lm[i].visibility ?? 1) > 0.5;
+    const arms = [[11, 15], [12, 16]].filter(([a, b]) => vis(a) && vis(b)).map(([a, b]) => (lm[b].y - lm[a].y) / tor);
+    const knees = W ? [ang3(W[23], W[25], W[27]), ang3(W[24], W[26], W[28])] : [[23, 25, 27], [24, 26, 28]].filter(q => q.every(vis)).map(([a, b, c]) => angle(lm[a], lm[b], lm[c], this.aspect));
+    return { arm: arms.length ? Math.max(...arms) : null, lift: (hp.y - sh.y) / tor, knee: knees.length ? Math.min(...knees) : null };
+  }
+  // the body position the exercise needs, judged over the rep:
+  //   push-ups: up on the hands at some point (wrists well below the shoulders), so sit-ups, crunches and
+  //             bench presses on the floor don't count;
+  //   bridges:  shoulders down (not sitting or crunching up), not on hands and knees, and a knee bent (feet
+  //             planted), so crunches, donkey kicks and straight-leg lifts don't count.
+  // A check with nothing clearly seen passes; the pose gate above still applies.
+  bodyOk() {
+    const B = BODY;
+    const T = this.tilts, val = k => T.map(x => x[k]).filter(v => v != null);
+    if (this.key === 'push' || this.key === 'pike') { const a = val('arm'); return a.length < 3 || Math.max(...a) >= B.arm; }
+    if (this.key === 'bridge') {
+      const l = val('lift').sort((a, b) => a - b), a = val('arm').sort((x, y) => x - y), k = val('knee');
+      if (l.length >= 3 && l[Math.floor(l.length * 0.8)] > B.lift) return false;
+      if (a.length >= 3 && a[a.length >> 1] > B.quad) return false;
+      if (k.length >= 3 && Math.min(...k) > B.knee) return false;
+    }
+    return true;
   }
   poseOk() {
     // burpees: down on the floor since the last rep, and standing at some point in the last few seconds
@@ -261,7 +295,7 @@ export class RepCounter {
     const [t2, t3] = this.tilt(lm, W);
     // lying down if either view says so (the 2D picture misreads a head-on push-up, the 3D estimate a low camera);
     // standing only if either says standing (both are high for a standing body)
-    this.tilts.push({ t, v: t3 == null ? t2 : Math.min(t2, t3), up: t3 == null ? t2 : Math.max(t2, t3), hy: (lm[23].y + lm[24].y) / 2 }); while (this.tilts.length > 3 && t - this.tilts[0].t > 6000) this.tilts.shift();
+    this.tilts.push({ t, v: t3 == null ? t2 : Math.min(t2, t3), up: t3 == null ? t2 : Math.max(t2, t3), hy: (lm[23].y + lm[24].y) / 2, ...this.body(lm, W) }); while (this.tilts.length > 3 && t - this.tilts[0].t > 6000) this.tilts.shift();
     // body line (push-ups): shoulder-hip-ankle should be near straight
     if (p.line) {
       const sh = lm[L.shoulder[s]], hp = lm[L.hip[s]], an = lm[L.ankle[s]];
@@ -281,9 +315,13 @@ export class RepCounter {
     // squats, lunges and their variations lower the hips; a knee bending while the hips stay put (high knees,
     // butt kicks, walking about) is not a rep
     if (e === 'rep' && this.key === 'squat' && this.hipDrop() < 0.14) { this.offPose++; this.vx = []; this.tilts = []; this.lastRepT = t; out.event = 'ignored'; return out; }
-    if (e === 'rep' && !this.poseOk()) {
-      // a movement in the wrong body position (standing up during a push-up set, arms swinging in a squat set)
-      this.offPose++; this.vx = []; this.lineBad = false; if (this.pose !== 'both') this.tilts = []; this.lastRepT = t; out.event = 'ignored'; return out;
+    if (e === 'rep' && (!this.poseOk() || !this.bodyOk())) {
+      // a movement in the wrong body position (standing up during a push-up set, arms swinging in a squat set,
+      // a crunch during a bridge set); after two in a row, say what position counts
+      const body = this.poseOk(); this.offPose++; this.offRun = (this.offRun || 0) + 1;
+      this.vx = []; this.lineBad = false; if (this.pose !== 'both') this.tilts = []; this.lastRepT = t; out.event = 'ignored';
+      if (body && this.offRun >= 2) out.cue = BODY_CUE[this.key];
+      return out;
     }
     if (e === 'rep') {
       const val = this.rule ? aggregate(this.vx, this.rule.agg) : null, verdict = judge(this.rule, val); this.vx = [];
@@ -294,7 +332,7 @@ export class RepCounter {
         out.cue = 'Not counted. ' + (verdict === 'wrong' ? this.rule.cue : ANGLE_CUE); this.events.push({ t, wrong: true, value: val });
         return out;
       }
-      this.reps++; this.lastRepT = t;
+      this.reps++; this.lastRepT = t; this.offRun = 0;
       if (verdict === 'warn') this.warned++;
       // depth is only judged from a side-on 2D view, where the angle is trustworthy
       const depth = o.ext == null ? null : Math.round(o.ext);

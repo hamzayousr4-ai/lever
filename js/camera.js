@@ -143,6 +143,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
         ncEl.hidden = false; ncEl.textContent = `${counter.wrong} not counted: wrong variation`;
         wrap.classList.remove('nope'); void wrap.offsetWidth; wrap.classList.add('nope');
       } else if (out.event === 'partial') { cue(out.cue, true); beep && beep(330, 120); }
+      else if (out.event === 'ignored' && out.cue) cue(out.cue);
     }
     function draw(lm) {
       const w = canvas.width = canvas.clientWidth * devicePixelRatio, h = canvas.height = canvas.clientHeight * devicePixelRatio;

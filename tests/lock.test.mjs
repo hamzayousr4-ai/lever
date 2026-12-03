@@ -19,3 +19,12 @@ console.log('PERSON LOCK TESTS PASSED');
   assert.equal(L.pick([body(0.15, 0.5, 0.8), body(0.61, 0.5, 0.5)]), 1, 'exerciser back');
   console.log('PERSON LOCK DROPOUT TEST PASSED');
 }
+{ // body-position checks: what each counter accepts as its exercise
+  const { RepCounter } = await import('../js/repcount.js');
+  const rc = (key, rows) => { const r = new RepCounter(key); r.tilts = rows.map(([arm, lift, knee]) => ({ arm, lift, knee })); return r.bodyOk(); };
+  const push = [[1.0, 0, 175], [0.3, 0, 175], [1.0, 0, 175]], situp = [[-0.2, 0, 70], [-0.1, 0.8, 60], [-0.2, 0, 70]], unseen = [[null, 0, null], [null, 0, null], [null, 0, null]];
+  assert.ok(rc('push', push), 'push-up counts'); assert.ok(!rc('push', situp), 'sit-up is not a push-up'); assert.ok(rc('push', unseen), 'wrists unseen: not rejected');
+  const bridge = [[0.2, 0, 90], [0.2, -0.3, 100], [0.2, 0, 90]], crunch = [[0.1, 0, 80], [0.1, 0.45, 80], [0.1, 0, 80]], donkey = [[1.0, 0, 90], [1.0, 0, 120], [1.0, 0, 90]], leglift = [[0.2, 0, 175], [0.2, 0, 172], [0.2, 0, 176]];
+  assert.ok(rc('bridge', bridge), 'bridge counts'); assert.ok(!rc('bridge', crunch), 'crunch'); assert.ok(!rc('bridge', donkey), 'donkey kick'); assert.ok(!rc('bridge', leglift), 'straight-leg lift');
+  console.log('BODY POSITION TESTS PASSED');
+}
