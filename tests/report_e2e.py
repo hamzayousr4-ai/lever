@@ -16,7 +16,7 @@ async def main():
           m.openCounter({ exId: 'pushup', name: 'Push-up', target: 5, uni: false, report: s.sendTrace }).then(r => window.__res = r); })()""")
         for t in range(20):
             await pg.wait_for_timeout(1000); print(t, await pg.inner_text('.cam-count b'), repr(await pg.inner_text('.cam-cue')))
-        n = await pg.inner_text('.cam-count b'); print('counted', n, 'model', await pg.evaluate("import('./js/camera.js').then(m => m.poseModel())"))
+        n = await pg.inner_text('.cam-count b'); print('counted', n)
         await pg.click('.cam-wrong'); await pg.wait_for_timeout(200)
         for _ in range(3): await pg.click('[data-act="rplus"]')
         await pg.screenshot(path='/tmp/cam/report.png')

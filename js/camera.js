@@ -45,32 +45,20 @@ export function cameraSupported() {
 }
 export const canCount = exId => !!profileFor(exId);
 
-// Pose model: 'full' places joints more precisely; phones that can't run it fast enough drop to 'lite'
-// automatically (remembered on the device). One person is tracked: asking MediaPipe for two makes it re-detect every
-// frame and the joints get jumpy (tested: one push-up video went from 23 of 30 reps counted to 7). The tracker
-// already sticks to the person it found; PersonLock below stops a passer-by taking over during a brief dropout.
-const MODEL_KEY = 'lever.posemodel';
-export const poseModel = () => { try { return localStorage.getItem(MODEL_KEY) === 'lite' ? 'lite' : 'full'; } catch { return 'full'; } };
-let loadedModel = null;
-// Called with each frame's processing time; switches to lite if full runs slower than ~12 frames a second.
-function speedWatch() {
-  let avg = 0, n = 0;
-  return ms => { n++; avg = n === 1 ? ms : avg * 0.9 + ms * 0.1;
-    if (n > 40 && avg > 80 && loadedModel === 'full') { try { localStorage.setItem(MODEL_KEY, 'lite'); } catch {} try { landmarker.close(); } catch {} landmarker = null; loading = null; n = 0; return true; }
-    return false; };
-}
+// Pose model: lite. Benchmarked against 'full' on 47 real exercise videos with this counter: full was no more
+// accurate (36 vs 37 within one rep) and is a 9 MB download that runs ~2x slower. One person is tracked: asking
+// MediaPipe for two makes it re-detect every frame and the joints get jumpy (one push-up video: 23 of 30 counted
+// vs 7). The tracker already sticks to the person it found; PersonLock stops a passer-by taking over on a dropout.
+const loadedModel = 'lite';
 async function load() {
   if (landmarker) return landmarker;
   if (loading) return loading;
   loading = (async () => {
     const v = await import(base + 'vendor/mediapipe/vision_bundle.mjs');
     const fs = await v.FilesetResolver.forVisionTasks(base + 'vendor/mediapipe/wasm');
-    const opts = (m, d) => ({ baseOptions: { modelAssetPath: base + `vendor/models/pose_landmarker_${m}.task`, delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
-    const make = async m => { try { return await v.PoseLandmarker.createFromOptions(fs, opts(m, 'GPU')); } catch { return await v.PoseLandmarker.createFromOptions(fs, opts(m, 'CPU')); } };
-    let model = poseModel();
-    // offline with only the lite model saved (or the download fails): use lite this time, try full again next time
-    try { landmarker = await make(model); } catch (e) { if (model === 'lite') throw e; model = 'lite'; landmarker = await make('lite'); }
-    loadedModel = model;
+    const opts = d => ({ baseOptions: { modelAssetPath: base + 'vendor/models/pose_landmarker_lite.task', delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+    try { landmarker = await v.PoseLandmarker.createFromOptions(fs, opts('GPU')); }
+    catch { landmarker = await v.PoseLandmarker.createFromOptions(fs, opts('CPU')); }
     return landmarker;
   })();
   try { return await loading; } catch (e) { loading = null; throw e; }
@@ -106,7 +94,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     const speak = speaker(say);
     const cue = (t, force) => { const n = performance.now(); if (!t) return; if (force || n - lastCue > 2500) { if (cueEl.textContent !== t || force) speak(t, force); cueEl.textContent = t; lastCue = n; } };
     let rot = getRot(), seenAt = 0, actual = 0, frozen = null; // frozen: the count when the report panel opened (counting pauses)
-    const lock = new PersonLock(), speed = speedWatch();
+    const lock = new PersonLock();
     // movement record for "Wrong count?": 12 joints, ~16 frames a second, up to ~4 minutes. Numbers only.
     const KJ = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28], r3 = v => Math.round(v * 1000) / 1000, trace = [];
     const rec = (ts, lm, wl) => { if (trace.length < 3600 && (!trace.length || ts - trace[trace.length - 1][0] >= 60)) trace.push([Math.round(ts), KJ.map(i => [r3(lm[i].x), r3(lm[i].y), r3(lm[i].visibility ?? 1)]), wl ? KJ.map(i => [r3(wl[i].x), r3(wl[i].y), r3(wl[i].z)]) : null]); };
@@ -134,11 +122,8 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       const ts = performance.now();
       if (ts - lastTs < 45) return; // ~20 fps is plenty
       lastTs = ts;
-      if (!landmarker) { load().catch(() => {}); return; }
       let res;
-      const t0 = performance.now();
       try { res = landmarker.detectForVideo(video, ts); } catch { return; }
-      if (speed(performance.now() - t0)) return; // switched to the lighter model; it loads on the next frames
       const who = lock.pick(res?.landmarks), lm = who >= 0 ? res.landmarks[who] : null, wl = who >= 0 ? res.worldLandmarks?.[who] : null;
       draw(lm);
       if (lm) rec(ts, lm, wl);
@@ -235,7 +220,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     let facing = 'user', stream = null, raf = 0, stopped = false, lastTs = -1, held = 0, lastOk = 0, startedAt = 0, best = 0, done = false, lastSay = 0, breaks = 0, prevTs = 0, wasOk = false;
     const finish = (secs, passed) => { if (done) return; done = true; stop(); resolve({ seconds: Math.floor(secs), passed, breaks }); };
     let rot = getRot(); const stage = wrap.querySelector('.cam-stage');
-    const lock = new PersonLock(), speed = speedWatch();
+    const lock = new PersonLock();
     const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
     const show = s => { countEl.innerHTML = String(s).replace(/\d/g, d => `<i class="d">${d}</i>`); };
     const speak = speaker(say);
@@ -254,9 +239,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       raf = requestAnimationFrame(loop);
       if (video.readyState < 2) return;
       const ts = performance.now(); if (ts - lastTs < 60) return; lastTs = ts;
-      if (!landmarker) { load().catch(() => {}); return; }
-      let res; const t0 = performance.now(); try { res = landmarker.detectForVideo(video, ts); } catch { return; }
-      if (speed(performance.now() - t0)) return;
+      let res; try { res = landmarker.detectForVideo(video, ts); } catch { return; }
       const who = lock.pick(res?.landmarks), lm = who >= 0 ? res.landmarks[who] : null; draw(lm);
       const asp = video.videoWidth / video.videoHeight || 4 / 3, up = lm && uprightPose(lm, null, asp, rot);
       const g = up && geom(up.lm, up.aspect);
