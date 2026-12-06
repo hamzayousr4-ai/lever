@@ -9,7 +9,8 @@ hand, thigh, shin, foot), each vertex keeping its 4 strongest. Also stored: the 
 the replay tracks, and a small "cavity" value per vertex (creases darker) baked from the mesh's curvature.
 
 File: 'LVB1', u32 json length, json (counts, joints, bones), padding to 4, then float32 positions,
-int8x4 normals (+cavity), uint8x4 bone ids, uint8x4 weights, uint16 triangle indices."""
+int8x4 normals (+cavity), uint8x4 bone ids, uint8x4 weights, uint16 triangle indices; then the shorts the same way
+(padded to 4) plus uint8x4 aux (t, side, hem) before their indices."""
 import json, struct, sys, math
 from collections import defaultdict
 import numpy as np
@@ -108,7 +109,98 @@ J['neck'] = (J['lsh'] + J['rsh']) / 2; J['pelvis'] = (J['lhip'] + J['rhip']) / 2
 y0 = P[:, 1].min(); P[:, 1] -= y0
 for k in J: J[k] = J[k] - np.array([0, y0, 0])
 
-meta = {'n': n, 't': len(tris), 'bones': DRV, 'joints': {k: [round(float(x), 5) for x in v] for k, v in J.items()},
+# ---------- shorts: a real fabric layer cut from the body (waist to mid-thigh) ----------
+# Cut with clean horizontal edges, subdivided twice for a smooth surface, lifted off the skin (looser toward the
+# hem), smoothed so it drapes rather than following every muscle, with a hem strip folding back to the skin at
+# the waist and leg openings so the edges have thickness. Each vertex is skinned like the skin underneath.
+# aux per vertex: t (0 waistband → 1 hem), side (1 = outer side of the leg: the stripe), hem edge.
+hipY = (J['lhip'][1] + J['rhip'][1]) / 2; kneeY = (J['lknee'][1] + J['rknee'][1]) / 2
+LO, HI = kneeY + (hipY - kneeY) * 0.42, hipY + 0.11
+ARM = {DRV.index(b) for b in DRV if b.startswith(('uarm', 'farm', 'hand'))}
+def wdict(i): return {int(BI[i, k]): BW[i, k] / 255 for k in range(4) if BW[i, k]}
+armw = np.array([sum(w for b, w in wdict(i).items() if b in ARM) for i in range(n)])
+inside = (P[:, 1] >= LO) & (P[:, 1] <= HI) & (armw < 0.5)
+st = [f for f in tris if inside[f].any() and (armw[f] < 0.5).all()]
+sv = sorted({int(i) for f in st for i in f}); smap = {o: k for k, o in enumerate(sv)}
+SKP = P[sv].copy(); SKN = N[sv].copy(); SW = [wdict(o) for o in sv]
+# vertices past the cut: slide along an edge to exactly the cut height
+for k, o in enumerate(sv):
+    if inside[o]: continue
+    bound = HI if P[o, 1] > HI else LO
+    nbrs = [j for j in nb[o] if inside[j]]
+    if not nbrs: continue
+    j = min(nbrs, key=lambda j: abs(P[j, 1] - bound))
+    t = (bound - P[j, 1]) / ((P[o, 1] - P[j, 1]) or 1e-9)
+    SKP[k] = P[j] + t * (P[o] - P[j]); SKN[k] = N[j] + t * (N[o] - N[j]); SKN[k] /= np.linalg.norm(SKN[k])
+    SW[k] = {b: SW[k].get(b, 0) * t + wdict(j).get(b, 0) * (1 - t) for b in set(SW[k]) | set(wdict(j))}
+STRI = [[smap[i] for i in f] for f in st]
+# subdivide twice (each triangle into four), new points midway, skinned like their edge's ends
+for _ in range(2):
+    mid = {}; out = []
+    def mp(a, b):
+        key = (min(a, b), max(a, b))
+        if key not in mid:
+            mid[key] = len(SKP_l)
+            SKP_l.append((SKP_l[a] + SKP_l[b]) / 2); nn = SKN_l[a] + SKN_l[b]; SKN_l.append(nn / (np.linalg.norm(nn) or 1))
+            SW_l.append({x: (SW_l[a].get(x, 0) + SW_l[b].get(x, 0)) / 2 for x in set(SW_l[a]) | set(SW_l[b])})
+        return mid[key]
+    SKP_l, SKN_l, SW_l = list(SKP), list(SKN), list(SW)
+    for a, b, c in STRI:
+        ab, bc, ca = mp(a, b), mp(b, c), mp(c, a)
+        out += [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+    SKP, SKN, SW, STRI = np.array(SKP_l), np.array(SKN_l), SW_l, out
+m = len(SKP)
+snb = defaultdict(set); cnt = defaultdict(int)
+for a, b, c in STRI:
+    snb[a] |= {b, c}; snb[b] |= {a, c}; snb[c] |= {a, b}
+    for e in ((a, b), (b, c), (c, a)): cnt[(min(e), max(e))] += 1
+snb = [list(snb[k]) for k in range(m)]
+bedges = [e for e, c in cnt.items() if c == 1]; bverts = {i for e in bedges for i in e}
+SN = SKN.copy()
+for _ in range(6): SN = np.array([SN[k] + SN[snb[k]].sum(0) for k in range(m)]); SN /= np.linalg.norm(SN, axis=1, keepdims=True) + 1e-12
+tpar = np.clip((HI - SKP[:, 1]) / (HI - LO), 0, 1)
+off = 0.01 + 0.016 * tpar ** 1.5
+off[np.abs(SKP[:, 0]) < 0.06] *= 0.55                    # between the legs: stay close
+SP = SKP + SN * off[:, None]
+# drape: Taubin smoothing (keeps volume), the cut edges smoothed only along themselves
+for it in range(40):
+    lam = 0.5 if it % 2 == 0 else -0.53
+    Lp = np.array([SP[snb[k]].mean(0) - SP[k] for k in range(m)])
+    for k in bverts: Lp[k] = np.array([Lp[k][0], 0, Lp[k][2]])   # edges stay at their height (clean lines)
+    SP = SP + lam * Lp
+for k in range(m):                                           # never inside the skin
+    d = np.dot(SP[k] - SKP[k], SKN[k])
+    if d < 0.007: SP[k] += SKN[k] * (0.007 - d)
+SNo = np.zeros((m, 3)); Tn = np.array(STRI)
+fnn = np.cross(SP[Tn[:, 1]] - SP[Tn[:, 0]], SP[Tn[:, 2]] - SP[Tn[:, 0]])
+for k in range(3): np.add.at(SNo, Tn[:, k], fnn)
+SNo /= np.linalg.norm(SNo, axis=1, keepdims=True) + 1e-12
+if np.mean(np.sum(SNo * SKN, 1)) < 0: SNo = -SNo; STRI = [[a, c, b] for a, b, c in STRI]
+# side seam: where the fabric faces straight out to the side (the outer side of each leg and hip)
+side = np.clip(SNo[:, 0] * np.sign(SP[:, 0]), 0, 1)
+def top4(d):
+    ws = sorted(d.items(), key=lambda x: -x[1])[:4]; tot = sum(w for _, w in ws) or 1
+    q = [round(255 * w / tot) for _, w in ws]; q[0] += 255 - sum(q)
+    bi = [b for b, _ in ws] + [0] * (4 - len(ws)); bw = q + [0] * (4 - len(q)); return bi, bw
+BIW = [top4(d) for d in SW]
+SBI = np.array([x[0] for x in BIW], np.uint8); SBW = np.array([x[1] for x in BIW], np.uint8)
+AUX = np.zeros((m, 4), np.uint8); AUX[:, 0] = np.round(tpar * 255); AUX[:, 1] = np.round(np.clip(side, 0, 1) * 255)
+for k in bverts: AUX[k, 2] = 200
+# hem strips: each open edge folds back to the skin
+ins = {}
+for e in bedges:
+    for X in e:
+        if X not in ins: ins[X] = m + len(ins)
+order = sorted(ins, key=lambda X: ins[X])
+IP = np.array([SKP[X] + SKN[X] * 0.002 for X in order]); IN = np.array([-SNo[X] for X in order])
+IA = np.array([[AUX[X, 0], AUX[X, 1], 255, 0] for X in order], np.uint8)
+STR = list(STRI)
+for A, B in bedges: STR += [[A, B, ins[B]], [A, ins[B], ins[A]]]
+SP2 = np.concatenate([SP, IP]); SN2 = np.concatenate([SNo, IN]); SBI2 = np.concatenate([SBI, SBI[order]]); SBW2 = np.concatenate([SBW, SBW[order]]); SAUX2 = np.concatenate([AUX, IA])
+STR = np.array(STR, dtype=np.uint32)
+SNB = np.zeros((len(SP2), 4), np.int8); SNB[:, :3] = np.round(SN2 * 127)
+
+meta = {'n': n, 't': len(tris), 'shorts': {'n': len(SP2), 't': len(STR), 'lo': round(float(LO), 4), 'hi': round(float(HI), 4)}, 'bones': DRV, 'joints': {k: [round(float(x), 5) for x in v] for k, v in J.items()},
         'license': 'Body mesh and skeleton: MakeHuman base mesh, CC0 (public domain), makehumancommunity/makehuman'}
 js = json.dumps(meta, separators=(',', ':')).encode()
 js += b' ' * ((4 - (len(js) + 8) % 4) % 4)
@@ -116,4 +208,6 @@ NB = np.zeros((n, 4), np.int8); NB[:, :3] = np.round(N * 127); NB[:, 3] = np.rou
 with open(OUT, 'wb') as f:
     f.write(b'LVB1'); f.write(struct.pack('<I', len(js))); f.write(js)
     f.write(P.astype('<f4').tobytes()); f.write(NB.tobytes()); f.write(BI.tobytes()); f.write(BW.tobytes()); f.write(tris.astype('<u2').tobytes())
-print(f'{OUT}: {n} vertices, {len(tris)} triangles, height {P[:,1].max():.2f} m')
+    f.write(b'\0' * ((4 - (len(tris) * 6) % 4) % 4))
+    f.write(SP2.astype('<f4').tobytes()); f.write(SNB.tobytes()); f.write(SBI2.tobytes()); f.write(SBW2.tobytes()); f.write(SAUX2.tobytes()); f.write(STR.astype('<u2').tobytes())
+print(f'{OUT}: {n} vertices, {len(tris)} triangles, height {P[:,1].max():.2f} m; shorts {len(SP2)} vertices, {len(STR)} triangles')

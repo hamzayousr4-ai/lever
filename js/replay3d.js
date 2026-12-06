@@ -23,8 +23,18 @@ export function parseBody(buf) {
   const nrm = new Int8Array(buf, o, n * 4); o += n * 4;
   const bi = new Uint8Array(buf, o, n * 4); o += n * 4;
   const bw = new Uint8Array(buf, o, n * 4); o += n * 4;
-  const idx = new Uint16Array(buf.slice(o, o + t * 6));
-  return { meta, pos, nrm, bi, bw, idx };
+  const idx = new Uint16Array(buf.slice(o, o + t * 6)); o += t * 6; o += (4 - o % 4) % 4;
+  let shorts = null;
+  if (meta.shorts) {
+    const m = meta.shorts.n, u = meta.shorts.t;
+    const sp = new Float32Array(buf, o, m * 3); o += m * 12;
+    const sn = new Int8Array(buf, o, m * 4); o += m * 4;
+    const sbi = new Uint8Array(buf, o, m * 4); o += m * 4;
+    const sbw = new Uint8Array(buf, o, m * 4); o += m * 4;
+    const aux = new Uint8Array(buf, o, m * 4); o += m * 4;
+    shorts = { pos: sp, nrm: sn, bi: sbi, bw: sbw, aux, idx: new Uint16Array(buf.slice(o, o + u * 6)) };
+  }
+  return { meta, pos, nrm, bi, bw, idx, shorts };
 }
 
 // ---------- posing: tracked joints → 17 bone matrices ----------
@@ -117,19 +127,20 @@ vec4 grade(vec3 col, float a){
 }`;
 const SKIN_VS = `#version 300 es
 precision highp float;
-in vec3 aP; in vec4 aN; in vec4 aB; in vec4 aW;
+in vec3 aP; in vec4 aN; in vec4 aB; in vec4 aW; in vec4 aX;
 uniform vec4 uB[51]; uniform mat4 uVP; uniform float uMirror; uniform float uHeatB[17]; uniform vec2 uShorts;
-out vec3 vW; out vec3 vN; out float vCav; out float vHeat; out float vShorts;
+out vec3 vW; out vec3 vN; out float vCav; out float vHeat; out float vShorts; out vec4 vX;
 void main(){
   vec4 r0 = vec4(0), r1 = vec4(0), r2 = vec4(0); float h = 0.0;
   for (int k = 0; k < 4; k++) { int b = int(aB[k]); float w = aW[k]; r0 += uB[b * 3] * w; r1 += uB[b * 3 + 1] * w; r2 += uB[b * 3 + 2] * w; h += uHeatB[b] * w; }
   vec4 p = vec4(aP, 1.0);
   vec3 wp = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
   vec3 n = normalize(vec3(dot(r0.xyz, aN.xyz), dot(r1.xyz, aN.xyz), dot(r2.xyz, aN.xyz)));
-  vHeat = h; vCav = aN.w;
+  vHeat = h; vCav = aN.w; vX = aX;
   // shorts: from the waist to mid-thigh on the model at rest, not on the arms
   float arm = 0.0; for (int k = 0; k < 4; k++) { int b = int(aB[k]); if (b >= 5 && b <= 10) arm += aW[k]; }
-  vShorts = smoothstep(uShorts.x - 0.006, uShorts.x + 0.006, aP.y) * (1.0 - smoothstep(uShorts.y - 0.006, uShorts.y + 0.006, aP.y)) * step(arm, 0.5);
+  // skin well inside the shorts is hidden (the fabric covers it; this stops skin poking through in deep bends)
+  vShorts = step(uShorts.x + 0.02, aP.y) * step(aP.y, uShorts.y - 0.02) * step(arm, 0.5);
   if (uMirror > 0.5) { wp.y = -wp.y; n.y = -n.y; }
   vW = wp; vN = n;
   gl_Position = uVP * vec4(wp, 1.0);
@@ -138,10 +149,10 @@ const DEPTH_FS = `#version 300 es
 precision mediump float; out vec4 o; void main(){ o = vec4(1.0); }`;
 const BODY_FS = `#version 300 es
 precision highp float;
-in vec3 vW; in vec3 vN; in float vCav; in float vHeat; in float vShorts;
+in vec3 vW; in vec3 vN; in float vCav; in float vHeat; in float vShorts; in vec4 vX;
 out vec4 oC;
 uniform highp sampler2DShadow uSh; uniform mat4 uLVP;
-uniform float uVis, uScan, uMode, uGA;     // mode 0 body, 1 reflection, 2 ghost
+uniform float uVis, uScan, uMode, uGA, uCloth;     // mode 0 body, 1 reflection, 2 ghost; uCloth: drawing the shorts
 ${COMMON}
 float shadowAt(vec3 p, vec3 n){
   vec4 q = uLVP * vec4(p + n * 0.015, 1.0); vec3 s = q.xyz / q.w * 0.5 + 0.5;
@@ -152,8 +163,10 @@ float shadowAt(vec3 p, vec3 n){
 }
 void main(){
   if (vW.y > uScan && uMode < 0.5) discard;
+  if (uCloth < 0.5 && vShorts > 0.5 && uMode < 1.5) discard;
   vec3 rd = normalize(vW - uEye), n = normalize(vN);
-  if (!gl_FrontFacing) n = -n;
+  float cl = uCloth;
+  if (!gl_FrontFacing && !(cl > 0.5 && vX.z > 0.9)) n = -n;
   if (uMode > 1.5) {   // ghost: hologram shell
     float fr = pow(1.0 - abs(dot(n, rd)), 2.2), sc = 0.75 + 0.25 * sin(vW.y * 160.0 - uTime * 6.0);
     oC = vec4(SKY * 1.5 * (0.15 + fr * 0.9) * sc, clamp((0.1 + fr * 0.8) * uGA, 0.0, 1.0)); return;
@@ -162,13 +175,23 @@ void main(){
   float sh = uMode > 0.5 ? 1.0 : shadowAt(vW, n);
   float fill = clamp(dot(n, normalize(vec3(0.8, 0.25, -0.5))) * 0.5 + 0.5, 0.0, 1.0), sky = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
   float fr = pow(1.0 - max(dot(n, -rd), 0.0), 3.5);
-  vec3 hv = normalize(LDIR - rd); float spec = pow(max(dot(n, hv), 0.0), mix(36.0, 14.0, vShorts)) * mix(0.22, 0.1, vShorts) * sh;
+  vec3 hv = normalize(LDIR - rd); float spec = pow(max(dot(n, hv), 0.0), mix(36.0, 10.0, cl)) * mix(0.22, 0.08, cl) * sh;
   float sss = pow(clamp(1.0 - dif, 0.0, 1.0), 2.0) * 0.07;
-  vec3 base = mix(vec3(0.79, 0.81, 0.85), vec3(0.075, 0.1, 0.15), vShorts);   // skin-tone neutral body, dark navy shorts
+  vec3 base = vec3(0.79, 0.81, 0.85);
+  if (cl > 0.5) {
+    // shorts: matte navy fabric, ribbed waistband, a folded hem, soft folds
+    float t = vX.x, hemE = vX.z;
+    base = vec3(0.085, 0.11, 0.16);
+    base *= 0.92 + 0.08 * sin(vW.y * 90.0 + sin(vW.x * 40.0) * 2.0) * (0.4 + t);           // folds
+    if (t < 0.1) base *= 0.78 + 0.12 * step(0.5, fract(vW.x * 160.0 + vW.z * 160.0));     // waistband ribs
+    base *= 1.0 - 0.15 * hemE;                                                                // hem fold, slightly shaded
+    if (!gl_FrontFacing && hemE < 0.9) base *= 0.35;                                         // inside of the shorts
+    oc = 1.0;
+  }
   vec3 c = base * (dif * sh * vec3(1.0, 0.97, 0.92) * 1.55 + fill * vec3(0.10, 0.15, 0.24) * oc + sky * vec3(0.07, 0.09, 0.13) * oc + vec3(sss * 1.2, sss * 0.6, sss * 0.5));
   c *= mix(0.6, 1.0, oc);
-  float glow = vHeat * (1.0 - 0.85 * vShorts);                                   // the muscles glow, not the shorts
-  c += spec + ACC * fr * (0.75 + 0.8 * glow) * oc * (1.0 - 0.5 * vShorts);
+  float glow = vHeat * (1.0 - cl);                                                // the muscles glow, not the shorts
+  c += spec + ACC * fr * (0.75 + 0.8 * glow) * oc * (1.0 - 0.85 * cl) + cl * vec3(0.35, 0.45, 0.6) * fr * 0.18;  // fabric: a soft cool sheen, not the orange rim
   c = mix(c, c * vec3(1.0, 0.6, 0.45) + ACC * 0.5, glow * 0.75 * (0.6 + 0.4 * fr));
   c = mix(c, ACC * 1.7, clamp(exp(-abs(vW.y - uScan) * 70.0) * step(uScan, 3.0), 0.0, 1.0));
   if (uMode > 0.5) { oC = grade(c, exp(vW.y * 3.0) * 0.16 * uVis); return; }   // reflection, fading with depth below the floor
@@ -236,7 +259,7 @@ export class ReplayRenderer {
     const prog = (vs, fs) => {
       const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
       const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
-      ['aP', 'aN', 'aB', 'aW'].forEach((a, i) => gl.bindAttribLocation(p, i, a));
+      ['aP', 'aN', 'aB', 'aW', 'aX'].forEach((a, i) => gl.bindAttribLocation(p, i, a));
       gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
       const u = {}, nu = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
       for (let i = 0; i < nu; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, a.name); }
@@ -247,6 +270,13 @@ export class ReplayRenderer {
     this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
     buf(body.pos, 0, 3, gl.FLOAT, false); buf(body.nrm, 1, 4, gl.BYTE, true); buf(body.bi, 2, 4, gl.UNSIGNED_BYTE, false); buf(body.bw, 3, 4, gl.UNSIGNED_BYTE, true);
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, body.idx, gl.STATIC_DRAW); this.nIdx = body.idx.length;
+    gl.disableVertexAttribArray(4); gl.vertexAttrib4f(4, 0, 0, 0, 0);
+    this.svao = null;
+    if (body.shorts) {
+      const S = body.shorts; this.svao = gl.createVertexArray(); gl.bindVertexArray(this.svao);
+      buf(S.pos, 0, 3, gl.FLOAT, false); buf(S.nrm, 1, 4, gl.BYTE, true); buf(S.bi, 2, 4, gl.UNSIGNED_BYTE, false); buf(S.bw, 3, 4, gl.UNSIGNED_BYTE, true); buf(S.aux, 4, 4, gl.UNSIGNED_BYTE, true);
+      const sb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, S.idx, gl.STATIC_DRAW); this.nS = S.idx.length;
+    }
     this.fvao = gl.createVertexArray(); gl.bindVertexArray(this.fvao); buf(new Float32Array([-30, -30, 30, -30, -30, 30, 30, 30]), 0, 2, gl.FLOAT, false);
     this.bvao = gl.createVertexArray(); gl.bindVertexArray(this.bvao); buf(new Float32Array([-1, -1, 3, -1, -1, 3]), 0, 2, gl.FLOAT, false);
     gl.bindVertexArray(null);
@@ -265,7 +295,7 @@ export class ReplayRenderer {
     this.sh = depthTarget(1024, true); this.ao = depthTarget(512, false);
     this.poser = new Poser(body.meta); this.groups = this.poser.groups; this.heatB = new Float32Array(17);
     const rj = body.meta.joints, hipY = (rj.lhip[1] + rj.rhip[1]) / 2, kneeY = (rj.lknee[1] + rj.rknee[1]) / 2;
-    this.shorts = [kneeY + (hipY - kneeY) * 0.42, hipY + 0.11];
+    this.shorts = body.meta.shorts ? [body.meta.shorts.lo, body.meta.shorts.hi] : [-9, -9];
     this.M = new Float32Array(17 * 12); this.MG = new Float32Array(17 * 12);
     this.J = new Float32Array(NJ * 3); this.G = new Float32Array(NJ * 3); this.ga = 0; this.vis = 1; this.scan = 9; this.heat = [0, 0, 0];
     this.eye = [0, 1, 3]; this.tgt = [0, 0.5, 0]; this.fov = 36; this.frameMs = []; this.good = 0; this.lost = false;
@@ -293,7 +323,12 @@ export class ReplayRenderer {
     if (mid > 22 && this.scale > 0.45) { this.scale = Math.max(0.45, this.scale * 0.85); this.good = 0; }
     else if (mid < 18 && this.scale < this.maxScale && ++this.good >= 3) { this.scale = Math.min(this.maxScale, this.scale * 1.06); this.good = 0; }
   }
-  drawBody(prog, M) { const gl = this.gl; gl.uniform4fv(prog.u.uB, M); gl.bindVertexArray(this.vao); gl.drawElements(gl.TRIANGLES, this.nIdx, gl.UNSIGNED_SHORT, 0); }
+  drawBody(prog, M, shorts = true) {
+    const gl = this.gl; gl.uniform4fv(prog.u.uB, M);
+    if (prog.u.uCloth) gl.uniform1f(prog.u.uCloth, 0);
+    gl.bindVertexArray(this.vao); gl.drawElements(gl.TRIANGLES, this.nIdx, gl.UNSIGNED_SHORT, 0);
+    if (shorts && this.svao) { if (prog.u.uCloth) gl.uniform1f(prog.u.uCloth, 1); gl.bindVertexArray(this.svao); gl.drawElements(gl.TRIANGLES, this.nS, gl.UNSIGNED_SHORT, 0); }
+  }
   render(time) {
     if (this.lost) return;
     const gl = this.gl, P = this.P; this.resize();
@@ -341,7 +376,7 @@ export class ReplayRenderer {
     }
     gl.uniform1f(B.u.uMirror, 0);
     if (this.vis > 0.01) { gl.uniform1f(B.u.uMode, 0); this.drawBody(B, this.M); }
-    if (this.ga > 0.01) { gl.depthMask(false); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.uniform1f(B.u.uMode, 2); this.drawBody(B, this.MG); gl.depthMask(true); }
+    if (this.ga > 0.01) { gl.depthMask(false); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.uniform1f(B.u.uMode, 2); this.drawBody(B, this.MG, false); gl.depthMask(true); }
     gl.disable(gl.BLEND);
   }
   destroy() { try { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch {} }
