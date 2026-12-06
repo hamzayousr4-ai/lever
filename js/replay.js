@@ -1,4 +1,4 @@
-// Post-set 3D replay: the player. Full-screen, dark, cinematic: the set replays as a sculpted figure in a studio,
+// Post-set 3D replay: the player. Full-screen, dark, cinematic: the set replays as a human figure in a studio,
 // the camera glides around it and drops into slow motion at the bottom of every rep. The timeline shows every rep
 // (clean, needs work, not counted); tap one to loop it. Drag to look around, pinch to zoom, double-tap to hand the
 // camera back. "vs best" lays a hologram of the best rep over the one playing, in step.
@@ -24,6 +24,10 @@ export function currentReplay() {
   return built;
 }
 
+// a short video of the replay, to keep or share (made on the phone, never uploaded)
+const clipType = () => { try { return ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || ''; } catch { return ''; } };
+const clipOk = () => typeof MediaRecorder !== 'undefined' && !!HTMLCanvasElement.prototype.captureStream && !!clipType();
+
 function verdict(r) {
   if (r.type === 'partial') return ['bad', 'Half rep · not counted'];
   if (r.type === 'wrong') return ['bad', 'Wrong variation · not counted'];
@@ -36,11 +40,11 @@ class Director {
   constructor(R, canvas, hud, { teaser = false, body } = {}) {
     this.R = R; this.teaser = teaser; this.hud = hud; this.ctx = hud?.getContext('2d');
     this.gl = new ReplayRenderer(canvas, { scale: teaser ? 0.75 : 0.9, maxScale: 1, reflections: true, body });
-    this.P = new Float32Array(NJ * 3); this.Q = new Float32Array(NJ * 3); this.tmp = new Float32Array(NJ * 3);
+    this.P = new Float32Array(NJ * 3); this.Q = new Float32Array(NJ * 3); this.tmp = new Float32Array(NJ * 3); this.reps = R.reps; this.focus = null;
     // fit the body to this person's proportions once, from poses across the set
-    const samples = []; for (let k = 0; k < 80; k++) { const t = R.t0 + (R.t1 - R.t0) * k / 79, Pk = new Float32Array(NJ * 3); if (poseAt(R, t, Pk) > 0.5) samples.push(Pk); }
+    const [fa, fb] = this.window(), samples = []; for (let k = 0; k < 80; k++) { const t = fa + (fb - fa) * k / 79, Pk = new Float32Array(NJ * 3); if (poseAt(R, t, Pk) > 0.5) samples.push(Pk); }
     if (samples.length) this.gl.poser.fit(samples);
-    const reps = R.reps; this.reps = reps;
+    const reps = R.reps;
     this.t = reps.length ? Math.max(R.t0, reps[0].t0 - 500) : R.t0;
     this.playing = true; this.speed = 1; this.view = reduced() ? 'side' : 'cinema'; this.trails = false; this.ghost = false; this.focus = null;
     const b = R.bounds, cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2;
@@ -48,14 +52,19 @@ class Director {
     this.home = { x: cx, y: Math.min(1.0, (b.min[1] + b.max[1]) / 2), z: cz, rad };
     this.cam = { yaw: R.sideYaw + 2.2, pitch: 0.9, dist: rad * 9, tx: cx, ty: this.home.y, tz: cz };
     this.free = { yaw: 0, pitch: 0.2, dist: 0 };
+    // the part of the screen the figure should fill: f = its share of the height, c = where its middle sits
+    // (−1 top … 1 bottom); the player measures it between its panels
+    this.frame = teaser ? { f: 0.82, c: -0.04 } : { f: 0.6, c: 0 };
     this.intro = teaser ? 1 : 0; this.clock = 0; this.flash = []; this.lastRep = null; this.angSide = 0;
     const h = R.key && HEAT[R.key] || [0.4, 0.4, 0.4]; this.heatW = h; this.snap = teaser;
+    // lying down (push-ups, planks, bridges) on a phone held upright: a more end-on view fills the screen better
+    this.lying = (b.max[1] - b.min[1]) < 0.75 * Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]);
   }
   repAt(t) { return this.reps.find(r => t >= r.t0 - 120 && t <= r.t1 + 120) || null; }
   window() {
     const R = this.R;
     if (this.focus) return [this.focus.t0 - 350, this.focus.t1 + 450];
-    if (!this.reps.length) return [R.t0, R.t1];
+    if (!this.reps.length) return R.span || [R.t0, R.t1];
     return [Math.max(R.t0, this.reps[0].t0 - 600), Math.min(R.t1, this.reps.at(-1).t1 + 700)];
   }
   // slow motion around the bottom of each rep (bullet time); 1 = normal speed
@@ -122,7 +131,8 @@ class Director {
       case 'top': yaw = side + 0.001; pitch = 1.3; ty = 0.2; dist = fit(yaw, pitch); break;
       case 'free': yaw = this.free.yaw; pitch = this.free.pitch; dist = this.free.dist; break;
       default: // cinema: a slow drift around a three-quarter view; it swings and leans in at each rep's bottom
-        yaw = side + toward * (0.55 + wob * 0.22) + sw * 0.4 * (this.reps.indexOf(this.rep) % 2 ? -1 : 1);
+        { const narrowLying = this.lying && this.gl.c.clientWidth < this.gl.c.clientHeight, dir = this.lying ? (Math.sign(Math.sin(R.headYaw - side)) || 1) : toward;
+          yaw = side + dir * ((narrowLying ? 0.95 : 0.55) + wob * 0.22) + sw * 0.4 * (this.reps.indexOf(this.rep) % 2 ? -1 : 1); }
         pitch = 0.2 + 0.08 * Math.sin(this.clock * 0.13) - sw * 0.1;
         dist = fit(yaw, pitch) * (1 - sw * 0.1);
     }
@@ -133,7 +143,12 @@ class Director {
     c.tx = damp(c.tx, h.x * 0.5 + px * 0.5, 3, dt); c.ty = damp(c.ty, ty, 3, dt); c.tz = damp(c.tz, h.z * 0.5 + pz * 0.5, 3, dt);
     const cp = Math.cos(c.pitch);
     const eye = [c.tx + Math.sin(c.yaw) * cp * c.dist, Math.max(0.06, c.ty + Math.sin(c.pitch) * c.dist), c.tz + Math.cos(c.yaw) * cp * c.dist];
-    this.gl.setCamera(eye, [c.tx, c.ty, c.tz], 36);
+    // centre the figure in the free space: slide the camera along its own up direction
+    const fx = c.tx - eye[0], fy = c.ty - eye[1], fz = c.tz - eye[2], fl = Math.hypot(fx, fy, fz) || 1, f = [fx / fl, fy / fl, fz / fl];
+    const rl = Math.hypot(f[2], f[0]) || 1, r = [-f[2] / rl, 0, f[0] / rl], u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const sh = this.frame.c * c.dist * Math.tan(18 * Math.PI / 180);
+    const tg = [c.tx + u[0] * sh, c.ty + u[1] * sh, c.tz + u[2] * sh];
+    this.gl.setCamera([eye[0] + u[0] * sh, Math.max(0.06, eye[1] + u[1] * sh), eye[2] + u[2] * sh], tg, 36);
   }
   // camera distance that frames the whole set from this direction, whatever the screen's shape
   fit(yaw, pitch, ty) {
@@ -143,7 +158,7 @@ class Director {
     let need = 0.5;
     for (const X of [b.min[0], b.max[0]]) for (const Y of [b.min[1], b.max[1]]) for (const Z of [b.min[2], b.max[2]]) {
       const d = [X - h.x, Y - ty, Z - h.z], x = Math.abs(d[0] * r[0] + d[2] * r[2]), y = Math.abs(d[0] * u[0] + d[1] * u[1] + d[2] * u[2]), z = d[0] * back[0] + d[1] * back[1] + d[2] * back[2];
-      need = Math.max(need, x / (th * asp * 0.92) + z, y / (th * 0.6) + z);   // the rep card and controls cover the top and bottom of the screen
+      need = Math.max(need, x / (th * asp * 0.92) + z, y / (th * this.frame.f) + z);   // fit the free space between the panels
     }
     return need * 1.05;
   }
@@ -220,42 +235,71 @@ class Director {
 
 // ---------- full-screen player ----------
 export async function openReplay(R = currentReplay(), { title = '', onClose } = {}) {
-  if (!R || !replaySupported()) return null;
-  let body; try { body = await loadBody(); } catch { return null; }
+  if (!R || !replaySupported() || document.querySelector('.rp:not(.out)')) return null;   // one player at a time
+  let raf = 0, alive = true, D = null;
+  const key = e => {
+    if (e.key === 'Escape') close();
+    else if (e.key === ' ' && D && (e.target === document.body || e.target.closest?.('.rp-hud'))) { e.preventDefault(); setPlay(!D.playing); }
+  };
+  let measure = null, ro = null;
+  function close() {
+    if (!alive) return; alive = false; cancelAnimationFrame(raf); removeEventListener('keydown', key);
+    if (measure) removeEventListener('resize', measure); ro?.disconnect();
+    D?.destroy(); el.classList.add('out'); document.documentElement.classList.remove('rp-open');
+    setTimeout(() => el.remove(), 260); onClose && onClose();
+  }
+  const fail = msg => { el.innerHTML = `<div class="rp-fail"><p>${esc(msg)}</p><button class="btn">Close</button></div>`; el.querySelector('button').onclick = close; return { close }; };
+  // the player opens at once; the body model (cached after the first time) loads behind a short note
+  const el = document.createElement('div'); el.className = 'rp loading'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '3D replay');
+  el.innerHTML = '<p class="rp-load">Loading 3D replay…</p>';
+  document.body.append(el); document.documentElement.classList.add('rp-open'); addEventListener('keydown', key);
+  let body; try { body = await loadBody(); } catch { return fail('The 3D body could not load. Check your connection once; after that it works offline.'); }
+  if (!alive) return null;
+  el.classList.remove('loading');
   const reps = R.reps, counted = reps.filter(r => r.type === 'rep').length;
-  const el = document.createElement('div'); el.className = 'rp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '3D replay');
   el.innerHTML = `<canvas class="rp-gl"></canvas><canvas class="rp-hud" aria-hidden="true"></canvas>
     <div class="rp-top"><button class="rp-x" aria-label="Close replay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-      <div class="rp-title"><b>${esc(title || R.name || 'Your set')}</b><span>3D replay · ${counted} rep${counted === 1 ? '' : 's'}</span></div>
+      <div class="rp-title"><b>${esc(title || R.name || 'Your set')}</b><span>3D replay · ${R.hold ? `${R.hold.seconds} s hold` : `${counted} rep${counted === 1 ? '' : 's'}`}</span></div>
       ${R.best ? `<button class="rp-best" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>Best rep</button>` : ''}</div>
     <div class="rp-rep" aria-live="polite"><div class="rp-rhead"><b class="rp-n num"></b><span class="rp-v"></span></div><div class="rp-st"></div></div>
     <div class="rp-bot">
-      <div class="rp-tl" role="slider" aria-label="Replay position" tabindex="0"><div class="rp-track">${reps.map((r, k) => `<button class="rp-tick ${verdict(r)[0]}${r.i === R.best ? ' best' : ''}" data-k="${k}" style="left:0" aria-label="${r.k ? `Rep ${r.k}` : 'Not counted'}: ${esc(verdict(r)[1])}"></button>`).join('')}<i class="rp-head"></i></div></div>
+      <div class="rp-tl" role="slider" aria-label="Replay position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0"><div class="rp-track">${reps.map((r, k) => `<button class="rp-tick ${verdict(r)[0]}${r.i === R.best ? ' best' : ''}" data-k="${k}" style="left:0" aria-label="${r.k ? `Rep ${r.k}` : 'Not counted'}: ${esc(verdict(r)[1])}"></button>`).join('')}<i class="rp-head"></i></div></div>
       <div class="rp-ctl">
         <button class="rp-play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14"/><path class="i-play" d="M7 4.5v15l12.5-7.5z"/></svg></button>
         <div class="rp-seg rp-speed" role="group" aria-label="Speed">${[[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(([v, l]) => `<button data-s="${v}" aria-pressed="${v === 1}">${l}</button>`).join('')}</div>
         <div class="rp-seg rp-view" role="group" aria-label="Camera">${[['cinema', 'Cinema'], ['phone', 'Phone'], ['side', 'Side'], ['front', 'Front'], ['top', 'Top']].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join('')}</div>
-        <div class="rp-tg"><button class="rp-trail" aria-pressed="false">Trails</button>${R.best && counted > 1 ? '<button class="rp-ghost" aria-pressed="false">vs best</button>' : ''}</div>
+        <div class="rp-tg"><button class="rp-trail" aria-pressed="false">Trails</button>${R.best && counted > 1 ? '<button class="rp-ghost" aria-pressed="false">vs best</button>' : ''}${clipOk() ? '<button class="rp-clip">Save clip</button>' : ''}</div>
       </div>
     </div>
     <p class="rp-hint">Drag to look around · pinch to zoom · double-tap for cinema</p>`;
-  document.body.append(el);
-  document.documentElement.classList.add('rp-open');
   const $ = s => el.querySelector(s);
-  let D;
   try { D = new Director(R, $('.rp-gl'), $('.rp-hud'), { body }); }
-  catch { el.innerHTML = '<div class="rp-fail"><p>3D replay needs a newer browser on this device.</p><button class="btn">Close</button></div>'; el.querySelector('button').onclick = () => close(); return { close }; }
+  catch { return fail('3D replay needs a newer browser on this device.'); }
   const span = () => { const [a, b] = D.window(); return [a, b]; };
   const ticks = [...el.querySelectorAll('.rp-tick')], headEl = $('.rp-head'), tl = $('.rp-tl');
   const placeTicks = () => { const [a, b] = span(); ticks.forEach(tk => { const r = reps[+tk.dataset.k], f = (r.tb - a) / (b - a); tk.style.left = (f * 100).toFixed(2) + '%'; tk.hidden = f < 0 || f > 1; tk.setAttribute('aria-current', D.focus === r ? 'true' : 'false'); }); };
   const setView = v => { D.view = v; el.querySelectorAll('.rp-view button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
   setView(D.view); placeTicks();
+  measure = () => {
+    const H = el.clientHeight || 1, W = el.clientWidth || 1, top = $('.rp-top').getBoundingClientRect().bottom - 12;
+    const card = W < H ? $('.rp-rep').getBoundingClientRect().bottom + 8 : 0, bot = $('.rp-bot').getBoundingClientRect().top + 24;
+    const a = Math.max(top, card), b = Math.max(a + 80, bot);
+    D.frame = { f: Math.max(0.3, (b - a) / H), c: ((a + b) / 2 - H / 2) / (H / 2) };
+  };
+  measure(); addEventListener('resize', measure); ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null; ro?.observe($('.rp-rep'));
   // rep card
   let shownRep;
   const repCard = () => {
     const r = D.rep || D.focus;
     if (r === shownRep) return; shownRep = r;
     const card = $('.rp-rep');
+    if (R.hold) {   // a hold: one card for the whole thing
+      const h = R.hold, vv = card.querySelector('.rp-v');
+      card.querySelector('.rp-n').textContent = `${h.seconds} second${h.seconds === 1 ? '' : 's'}`;
+      vv.className = 'rp-v ' + (h.breaks ? 'warn' : 'ok'); vv.textContent = h.breaks ? `Shape broke ${h.breaks} time${h.breaks > 1 ? 's' : ''}` : 'Held the shape the whole time';
+      card.querySelector('.rp-st').innerHTML = h.line ? `<span><b class="num">${h.line}°</b>body line (180° is straight)</span>` : '';
+      card.classList.add('on'); return;
+    }
     if (!r) { card.classList.remove('on'); return; }
     const [cls, txt] = verdict(r), st = [];
     if (r.rom != null) st.push(`<span><b class="num">${r.rom}°</b>range</span>`);
@@ -307,43 +351,76 @@ export async function openReplay(R = currentReplay(), { title = '', onClose } = 
   const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; };
   gl.addEventListener('pointerup', up); gl.addEventListener('pointercancel', up);
   gl.addEventListener('wheel', e => { e.preventDefault(); toFree(); D.free.dist = Math.max(D.fitDist * 0.35, Math.min(D.fitDist * 2.2, D.free.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
-  const key = e => {
-    if (e.key === 'Escape') close();
-    else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); setPlay(!D.playing); }
-  };
-  addEventListener('keydown', key);
   // loop
-  let raf = 0, last = performance.now(), alive = true;
+  let last = performance.now(), ariaRep;
   const frame = now => {
     if (!alive) return;
     raf = requestAnimationFrame(frame);
     if (document.hidden) { last = now; return; }
     const dt = (now - last) / 1000; last = now;
-    D.step(dt); D.draw(); D.gl.adapt(dt * 1000);
-    const [a, b] = span(); headEl.style.left = (Math.max(0, Math.min(1, (D.t - a) / (b - a))) * 100).toFixed(2) + '%';
+    D.step(dt); D.draw(); if (!clip) D.gl.adapt(dt * 1000); else clipFrame();
+    const [a, b] = span(), pc = Math.max(0, Math.min(1, (D.t - a) / (b - a))) * 100; headEl.style.left = pc.toFixed(2) + '%';
+    if (Math.abs(pc - (+tl.getAttribute('aria-valuenow'))) >= 5) tl.setAttribute('aria-valuenow', Math.round(pc));
     ticks.forEach(tk => tk.classList.toggle('now', reps[+tk.dataset.k] === D.rep));
     repCard();
+    if (ariaRep !== D.rep) { ariaRep = D.rep; tl.setAttribute('aria-valuetext', D.rep ? (D.rep.k ? `Rep ${D.rep.k} of ${counted}` : 'A rep that wasn\'t counted') : 'Between reps'); }
   };
   raf = requestAnimationFrame(frame);
   $('.rp-x').onclick = () => close();
-  function close() {
-    if (!alive && !el.isConnected) return; alive = false; cancelAnimationFrame(raf); removeEventListener('keydown', key);
-    D?.destroy(); el.classList.add('out'); document.documentElement.classList.remove('rp-open');
-    setTimeout(() => el.remove(), 260); onClose && onClose();
+  // ---- save clip: the best rep (or the hold), cinematic, 3D and labels together, with a small Lever mark ----
+  let clip = null, clipFile = null;
+  const clipBtn = $('.rp-clip');
+  function clipFrame() {
+    const { cv, x, W, H } = clip, g = D.gl.c, hud = $('.rp-hud');
+    x.drawImage(g, 0, 0, W, H); x.drawImage(hud, 0, 0, W, H);
+    x.fillStyle = 'rgba(10,17,28,0.55)'; x.fillRect(0, H - 64, W, 64);
+    x.font = '800 30px "Big Shoulders", "Arial Narrow", sans-serif'; x.fillStyle = '#edf1f6'; x.textBaseline = 'middle'; x.textAlign = 'left';
+    x.fillText((title || R.name || 'Lever').toUpperCase(), 22, H - 32);
+    x.textAlign = 'right'; x.fillStyle = '#f2552c'; x.fillText('LEVER', W - 22, H - 32);
+    if (D.t >= clip.end || performance.now() - clip.at > 14000) clip.rec.state === 'recording' && clip.rec.stop();
   }
+  clipBtn?.addEventListener('click', async () => {
+    if (clipFile) {   // second tap: share it (a fresh tap, which the share sheet needs)
+      try {
+        if (navigator.canShare?.({ files: [clipFile] })) await navigator.share({ files: [clipFile], title: clipFile.name });
+        else { const a = document.createElement('a'); a.href = URL.createObjectURL(clipFile); a.download = clipFile.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+      } catch {}
+      return;
+    }
+    if (clip) return;
+    const g = D.gl.c, W = Math.min(1080, Math.round(g.clientWidth * 2) & ~1), H = Math.round(W * g.clientHeight / g.clientWidth) & ~1;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+    const type = clipType(), stream = cv.captureStream(30), chunks = [];
+    let rec; try { rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6e6 }); } catch { clipBtn.remove(); return; }
+    // set the scene: best rep (or the current one / the hold), cinema camera, normal speed, from the top
+    const r = R.best ? reps[R.best - 1] : D.rep || reps[0] || null;
+    if (r) { D.focus = r; D.t = r.t0 - 300; placeTicks(); } else D.t = D.window()[0];
+    setView(reduced() ? 'side' : 'cinema'); D.speed = 1; setPlay(true); D.flash = []; D.lastRep = null;
+    const end = r ? r.t1 + 400 : Math.min(D.window()[1], D.t + 8000);
+    clip = { cv, x, W, H, rec, end, at: performance.now() };
+    clipBtn.textContent = 'Recording…'; clipBtn.disabled = true; el.classList.add('recording');
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop()); clip = null; el.classList.remove('recording');
+      const ext = type.includes('mp4') ? 'mp4' : 'webm', name = `lever-${(title || R.name || 'set').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${r ? 'best-rep' : 'hold'}.${ext}`;
+      clipFile = new File([new Blob(chunks, { type: type.split(';')[0] })], name, { type: type.split(';')[0] });
+      clipBtn.disabled = false; clipBtn.textContent = navigator.canShare?.({ files: [clipFile] }) ? 'Share clip' : 'Download clip'; clipBtn.classList.add('ready');
+    };
+    rec.start(250);
+  });
   if (typeof window !== 'undefined') window.__leverReplay = { D, close };
   return { close, director: D };
 }
 
 // ---------- small looping teaser for the set screen: the best rep, slow, cinematic ----------
-export async function mountTeaser(host, R = currentReplay(), { onOpen } = {}) {
-  if (!host || !R || !replaySupported() || !R.reps.length) return null;
+export async function mountTeaser(host, R = currentReplay(), { title = '', beforeOpen } = {}) {
+  if (!host || !R || !replaySupported() || !(R.reps.length || R.hold)) return null;
   let body; try { body = await loadBody(); } catch { return null; }
   if (!host.isConnected) return null;
-  host.innerHTML = `<canvas class="rp-tz-gl" aria-hidden="true"></canvas><span class="rp-tz-cta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Watch your set in 3D</span>${R.bestK ? `<span class="rp-tz-best">★ Best: rep ${R.bestK}</span>` : ''}`;
+  host.innerHTML = `<canvas class="rp-tz-gl" aria-hidden="true"></canvas><span class="rp-tz-cta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Watch your ${R.hold ? 'hold' : 'set'} in 3D</span>${R.bestK ? `<span class="rp-tz-best">★ Best: rep ${R.bestK}</span>` : ''}`;
   let D;
   try { D = new Director(R, host.querySelector('canvas'), null, { teaser: true, body }); } catch { host.hidden = true; return null; }
-  const best = R.best ? R.reps[R.best - 1] : R.reps[0]; D.focus = best; D.t = best.t0 - 300; D.view = reduced() ? 'side' : 'cinema'; D.speed = 0.6;
+  const best = R.best ? R.reps[R.best - 1] : R.reps[0] || null; D.focus = best; D.t = best ? best.t0 - 300 : D.window()[0]; D.view = reduced() ? 'side' : 'cinema'; D.speed = best ? 0.6 : 1;
   let raf = 0, last = performance.now(), alive = true, seen = true;
   const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); }) : null; io?.observe(host);
   const frame = now => {
@@ -354,7 +431,12 @@ export async function mountTeaser(host, R = currentReplay(), { onOpen } = {}) {
     D.step(dt); D.draw(); D.gl.adapt(dt * 1000 * 0.55);
   };
   raf = requestAnimationFrame(frame);
-  host.onclick = () => { onOpen ? onOpen() : openReplay(R); };
-  function stop() { alive = false; cancelAnimationFrame(raf); io?.disconnect(); D.destroy(); }
+  // opening the player hands the GPU over to it; the preview comes back when the player closes
+  host.onclick = async () => {
+    beforeOpen && beforeOpen(); stop();
+    const p = await openReplay(R, { title, onClose: () => { if (host.isConnected) mountTeaser(host, R, { title, beforeOpen }); } });
+    if (!p && host.isConnected) mountTeaser(host, R, { title, beforeOpen });
+  };
+  function stop() { if (!alive) return; alive = false; cancelAnimationFrame(raf); io?.disconnect(); D.destroy(); }
   return { stop };
 }

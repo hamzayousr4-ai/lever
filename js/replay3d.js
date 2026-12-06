@@ -19,7 +19,7 @@ export function parseBody(buf) {
   if (String.fromCharCode(...new Uint8Array(buf, 0, 4)) !== 'LVB1') throw new Error('not a body file');
   const jl = dv.getUint32(4, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, jl)));
   let o = 8 + jl; const n = meta.n, t = meta.t;
-  const pos = new Float32Array(buf, o, n * 3); o += n * 12;
+  const pos = new Uint16Array(buf, o, n * 3); o += n * 6; o += (4 - o % 4) % 4;   // over meta.q's box
   const nrm = new Int8Array(buf, o, n * 4); o += n * 4;
   const bi = new Uint8Array(buf, o, n * 4); o += n * 4;
   const bw = new Uint8Array(buf, o, n * 4); o += n * 4;
@@ -27,7 +27,7 @@ export function parseBody(buf) {
   let shorts = null;
   if (meta.shorts) {
     const m = meta.shorts.n, u = meta.shorts.t;
-    const sp = new Float32Array(buf, o, m * 3); o += m * 12;
+    const sp = new Uint16Array(buf, o, m * 3); o += m * 6; o += (4 - o % 4) % 4;
     const sn = new Int8Array(buf, o, m * 4); o += m * 4;
     const sbi = new Uint8Array(buf, o, m * 4); o += m * 4;
     const sbw = new Uint8Array(buf, o, m * 4); o += m * 4;
@@ -128,19 +128,20 @@ vec4 grade(vec3 col, float a){
 const SKIN_VS = `#version 300 es
 precision highp float;
 in vec3 aP; in vec4 aN; in vec4 aB; in vec4 aW; in vec4 aX;
-uniform vec4 uB[51]; uniform mat4 uVP; uniform float uMirror; uniform float uHeatB[17]; uniform vec2 uShorts;
+uniform vec4 uB[51]; uniform mat4 uVP; uniform float uMirror; uniform float uHeatB[17]; uniform vec2 uShorts; uniform vec3 uQ0, uQ1;
 out vec3 vW; out vec3 vN; out float vCav; out float vHeat; out float vShorts; out vec4 vX;
 void main(){
   vec4 r0 = vec4(0), r1 = vec4(0), r2 = vec4(0); float h = 0.0;
   for (int k = 0; k < 4; k++) { int b = int(aB[k]); float w = aW[k]; r0 += uB[b * 3] * w; r1 += uB[b * 3 + 1] * w; r2 += uB[b * 3 + 2] * w; h += uHeatB[b] * w; }
-  vec4 p = vec4(aP, 1.0);
+  vec3 rp = uQ0 + aP * (uQ1 - uQ0);            // positions come packed as 16-bit steps over the body's box
+  vec4 p = vec4(rp, 1.0);
   vec3 wp = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
   vec3 n = normalize(vec3(dot(r0.xyz, aN.xyz), dot(r1.xyz, aN.xyz), dot(r2.xyz, aN.xyz)));
   vHeat = h; vCav = aN.w; vX = aX;
   // shorts: from the waist to mid-thigh on the model at rest, not on the arms
   float arm = 0.0; for (int k = 0; k < 4; k++) { int b = int(aB[k]); if (b >= 5 && b <= 10) arm += aW[k]; }
   // skin well inside the shorts is hidden (the fabric covers it; this stops skin poking through in deep bends)
-  vShorts = step(uShorts.x + 0.02, aP.y) * step(aP.y, uShorts.y - 0.02) * step(arm, 0.5);
+  vShorts = step(uShorts.x + 0.015, rp.y) * step(rp.y, uShorts.y - 0.015) * step(arm, 0.5);
   if (uMirror > 0.5) { wp.y = -wp.y; n.y = -n.y; }
   vW = wp; vN = n;
   gl_Position = uVP * vec4(wp, 1.0);
@@ -166,7 +167,7 @@ void main(){
   if (uCloth < 0.5 && vShorts > 0.5 && uMode < 1.5) discard;
   vec3 rd = normalize(vW - uEye), n = normalize(vN);
   float cl = uCloth;
-  if (!gl_FrontFacing && !(cl > 0.5 && vX.z > 0.9)) n = -n;
+  if (!gl_FrontFacing) n = -n;
   if (uMode > 1.5) {   // ghost: hologram shell
     float fr = pow(1.0 - abs(dot(n, rd)), 2.2), sc = 0.75 + 0.25 * sin(vW.y * 160.0 - uTime * 6.0);
     oC = vec4(SKY * 1.5 * (0.15 + fr * 0.9) * sc, clamp((0.1 + fr * 0.8) * uGA, 0.0, 1.0)); return;
@@ -179,13 +180,16 @@ void main(){
   float sss = pow(clamp(1.0 - dif, 0.0, 1.0), 2.0) * 0.07;
   vec3 base = vec3(0.79, 0.81, 0.85);
   if (cl > 0.5) {
-    // shorts: matte navy fabric, ribbed waistband, a folded hem, soft folds
+    // shorts: matte navy fabric, a waistband with a seam, a folded hem, soft folds
     float t = vX.x, hemE = vX.z;
     base = vec3(0.085, 0.11, 0.16);
     base *= 0.92 + 0.08 * sin(vW.y * 90.0 + sin(vW.x * 40.0) * 2.0) * (0.4 + t);           // folds
-    if (t < 0.1) base *= 0.78 + 0.12 * step(0.5, fract(vW.x * 160.0 + vW.z * 160.0));     // waistband ribs
+    float tw = fwidth(t) * 1.2;
+    base *= mix(1.0, 0.8, 1.0 - smoothstep(0.1 - tw, 0.1 + tw, t));                          // waistband
+    base *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, tw * 1.5, abs(t - 0.112)));                // its seam
     base *= 1.0 - 0.15 * hemE;                                                                // hem fold, slightly shaded
-    if (!gl_FrontFacing && hemE < 0.9) base *= 0.35;                                         // inside of the shorts
+    if (hemE > 0.9) base *= 0.4;                                                             // the fold just inside the opening
+    else if (!gl_FrontFacing) base *= 0.35;                                                  // inside of the shorts
     oc = 1.0;
   }
   vec3 c = base * (dif * sh * vec3(1.0, 0.97, 0.92) * 1.55 + fill * vec3(0.10, 0.15, 0.24) * oc + sky * vec3(0.07, 0.09, 0.13) * oc + vec3(sss * 1.2, sss * 0.6, sss * 0.5));
@@ -256,6 +260,19 @@ export class ReplayRenderer {
     this.c = canvas; this.scale = scale; this.maxScale = maxScale; this.reflections = reflections;
     const gl = this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('webgl2');
+    this.body = body; this._init();
+    this.poser = new Poser(body.meta); this.groups = this.poser.groups; this.heatB = new Float32Array(17);
+    this.shorts = body.meta.shorts ? [body.meta.shorts.lo, body.meta.shorts.hi] : [-9, -9];
+    this.M = new Float32Array(17 * 12); this.MG = new Float32Array(17 * 12);
+    this.J = new Float32Array(NJ * 3); this.G = new Float32Array(NJ * 3); this.ga = 0; this.vis = 1; this.scan = 9; this.heat = [0, 0, 0];
+    this.eye = [0, 1, 3]; this.tgt = [0, 0.5, 0]; this.fov = 36; this.frameMs = []; this.good = 0; this.lost = false;
+    // phones drop the GPU's state when the app goes to the background: rebuild it when it comes back
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
+    canvas.addEventListener('webglcontextrestored', () => { try { this._init(); this.lost = false; } catch {} });
+  }
+  // GPU programs, buffers and depth maps (again after a lost context)
+  _init() {
+    const gl = this.gl, body = this.body;
     const prog = (vs, fs) => {
       const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
       const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
@@ -268,13 +285,13 @@ export class ReplayRenderer {
     this.P = { body: prog(SKIN_VS, BODY_FS), depth: prog(SKIN_VS, DEPTH_FS), floor: prog(FLOOR_VS, FLOOR_FS), bg: prog(BG_VS, BG_FS) };
     const buf = (data, loc, size, type, normd) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, type, normd, 0, 0); };
     this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
-    buf(body.pos, 0, 3, gl.FLOAT, false); buf(body.nrm, 1, 4, gl.BYTE, true); buf(body.bi, 2, 4, gl.UNSIGNED_BYTE, false); buf(body.bw, 3, 4, gl.UNSIGNED_BYTE, true);
+    buf(body.pos, 0, 3, gl.UNSIGNED_SHORT, true); buf(body.nrm, 1, 4, gl.BYTE, true); buf(body.bi, 2, 4, gl.UNSIGNED_BYTE, false); buf(body.bw, 3, 4, gl.UNSIGNED_BYTE, true);
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, body.idx, gl.STATIC_DRAW); this.nIdx = body.idx.length;
     gl.disableVertexAttribArray(4); gl.vertexAttrib4f(4, 0, 0, 0, 0);
     this.svao = null;
     if (body.shorts) {
       const S = body.shorts; this.svao = gl.createVertexArray(); gl.bindVertexArray(this.svao);
-      buf(S.pos, 0, 3, gl.FLOAT, false); buf(S.nrm, 1, 4, gl.BYTE, true); buf(S.bi, 2, 4, gl.UNSIGNED_BYTE, false); buf(S.bw, 3, 4, gl.UNSIGNED_BYTE, true); buf(S.aux, 4, 4, gl.UNSIGNED_BYTE, true);
+      buf(S.pos, 0, 3, gl.UNSIGNED_SHORT, true); buf(S.nrm, 1, 4, gl.BYTE, true); buf(S.bi, 2, 4, gl.UNSIGNED_BYTE, false); buf(S.bw, 3, 4, gl.UNSIGNED_BYTE, true); buf(S.aux, 4, 4, gl.UNSIGNED_BYTE, true);
       const sb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, S.idx, gl.STATIC_DRAW); this.nS = S.idx.length;
     }
     this.fvao = gl.createVertexArray(); gl.bindVertexArray(this.fvao); buf(new Float32Array([-30, -30, 30, -30, -30, 30, 30, 30]), 0, 2, gl.FLOAT, false);
@@ -293,13 +310,6 @@ export class ReplayRenderer {
       return { t, f, size };
     };
     this.sh = depthTarget(1024, true); this.ao = depthTarget(512, false);
-    this.poser = new Poser(body.meta); this.groups = this.poser.groups; this.heatB = new Float32Array(17);
-    const rj = body.meta.joints, hipY = (rj.lhip[1] + rj.rhip[1]) / 2, kneeY = (rj.lknee[1] + rj.rknee[1]) / 2;
-    this.shorts = body.meta.shorts ? [body.meta.shorts.lo, body.meta.shorts.hi] : [-9, -9];
-    this.M = new Float32Array(17 * 12); this.MG = new Float32Array(17 * 12);
-    this.J = new Float32Array(NJ * 3); this.G = new Float32Array(NJ * 3); this.ga = 0; this.vis = 1; this.scan = 9; this.heat = [0, 0, 0];
-    this.eye = [0, 1, 3]; this.tgt = [0, 0.5, 0]; this.fov = 36; this.frameMs = []; this.good = 0; this.lost = false;
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
   }
   setPose(J, vis = 1) { this.J.set(J); this.vis = vis; this.poser.matrices(this.J, this.M); }
   setGhost(G, a) { if (G) { this.G.set(G); this.poser.matrices(this.G, this.MG); } this.ga = G ? a : 0; }
@@ -324,7 +334,8 @@ export class ReplayRenderer {
     else if (mid < 18 && this.scale < this.maxScale && ++this.good >= 3) { this.scale = Math.min(this.maxScale, this.scale * 1.06); this.good = 0; }
   }
   drawBody(prog, M, shorts = true) {
-    const gl = this.gl; gl.uniform4fv(prog.u.uB, M);
+    const gl = this.gl, q = this.body.meta.q; gl.uniform4fv(prog.u.uB, M);
+    gl.uniform3fv(prog.u.uQ0, q[0]); gl.uniform3fv(prog.u.uQ1, q[1]);
     if (prog.u.uCloth) gl.uniform1f(prog.u.uCloth, 0);
     gl.bindVertexArray(this.vao); gl.drawElements(gl.TRIANGLES, this.nIdx, gl.UNSIGNED_SHORT, 0);
     if (shorts && this.svao) { if (prog.u.uCloth) gl.uniform1f(prog.u.uCloth, 1); gl.bindVertexArray(this.svao); gl.drawElements(gl.TRIANGLES, this.nS, gl.UNSIGNED_SHORT, 0); }

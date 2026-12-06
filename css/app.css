@@ -1082,12 +1082,21 @@ html.rp-open{overflow:hidden}
 .rp-tg{display:flex;gap:6px;margin-left:auto}
 .rp-tg button{min-height:38px;padding:0 12px;border-radius:999px;border:1.5px solid #ffffff26;background:none;font-weight:700;font-size:13px;color:#93a0b2}
 .rp-tg button[aria-pressed=true]{border-color:#8cd4ff;color:#8cd4ff;background:#8cd4ff14}
+.rp-tg .rp-clip.ready{border-color:#f2552c;background:#f2552c;color:#fff}
+.rp.recording .rp-bot,.rp.recording .rp-top>*:not(.rp-x){opacity:.35;pointer-events:none}
+.rp.recording .rp-clip{opacity:1}
 .rp-tg .rp-trail[aria-pressed=true]{border-color:#f2552c;color:#ff8a66;background:#f2552c14}
 .rp-hint{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 150px);text-align:center;font-size:13px;color:#93a0b2;opacity:0;pointer-events:none;animation:rp-hint 4.5s 2s ease both}
 .rp.touched .rp-hint{display:none}
 @keyframes rp-hint{10%,70%{opacity:.85}to{opacity:0}}
+.rp-load{position:absolute;inset:0;display:grid;place-content:center;color:#93a0b2;font-weight:600;animation:rp-pulse 1.2s ease-in-out infinite alternate}
+@keyframes rp-pulse{from{opacity:.45}}
 .rp-fail{position:absolute;inset:0;display:grid;place-content:center;gap:16px;text-align:center;padding:24px}
 @media (max-width:560px){.rp-seg button{padding:0 8px;font-size:13px}.rp-view button[data-v=front]{display:none}.rp-ctl{gap:8px}.rp-tg{margin-left:0}.rp-view button[data-v=top]{display:none}}
+/* a phone on its side: everything compact so the figure has room */
+@media (max-height:520px) and (orientation:landscape){.rp-top{padding:calc(env(safe-area-inset-top) + 6px) 16px 10px}.rp-title b{font-size:20px}.rp-x{width:38px;height:38px}.rp-best{min-height:34px}
+.rp-rep{top:calc(env(safe-area-inset-top) + 58px);max-width:260px}.rp-n{font-size:30px}.rp-v{font-size:12px}.rp-st{margin-top:4px;gap:12px}.rp-st b{font-size:18px}
+.rp-bot{padding-top:8px;gap:4px;grid-template-columns:1fr}.rp-tl{height:22px}.rp-play{width:40px;height:40px}.rp-seg button,.rp-tg button{min-height:32px;font-size:12px;padding:0 9px}.rp-hint{display:none}}
 @media (min-width:900px){.rp-rep{left:32px;top:110px}.rp-n{font-size:60px}.rp-bot{padding-left:32px;padding-right:32px}}
 /* teaser on the set screen */
 .rp-tz{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:var(--r);overflow:hidden;background:#0a111c;border:0;padding:0;margin-top:12px;cursor:pointer;color:#edf1f6;box-shadow:0 10px 30px -14px #0a111c}

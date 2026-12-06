@@ -26,7 +26,7 @@ const PAIR = { lhip: 'rhip', lsh: 'rsh', lel: 'rel', lwr: 'rwr', lhand: 'rhand',
 const PLANT = ['lhand', 'rhand', 'lwr', 'rwr', 'lknee', 'rknee', 'lheel', 'rheel', 'ltoe', 'rtoe'].map(n => I[n]);
 
 // ---------- recorder ----------
-const MAXF = 6000;               // ~5 minutes at 20 frames a second
+const MAXF = 9000;               // ~7 minutes at 20 frames a second (~8 MB, in memory only)
 const STRIDE = 33 * 3 + 33 + 33 * 2;
 const CH = 600;
 export class ReplayRecorder {
@@ -62,14 +62,37 @@ export class ReplayRecorder {
       for (let k = 0; k < 33; k++) { w.push({ x: a[o + k * 3], y: a[o + k * 3 + 1], z: a[o + k * 3 + 2] }); im.push({ x: a[o + 132 + k * 2], y: a[o + 132 + k * 2 + 1], visibility: a[o + 99 + k] }); }
       frames.push({ t: this.t[i], rot: this.rot[i], w, im });
     }
-    return { exId: this.exId, name: this.name, aspect: this.aspect, frames, marks: this.marks.slice() };
+    return { exId: this.exId, name: this.name, aspect: this.aspect, frames, marks: this.marks.slice(), hold: this.hold || null };
   }
 }
 
-// The last camera set's recording (in memory only). Its id lets the set screen check it's still this set's.
+// The last camera set's recording. Kept in memory, and on this device only (IndexedDB) so it survives the app
+// being reloaded mid-rest (iPhone often does that when you switch apps). Never uploaded. Its id lets the set
+// and rest screens check it's still this set's.
 let last = null;
-export const setLastReplay = r => { last = r; };
+export const setLastReplay = r => { last = r; saveRecording(r); };
 export const lastReplay = () => last;
+const IDB = () => new Promise((res, rej) => { try { const q = indexedDB.open('lever-replay', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); } catch (e) { rej(e); } });
+function saveRecording(r) {
+  if (!r || typeof indexedDB === 'undefined' || !r.chunks) return;
+  const n = r.n, data = { v: 1, exId: r.exId, name: r.name, aspect: r.aspect, n, t: r.t.slice(0, n), rot: r.rot.slice(0, n), ok: r.ok.slice(0, n),
+    chunks: r.chunks.slice(0, Math.ceil(n / CH)), marks: r.marks, analysis: r.analysis || [], id: r.id, hold: r.hold || null };
+  IDB().then(db => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(data, 'last'); tx.oncomplete = () => db.close(); }).catch(() => {});
+}
+// after a reload: bring back the recording with this id, if it's the one kept
+export async function restoreReplay(id) {
+  if (last && last.id === id) return last;
+  if (typeof indexedDB === 'undefined') return null;
+  try {
+    const db = await IDB();
+    const d = await new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get('last'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    db.close();
+    if (!d || d.id !== id) return null;
+    const r = new ReplayRecorder({ exId: d.exId, name: d.name });
+    r.n = d.n; r.t.set(d.t); r.rot.set(d.rot); r.ok.set(d.ok); r.chunks = d.chunks; r.marks = d.marks; r.analysis = d.analysis; r.id = d.id; r.hold = d.hold; r.aspect = d.aspect;
+    last = r; return r;
+  } catch { return null; }
+}
 
 // ---------- math ----------
 const v = (x = 0, y = 0, z = 0) => ({ x, y, z });
@@ -122,6 +145,11 @@ function hampel(x, ok, R = 3, floor = 0.03) {
 //  hands, feet and head are then estimated from the rest of the body)
 export function buildReplay(raw) {
   const fr = raw.frames, n = fr.length;
+  // the part of the recording that is the set (walking up to the phone and away again is left out of every
+  // measurement: framing, scale, proportions, the floor)
+  const evT = (raw.marks || []).filter(m => m.type !== 'side').map(m => m.t), isHold = !!raw.hold;
+  const coreA = evT.length ? Math.min(...evT) - 3500 : -Infinity, coreB = evT.length ? Math.max(...evT) + 1500 : Infinity;
+  const inCore = i => fr[i].t >= coreA && fr[i].t <= coreB;
   if (n < 10) return null;
   const T = fr.map(f => f.t), present = fr.map(f => !!f.w);
   const first = present.indexOf(true), lastI = present.lastIndexOf(true);
@@ -189,7 +217,7 @@ export function buildReplay(raw) {
     const SEG = [[11, 23], [12, 24], [23, 25], [24, 26], [25, 27], [26, 28], [11, 13], [12, 14], [13, 15], [14, 16]].filter(([a, b]) => okK[a] && okK[b]);
     const rs = [], hx = [], hy = [];
     for (let i = 0; i < n; i++) {
-      if (!present[i]) continue;
+      if (!present[i] || !inCore(i)) continue;
       let l3 = 0, l2 = 0;
       for (const [a, b] of SEG) { l3 += dist(a, i, i, b); l2 += Math.hypot((img[a].x[i] - img[b].x[i]) * aspU[i], img[a].y[i] - img[b].y[i]); }
       if (l2 > 0.05) rs.push(l3 / l2);
@@ -257,7 +285,7 @@ export function buildReplay(raw) {
     S.push(J);
   }
   // 4. constant bone lengths (median over the set, left and right made equal), rebuilt from the pelvis outwards
-  const L = BONES.map(([a, b]) => median(S.filter((_, i) => present[i]).map(J => len(sub(J[b], J[a])))));
+  const L = BONES.map(([a, b]) => median(S.filter((_, i) => present[i] && inCore(i)).map(J => len(sub(J[b], J[a])))) || median(S.filter((_, i) => present[i]).map(J => len(sub(J[b], J[a])))));
   const bi = new Map(BONES.map(([a, b], k) => [a + ':' + b, k]));
   for (const [l, r] of Object.entries(PAIR)) for (const [a, b] of BONES) {
     if (JN[b] !== l) continue;
@@ -281,7 +309,7 @@ export function buildReplay(raw) {
   // 5. gravity: fit a level floor through the points touching it (several at once: two feet, hands and feet)
   const C = []; // [dx, dy, dz] contact offsets from the frame's contact centroid
   for (let i = 0; i < n; i++) {
-    if (!present[i]) continue;
+    if (!present[i] || !inCore(i)) continue;
     const J = S[i], s = J.map((p, k) => p.y - JRAD[k]), lo = Math.min(...s);
     const c = J.map((p, k) => [p, s[k]]).filter(([, y]) => y < lo + 0.05);
     if (c.length < 2) continue;
@@ -363,29 +391,35 @@ export function buildReplay(raw) {
   const ox = hp(Float64Array.from(off, o => o.x)), oz = hp(Float64Array.from(off, o => o.z));
   S = S.map((J, i) => J.map(p => v(p.x + ox[i], p.y, p.z + oz[i])));
   // centre the whole set on the origin
-  const pel = S.filter((_, i) => present[i]).map(J => J[I.pelvis]);
+  const coreOk = S.some((_, i) => present[i] && inCore(i)), use = i => present[i] && (inCore(i) || !coreOk);
+  const pel = S.filter((_, i) => use(i)).map(J => J[I.pelvis]);
   const cx = median(pel.map(p => p.x)), cz = median(pel.map(p => p.z));
   S = S.map(J => J.map(p => v(p.x - cx, p.y, p.z - cz)));
 
   // body axes over the set: lateral (left → right) and the side the phone saw it from
-  const latA = norm(S.filter((_, i) => present[i]).reduce((t, J) => add(t, sub(add(J[I.rsh], J[I.rhip]), add(J[I.lsh], J[I.lhip]))), v()));
+  const latA = norm(S.filter((_, i) => use(i)).reduce((t, J) => add(t, sub(add(J[I.rsh], J[I.rhip]), add(J[I.lsh], J[I.lhip]))), v()));
   const camDir = norm(rot(G, v(0, 0, 1)));           // where the phone was, seen from the body
   const sideYaw = (() => { const s = dot(latA, camDir) >= 0 ? 1 : -1, d = mul(latA, s); return Math.atan2(d.x, d.z); })();
   const fwdA = norm(cross(v(0, 1, 0), latA));
+  // which way the head points, flat on the floor (for lying exercises the camera looks from the head end)
+  const hv = S.filter((_, i) => use(i)).reduce((t, J) => add(t, v(J[I.head].x - J[I.pelvis].x, 0, J[I.head].z - J[I.pelvis].z)), v());
+  const headYaw = Math.atan2(hv.x, hv.z);
   const camYaw = Math.atan2(camDir.x, camDir.z);
 
   // 8. primary joint angle per frame (both sides averaged) and the reps
   const ang = new Float32Array(n), height = new Float32Array(n), knee = new Float32Array(n);
-  const jn = prof?.joint?.map(x => ({ shoulder: 'sh', elbow: 'el', wrist: 'wr', hip: 'hip', knee: 'knee', ankle: 'ank' })[x]);
+  // holds: the body line (shoulder, hip, ankle) is the angle shown
+  const jn = isHold ? ['sh', 'hip', 'ank'] : prof?.joint?.map(x => ({ shoulder: 'sh', elbow: 'el', wrist: 'wr', hip: 'hip', knee: 'knee', ankle: 'ank' })[x]);
   for (let i = 0; i < n; i++) {
     const J = S[i]; height[i] = J[I.pelvis].y; knee[i] = (angle3(J[I.lhip], J[I.lknee], J[I.lank]) + angle3(J[I.rhip], J[I.rknee], J[I.rank])) / 2;
-    if (jn && prof.signal !== 'height') ang[i] = (angle3(J[I['l' + jn[0]]], J[I['l' + jn[1]]], J[I['l' + jn[2]]]) + angle3(J[I['r' + jn[0]]], J[I['r' + jn[1]]], J[I['r' + jn[2]]])) / 2;
+    if (jn && (isHold || prof.signal !== 'height')) ang[i] = (angle3(J[I['l' + jn[0]]], J[I['l' + jn[1]]], J[I['l' + jn[2]]]) + angle3(J[I['r' + jn[0]]], J[I['r' + jn[1]]], J[I['r' + jn[2]]])) / 2;
   }
-  const flex = prof?.dir !== 'extend', useH = !jn || prof?.signal === 'height';
+  const flex = isHold ? false : prof?.dir !== 'extend', useH = !jn || (!isHold && prof?.signal === 'height');
   const sig2 = useH ? height : ang;
   const ti = t => { let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] < t) lo = m + 1; else hi = m; } return lo; };
   const marks = (raw.marks || []).slice().sort((a, b) => a.t - b.t);
-  const ev = marks.filter(m => m.type === 'rep' || m.type === 'partial' || m.type === 'wrong');
+  // events after the recording ran out (a very long set) can't be shown
+  const ev = marks.filter(m => (m.type === 'rep' || m.type === 'partial' || m.type === 'wrong') && m.t <= T[lastI] + 250);
   const gaps = ev.slice(1).map((m, k) => m.t - ev[k].t).filter(d => d > 300 && d < 8000);
   const typ = median(gaps) || 2200;
   const reps = [];
@@ -414,7 +448,8 @@ export function buildReplay(raw) {
       air: useH ? (a2 => a2 >= 0.04 ? Math.round(a2 * 100) : null)(Math.max(...Array.from(lift.subarray(i0, b + 1)))) : null });
     prevT = m.t;
   }
-  let kc = 0; reps.forEach((r, k) => { r.i = k + 1; r.k = r.type === 'rep' ? ++kc : null; });
+  // numbered like the counter: counted reps 1, 2, 3… (starting again for the second side)
+  let kc = 0, sd = null; reps.forEach((r, k) => { r.i = k + 1; if (r.side !== sd) { sd = r.side; kc = 0; } r.k = r.type === 'rep' ? ++kc : null; });
   // stats from the movement analysis (one entry per counted rep, in order)
   const an = raw.analysis || [];
   reps.filter(r => r.type === 'rep').forEach((r, k) => { const s = an[k]; if (s && s.seen) Object.assign(r, { lower: s.lower ?? null, lift: s.lift ?? null, line: s.line ?? null, sag: !!s.sag, lr: s.lr ?? null }); });
@@ -427,12 +462,18 @@ export function buildReplay(raw) {
   const J = new Float32Array(n * NJ * 3);
   S.forEach((F, i) => F.forEach((p, k) => { const o = (i * NJ + k) * 3; J[o] = p.x; J[o + 1] = p.y; J[o + 2] = p.z; }));
   let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
-  for (let i = 0; i < n; i++) if (shown[i]) for (const p of S[i]) { mn = [Math.min(mn[0], p.x), Math.min(mn[1], p.y), Math.min(mn[2], p.z)]; mx = [Math.max(mx[0], p.x), Math.max(mx[1], p.y), Math.max(mx[2], p.z)]; }
+  // framing: what's played (the reps, a moment either side), not the walk to and from the phone
+  // a hold plays from getting into position to the end of the hold
+  const ins = marks.filter(m => m.type === 'in'), outs = marks.filter(m => m.type === 'out' || m.type === 'end');
+  const span = isHold && ins.length ? [Math.max(T[first], ins[0].t - 900), Math.min(T[lastI], (outs.length ? outs[outs.length - 1].t : T[lastI]) + 700)] : null;
+  const pbA = reps.length ? reps[0].t0 - 700 : span ? span[0] : -Infinity, pbB = reps.length ? reps[reps.length - 1].t1 + 800 : span ? span[1] : Infinity;
+  for (let i = 0; i < n; i++) if (shown[i] && T[i] >= pbA && T[i] <= pbB) for (const p of S[i]) { mn = [Math.min(mn[0], p.x), Math.min(mn[1], p.y), Math.min(mn[2], p.z)]; mx = [Math.max(mx[0], p.x), Math.max(mx[1], p.y), Math.max(mx[2], p.z)]; }
+  if (mn[0] > 1e8) for (let i = 0; i < n; i++) if (shown[i]) for (const p of S[i]) { mn = [Math.min(mn[0], p.x), Math.min(mn[1], p.y), Math.min(mn[2], p.z)]; mx = [Math.max(mx[0], p.x), Math.max(mx[1], p.y), Math.max(mx[2], p.z)]; }
   return {
-    exId: raw.exId, name: raw.name || '', key, flex, joint: jn, jointName: prof?.name || '', useH,
+    exId: raw.exId, name: raw.name || '', key, flex, joint: jn, jointName: isHold ? 'body line' : prof?.name || '', useH, hold: isHold ? { ...raw.hold, line: span ? Math.round(median(Array.from(ang).filter((_, i) => T[i] >= span[0] + 900 && T[i] <= span[1] - 700 && present[i])) || 0) : null } : null, span,
     n, t: Float64Array.from(T), J, shown: Uint8Array.from(shown, b => b ? 1 : 0), ang, height,
     t0: T[first], t1: T[lastI], reps, swaps, dropped, best: best ? best.i : null, bestK: best ? best.k : null, bones: L, full, tilt: Math.round(tilt),
-    bounds: { min: mn, max: mx }, sideYaw, camYaw, fwd: [fwdA.x, fwdA.y, fwdA.z], lat: [latA.x, latA.y, latA.z],
+    bounds: { min: mn, max: mx }, sideYaw, camYaw, headYaw, fwd: [fwdA.x, fwdA.y, fwdA.z], lat: [latA.x, latA.y, latA.z],
   };
 }
 

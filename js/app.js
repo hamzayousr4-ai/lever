@@ -7,7 +7,7 @@ import * as store from './store.js';
 import * as voice from './voice.js';
 import * as L from './lines.js';
 import { cameraSupported, canCount, canHold, openCounter, openHold } from './camera.js';
-import { lastReplay } from './replay-data.js';
+import { restoreReplay } from './replay-data.js';
 import * as pwa from './pwa.js';
 import * as H from './hooks.js';
 
@@ -40,17 +40,17 @@ const HICO = {
 };
 const hsvg = (k, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${HICO[k]}</svg>`;
 const camOn = () => { try { return cameraSupported(); } catch { return false; } };
-// Post-set 3D replay: a looping preview of the best rep (tap for the full player). The recording only lives in
-// memory, so it's offered for the set it came from until the next camera set or a reload.
-const hasReplay = rid => !!rid && lastReplay()?.id === rid;
-const replaySlot = (rid, label = 'Watch your set in 3D') => hasReplay(rid) ? `<button class="rp-tz" id="rp-tz" data-rid="${rid}" aria-label="${label}"></button>` : '';
+// Post-set 3D replay: a looping preview of the best rep (tap for the full player). The recording is kept on this
+// device only (memory, plus IndexedDB so a reload mid-rest doesn't lose it); it's offered for the set it came
+// from until the next camera set replaces it.
+const replaySlot = (rid, label = 'Watch your set in 3D') => rid && camOn() ? `<button class="rp-tz" id="rp-tz" data-rid="${rid}" aria-label="${label}"></button>` : '';
 function mountReplay(title) {
   const host = document.getElementById('rp-tz'); if (!host) return;
-  import('./replay.js').then(m => {
+  const rid = +host.dataset.rid;
+  Promise.all([import('./replay.js'), restoreReplay(rid)]).then(([m, rec]) => {
     if (!host.isConnected) return;
-    if (!m.replaySupported()) { host.remove(); return; }
-    const open = () => { voice.stop(); m.openReplay(m.currentReplay(), { title }); };
-    return m.mountTeaser(host, m.currentReplay(), { onOpen: open }).then(t => { if (!t) host.remove(); });
+    if (!rec || !m.replaySupported()) { host.remove(); return; }
+    return m.mountTeaser(host, m.currentReplay(), { title, beforeOpen: () => voice.stop() }).then(t => { if (!t) host.remove(); });
   }).catch(() => host.remove());
 }
 // Challenges must match on every device (the parent view included), so the athlete's phone records whether it has a camera.
@@ -521,7 +521,7 @@ function pSet() {
         const res = await openHold({ exId: info.id, name: e.name + (e.uni ? (a.side1 == null ? ' · left side' : ' · right side') : ''), seconds: info.target, beep: voice.beep, say: t => voice.say(t), train: true, calib: info.kind === 'calib' });
         if (!res) return;
         // only seconds spent in position count; every break in the shape costs a point of form
-        a.cam = { hold: true, reps: res.seconds, breaks: res.breaks, shallow: 0, line: 0, partials: 0, wrong: 0, tech: res.breaks === 0 ? 5 : res.breaks === 1 ? 4 : 3 };
+        a.cam = { hold: true, reps: res.seconds, breaks: res.breaks, shallow: 0, line: 0, partials: 0, wrong: 0, tech: res.breaks === 0 ? 5 : res.breaks === 1 ? 4 : 3, rid: res.rid || null };
         logSet(res.seconds);
       });
     } else $('#stop').onclick = () => logSet(Math.max(0, Math.round((Date.now() - a.holdStart) / 1000)));
@@ -533,7 +533,7 @@ function pSet() {
     ${lrUi ? `<div class="lr">${['l', 'r'].map(s => `<div><span>${s === 'l' ? 'Left' : 'Right'}</span><div class="stepper sm"><button id="m${s}" aria-label="One fewer, ${s === 'l' ? 'left' : 'right'}">−</button><div class="num" id="v${s}">${dg(a['v' + s])}</div><button id="p${s}" aria-label="One more, ${s === 'l' ? 'left' : 'right'}">+</button></div></div>`).join('')}</div><p class="tiny mut" style="text-align:center">Start with your weaker side. Targets follow the weaker side.</p>`
     : `<div class="stepper"><button id="m" aria-label="One fewer">−</button><div class="big num" id="rv">${dg(a.val)}</div><button id="p" aria-label="One more">+</button></div>`}
     <p class="cue" style="text-align:center">${esc(cue)}</p>
-    ${a.cam ? `<div class="dec camres"><b>Camera count: ${a.cam.reps} rep${a.cam.reps === 1 ? '' : 's'}${a.cam.l != null && a.cam.r != null ? ` (left ${a.cam.l}, right ${a.cam.r})` : ''}</b><span class="small">${a.cam.shallow ? `${a.cam.shallow} not deep enough · ` : ''}${a.cam.line ? `${a.cam.line} with hips out of line · ` : ''}${a.cam.partials ? `${a.cam.partials} half rep${a.cam.partials > 1 ? 's' : ''} not counted · ` : ''}${a.cam.wrong ? `${a.cam.wrong} not counted, wrong variation · ` : ''}${a.cam.variant ? `${a.cam.variant} counted with a form reminder${VARIANTS[info.id]?.cue ? ` (${esc(VARIANTS[info.id].cue.toLowerCase())})` : ''} · ` : ''}${!a.cam.shallow && !a.cam.line && !a.cam.partials && !a.cam.wrong && !a.cam.variant ? 'Every rep hit full depth. ' : ''}Adjust the numbers above if it missed anything.</span>${(a.cam.bio?.notes || []).filter(n => NOTES[n.id]).map(n => `<span class="small camnote">${esc(NOTES[n.id])}</span>`).join('')}</div>${replaySlot(a.cam.bio?.rid)}` : ''}`,
+    ${a.cam ? `<div class="dec camres"><b>Camera count: ${a.cam.reps} rep${a.cam.reps === 1 ? '' : 's'}${a.cam.l != null && a.cam.r != null ? ` (left ${a.cam.l}, right ${a.cam.r})` : ''}</b><span class="small">${a.cam.shallow ? `${a.cam.shallow} not deep enough · ` : ''}${a.cam.line ? `${a.cam.line} with hips out of line · ` : ''}${a.cam.partials ? `${a.cam.partials} half rep${a.cam.partials > 1 ? 's' : ''} not counted · ` : ''}${a.cam.wrong ? `${a.cam.wrong} not counted, wrong variation · ` : ''}${a.cam.variant ? `${a.cam.variant} counted with a form reminder${VARIANTS[info.id]?.cue ? ` (${esc(VARIANTS[info.id].cue.toLowerCase())})` : ''} · ` : ''}${!a.cam.shallow && !a.cam.line && !a.cam.partials && !a.cam.wrong && !a.cam.variant ? 'Every rep hit full depth. ' : ''}Adjust the numbers above if it missed anything.</span>${(a.cam.bio?.notes || []).filter(n => NOTES[n.id]).map(n => `<span class="small camnote">${esc(NOTES[n.id])}</span>`).join('')}</div>${replaySlot(a.cam.bio?.rid ?? a.cam.rid)}` : ''}`,
     `${cameraSupported() && canCount(info.id) && info.kind !== 'trial' ? `<button class="btn wide" id="cam" style="min-height:52px">${a.cam ? 'Recount with camera' : 'Count reps with camera'}</button>` : ''}<button class="btn pri wide" id="done" style="min-height:64px;font-size:20px">Log set</button>`);
   mountReplay(e.name);
   $('#cam')?.addEventListener('click', async () => {
@@ -615,7 +615,7 @@ function pRest() {
   shell(`<p class="eyebrow">Rest · next: ${nx !== it ? esc(EX[nx.id].name) + ', ' : ''}set ${nx.log.length + 1} of ${nx.sets}</p>
     <div class="ring"><svg viewBox="0 0 220 220"><circle class="tr" cx="110" cy="110" r="100"/><circle class="fg" id="rg" cx="110" cy="110" r="100" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - left / it.rest)}"/></svg><div class="c"><div class="big num" id="rt" class="tbig">${dg(left)}</div><span class="mut">seconds</span></div></div>
     <p class="cue" style="text-align:center">${esc(EX[it.id].cues[(it.log.length + 1) % EX[it.id].cues.length])}</p>
-    <p class="small mut" style="text-align:center">Last set: ${it.log[it.log.length - 1].v}${EX[it.id].type === 'hold' ? ' s' : ' reps'} · target ${it.target}</p>${replaySlot(it.log[it.log.length - 1].cam?.bio?.rid, 'Watch your last set in 3D')}`,
+    <p class="small mut" style="text-align:center">Last set: ${it.log[it.log.length - 1].v}${EX[it.id].type === 'hold' ? ' s' : ' reps'} · target ${it.target}</p>${replaySlot(it.log[it.log.length - 1].cam?.bio?.rid ?? it.log[it.log.length - 1].cam?.rid, 'Watch your last set in 3D')}`,
     `<div class="row"><button class="btn grow" id="plus">+15 s</button><button class="btn pri grow" id="skip">Start next set</button></div><button class="btn ghost wide" id="undo">Fix last set (${it.log[it.log.length - 1].v}${EX[it.id].type === 'hold' ? ' s' : ' reps'})</button>`);
   $('#plus').onclick = () => { a.restEnd += 15000; save(); };
   $('#undo').onclick = () => { const l = it.log.pop(); a.val = l.v; a.vl = l.l ?? l.v; a.vr = l.r ?? l.v; a.side1 = null; if (l.calib) it.target = l.target0 ?? it.target; a.phase = 'set'; a.holdStart = null; save(); voice.stop(); renderPlayer(); toast('Last set removed — log it again'); voice.say('Last set removed. Log it again.'); };

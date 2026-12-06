@@ -285,8 +285,14 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     const video = wrap.querySelector('video'), canvas = wrap.querySelector('canvas'), cx = canvas.getContext('2d');
     const countEl = wrap.querySelector('.cam-count b'), cueEl = wrap.querySelector('.cam-cue');
     wrap.querySelector('.cam-name').textContent = name;
-    let facing = 'user', stream = null, raf = 0, stopped = false, lastTs = -1, held = 0, lastOk = 0, startedAt = 0, best = 0, done = false, lastSay = 0, breaks = 0, prevTs = 0, wasOk = false;
-    const finish = (secs, passed) => { if (done) return; done = true; stop(); resolve({ seconds: Math.floor(secs), passed, breaks }); };
+    let facing = 'user', stream = null, raf = 0, stopped = false, lastTs = -1, held = 0, lastOk = 0, startedAt = 0, best = 0, done = false, lastSay = 0, breaks = 0, prevTs = 0, wasOk = false, inPos = false;
+    // 3D replay of the hold (in memory and on this device only)
+    const replay = new ReplayRecorder({ exId, name });
+    const keep = secs => {
+      if (replay.duration < 2 || !replay.marks.some(m => m.type === 'in')) return null;
+      replay.mark(performance.now(), 'end'); replay.hold = { seconds: Math.floor(secs), breaks }; replay.analysis = []; replay.id = Date.now(); setLastReplay(replay); return replay.id;
+    };
+    const finish = (secs, passed) => { if (done) return; done = true; stop(); resolve({ seconds: Math.floor(secs), passed, breaks, rid: keep(secs) }); };
     let rot = getRot(); const stage = wrap.querySelector('.cam-stage');
     const lock = new PersonLock(); let setup = null;
     const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
@@ -313,6 +319,8 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       const asp = video.videoWidth / video.videoHeight || 4 / 3, up = lm && uprightPose(lm, null, asp, rot);
       const g = up && geom(up.lm, up.aspect);
       const ok = !!(g && H.ok(g));
+      replay.frame(ts, lm, wl, rot, asp);
+      if (ok !== inPos) { inPos = ok; replay.mark(ts, ok ? 'in' : 'out'); }
       if (ok || startedAt) setup.finish(); else setup.update(ts, lm, wl, asp, rot);
       if (train) {
         const dt = prevTs ? Math.min(0.25, (ts - prevTs) / 1000) : 0; prevTs = ts;
@@ -331,7 +339,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       const sec = Math.floor(held); show(sec);
       if (ok) { cue(sec >= seconds - 5 ? 'Almost there — hold it!' : 'Holding — keep the shape'); if (sec > 0 && sec % 5 === 0 && ts - lastSay > 1500 && sec < seconds) { beep && beep(660, 60); lastSay = ts; } }
       else if (!startedAt) cue(g ? H.cue : 'Step back so your whole body is in view');
-      if (!done && held >= seconds) { done = true; beep && beep(988, 220); cue('Proven!', true); setTimeout(() => { stop(); resolve({ seconds: Math.floor(held), passed: true }); }, 900); }
+      if (!done && held >= seconds) { done = true; beep && beep(988, 220); cue('Proven!', true); setTimeout(() => { stop(); resolve({ seconds: Math.floor(held), passed: true, rid: keep(held) }); }, 900); }
     }
     function draw(lm) {
       const w = canvas.width = canvas.clientWidth * devicePixelRatio, h = canvas.height = canvas.clientHeight * devicePixelRatio;
@@ -346,7 +354,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       if (e.target.closest('.cam-flip')) { facing = facing === 'user' ? 'environment' : 'user'; start(); return; }
       if (e.target.closest('.cam-rot')) { rot = (rot + 90) % 360; setRot(rot); onResize(); cue('Picture turned. Tap again until you\'re upright.'); return; }
       if (act === 'cancel') { stop(); resolve(null); }
-      if (act === 'fail') { if (train) finish(held, true); else { stop(); resolve({ seconds: Math.floor(Math.max(best, held)), passed: false }); } }
+      if (act === 'fail') { if (train) finish(held, true); else { const sec = Math.max(best, held); stop(); resolve({ seconds: Math.floor(sec), passed: false, rid: keep(sec) }); } }
     });
     start();
   });

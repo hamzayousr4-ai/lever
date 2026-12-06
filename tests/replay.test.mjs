@@ -118,3 +118,32 @@ console.log('replay: ok');
     assert.ok(jumpB < jumpA * 1.5 + 0.03, `${key}: no jerks from glitches`);
   }
 }
+
+// Holds: replayed from getting into position to the end, with the body line as the angle shown
+{
+  const [name, clip] = Object.entries(F.clips).find(([, c]) => c.ex.startsWith('HOLD:'));
+  const rr = new ReplayRecorder({ exId: clip.ex.slice(5) }), fs = [];
+  for (const fr of clip.frames) {
+    if (fr.length === 1) { rr.frame(fr[0], null, null); continue; }
+    fs.push(fr[0]);
+    rr.frame(fr[0], full(fr[1]).map(p => p ? { x: p[0], y: p[1], visibility: p[2] } : { x: 0, y: 0, visibility: 0 }), full(fr[2]).map(p => p ? { x: p[0], y: p[1], z: p[2] } : { x: NaN, y: NaN, z: NaN }), 0, clip.aspect);
+  }
+  rr.mark(fs[5], 'in'); rr.mark(fs[fs.length - 3], 'end'); rr.hold = { seconds: 30, breaks: 0 };
+  const R = buildReplay(rr.raw());
+  assert.ok(R && R.hold && R.span && R.reps.length === 0, 'hold replay built');
+  assert.ok(R.J.every(Number.isFinite), 'hold: no NaN');
+  assert.ok(R.hold.line > 120 && R.hold.line <= 180, `hold: body line ${R.hold.line}°`);
+  console.log(`hold ${name.slice(0, 30)}: body line ${R.hold.line}°`);
+}
+
+// One side at a time (lunges, single-leg bridges): rep numbers start again on the second side, like the counter
+{
+  const [, clip] = Object.entries(F.clips).find(([n]) => n.includes('0514_squat'));
+  const { rr } = recordClip(clip);
+  const reps = rr.marks.filter(m => m.type === 'rep'), half = Math.floor(reps.length / 2), sw = (reps[half - 1].t + reps[half].t) / 2;
+  rr.marks = rr.marks.map(m => ({ ...m, side: m.t < sw ? 'left' : 'right' })).concat([{ t: sw, type: 'side', side: 'right' }]).sort((a, b) => a.t - b.t);
+  const R = buildReplay(rr.raw()), right = R.reps.filter(r => r.side === 'right' && r.type === 'rep');
+  assert.equal(right[0].k, 1, 'second side starts at rep 1');
+  assert.equal(R.reps.filter(r => r.side === 'left' && r.type === 'rep').at(-1).k, half, 'first side counts its own reps');
+  console.log(`one side at a time: left ${half} reps, right ${right.length} reps, numbered per side`);
+}

@@ -54,20 +54,36 @@ async def main():
         await pg.click('#rp-tz'); await pg.wait_for_selector('.rp .rp-gl'); await pg.wait_for_timeout(5000)
         await pg.screenshot(path=f'{SHOTS}/replay-player.png')
         assert await pg.locator('.rp-tick').count() >= 8, 'rep ticks on the timeline'
-        assert 'on' in (await pg.get_attribute('.rp-rep', 'class')), 'rep card showing'
+        await pg.wait_for_selector('.rp-rep.on', timeout=20000)   # rep card showing
         await pg.click('.rp-best'); await pg.click('.rp-ghost'); await pg.click('.rp-view button[data-v="side"]'); await pg.click('.rp-speed button[data-s="0.25"]')
         await pg.wait_for_timeout(2500); await pg.screenshot(path=f'{SHOTS}/replay-best.png')
         box = await pg.locator('.rp-hud').bounding_box()
         await pg.mouse.move(box['x'] + 200, box['y'] + 400); await pg.mouse.down(); await pg.mouse.move(box['x'] + 80, box['y'] + 360, steps=8); await pg.mouse.up()
         await pg.wait_for_timeout(800)
         assert await pg.get_attribute('.rp-view button[data-v="side"]', 'aria-pressed') == 'false', 'dragging takes the camera'
+        # save a clip of the best rep (webm in Chrome, mp4 on iPhone)
+        if await pg.locator('.rp-clip').count():
+            await pg.click('.rp-clip')
+            await pg.wait_for_function("document.querySelector('.rp-clip') && /Share|Download/.test(document.querySelector('.rp-clip').textContent)", timeout=120000)
+            print('clip:', await pg.text_content('.rp-clip'))
         await pg.click('.rp-x'); await pg.wait_for_timeout(500)
         assert await pg.locator('.rp').count() == 0, 'player closes'
+        # the preview comes back after the player closes; a double tap opens only one player
+        await pg.wait_for_selector('#rp-tz canvas', timeout=15000)
+        await pg.dblclick('#rp-tz'); await pg.wait_for_timeout(2500)
+        assert await pg.locator('.rp:not(.out)').count() == 1, 'one player at a time'
+        await pg.click('.rp-x'); await pg.wait_for_timeout(500)
         await pg.click('#done'); await pg.wait_for_timeout(300)
         ph = await pg.evaluate('window.__lever.state.active.phase')
         if ph == 'rest':
             await pg.wait_for_selector('#rp-tz canvas', timeout=15000); await pg.wait_for_timeout(1500)
             await pg.screenshot(path=f'{SHOTS}/replay-rest.png'); print('rest: replay offered')
+            # iPhone often reloads the app while you're away: the replay is kept on the phone and comes back
+            await pg.reload(); await pg.wait_for_timeout(2000)
+            await pg.get_by_text('Resume session').click(); await pg.wait_for_timeout(1500)
+            await pg.screenshot(path=f'{SHOTS}/replay-reload.png')
+            print('after reload:', await pg.evaluate("(() => { const S = window.__lever.state, a = S.active; const it = a.sess && a.sess.items[a.i]; return JSON.stringify([a.phase, !!document.getElementById('rp-tz'), it && it.log && it.log.at(-1)]).slice(0, 400); })()"))
+            await pg.wait_for_selector('#rp-tz canvas', timeout=20000); print('after reload: replay still offered')
         print('errors:', errs or 'none')
         assert not errs
         await b.close()
