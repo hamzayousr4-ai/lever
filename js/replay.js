@@ -37,9 +37,12 @@ class Director {
     this.R = R; this.teaser = teaser; this.hud = hud; this.ctx = hud?.getContext('2d');
     this.gl = new ReplayRenderer(canvas, { scale: teaser ? 0.75 : 0.9, maxScale: 1, reflections: true, body });
     this.P = new Float32Array(NJ * 3); this.Q = new Float32Array(NJ * 3); this.tmp = new Float32Array(NJ * 3);
+    // fit the body to this person's proportions once, from poses across the set
+    const samples = []; for (let k = 0; k < 80; k++) { const t = R.t0 + (R.t1 - R.t0) * k / 79, Pk = new Float32Array(NJ * 3); if (poseAt(R, t, Pk) > 0.5) samples.push(Pk); }
+    if (samples.length) this.gl.poser.fit(samples);
     const reps = R.reps; this.reps = reps;
     this.t = reps.length ? Math.max(R.t0, reps[0].t0 - 500) : R.t0;
-    this.playing = true; this.speed = 1; this.view = reduced() ? 'side' : 'cinema'; this.trails = !teaser; this.ghost = false; this.focus = null;
+    this.playing = true; this.speed = 1; this.view = reduced() ? 'side' : 'cinema'; this.trails = false; this.ghost = false; this.focus = null;
     const b = R.bounds, cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2;
     const rad = Math.max(0.6, Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) / 2);
     this.home = { x: cx, y: Math.min(1.0, (b.min[1] + b.max[1]) / 2), z: cz, rad };
@@ -109,16 +112,17 @@ class Director {
     const px = P[I.pelvis * 3], py = P[I.pelvis * 3 + 1], pz = P[I.pelvis * 3 + 2];
     let yaw, pitch, dist, ty = h.y * 0.6 + Math.min(py, 1.1) * 0.4;
     const sw = this.sweep(this.t), side = R.sideYaw, wob = Math.sin(this.clock * 0.21);
-    const front = side + Math.PI / 2 * (Math.sign(Math.sin(R.camYaw - side)) || 1);
+    const toward = Math.sign(Math.sin(R.camYaw - side)) || 1, front = side + Math.PI / 2 * toward;
     // distance that fits the whole set in the frame, whatever the screen's shape (a phone held upright is narrow)
     const fit = (y, p) => this.fit(y, p, ty);
     switch (this.view) {
+      case 'phone': yaw = R.camYaw; pitch = 0.08; dist = fit(yaw, pitch); break;   // where the phone stood
       case 'side': yaw = side; pitch = 0.12; dist = fit(yaw, pitch); break;
       case 'front': yaw = front; pitch = 0.16; dist = fit(yaw, pitch); break;
       case 'top': yaw = side + 0.001; pitch = 1.3; ty = 0.2; dist = fit(yaw, pitch); break;
       case 'free': yaw = this.free.yaw; pitch = this.free.pitch; dist = this.free.dist; break;
       default: // cinema: a slow drift around a three-quarter view; it swings and leans in at each rep's bottom
-        yaw = side + 0.5 + wob * 0.28 + sw * 0.55 * (this.reps.indexOf(this.rep) % 2 ? -1 : 1);
+        yaw = side + toward * (0.55 + wob * 0.22) + sw * 0.4 * (this.reps.indexOf(this.rep) % 2 ? -1 : 1);
         pitch = 0.2 + 0.08 * Math.sin(this.clock * 0.13) - sw * 0.1;
         dist = fit(yaw, pitch) * (1 - sw * 0.1);
     }
@@ -139,9 +143,9 @@ class Director {
     let need = 0.5;
     for (const X of [b.min[0], b.max[0]]) for (const Y of [b.min[1], b.max[1]]) for (const Z of [b.min[2], b.max[2]]) {
       const d = [X - h.x, Y - ty, Z - h.z], x = Math.abs(d[0] * r[0] + d[2] * r[2]), y = Math.abs(d[0] * u[0] + d[1] * u[1] + d[2] * u[2]), z = d[0] * back[0] + d[1] * back[1] + d[2] * back[2];
-      need = Math.max(need, x / (th * asp) + z, y / th + z);
+      need = Math.max(need, x / (th * asp * 0.92) + z, y / (th * 0.6) + z);   // the rep card and controls cover the top and bottom of the screen
     }
-    return need * 1.12;
+    return need * 1.05;
   }
   draw() {
     const t0 = performance.now();
@@ -206,7 +210,7 @@ class Director {
       const yy = ph[1] - ease(Math.min(1, a * 1.6)) * 34, al = a < 0.15 ? a / 0.15 : 1 - Math.max(0, (a - 0.6) / 0.4);
       x.globalAlpha = Math.max(0, al); x.textAlign = 'center'; x.textBaseline = 'middle';
       x.font = '800 40px "Big Shoulders", "Arial Narrow", sans-serif'; x.fillStyle = `rgb(${col})`; x.shadowColor = `rgba(${col},0.7)`; x.shadowBlur = 18;
-      x.fillText(f.rep.type === 'rep' ? (f.rep.n ? `${f.rep.n}` : `${f.rep.i}`) : '✕', ph[0], yy);
+      x.fillText(f.rep.type === 'rep' ? `${f.rep.n || f.rep.k}` : '✕', ph[0], yy);
       x.shadowBlur = 0; x.font = '700 13px Figtree, system-ui, sans-serif'; x.fillStyle = 'rgba(237,241,246,0.92)'; x.fillText(txt, ph[0], yy + 24);
       x.globalAlpha = 1;
     }
@@ -226,12 +230,12 @@ export async function openReplay(R = currentReplay(), { title = '', onClose } = 
       ${R.best ? `<button class="rp-best" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>Best rep</button>` : ''}</div>
     <div class="rp-rep" aria-live="polite"><div class="rp-rhead"><b class="rp-n num"></b><span class="rp-v"></span></div><div class="rp-st"></div></div>
     <div class="rp-bot">
-      <div class="rp-tl" role="slider" aria-label="Replay position" tabindex="0"><div class="rp-track">${reps.map((r, k) => `<button class="rp-tick ${verdict(r)[0]}${r.i === R.best ? ' best' : ''}" data-k="${k}" style="left:0" aria-label="Rep ${r.i}: ${esc(verdict(r)[1])}"></button>`).join('')}<i class="rp-head"></i></div></div>
+      <div class="rp-tl" role="slider" aria-label="Replay position" tabindex="0"><div class="rp-track">${reps.map((r, k) => `<button class="rp-tick ${verdict(r)[0]}${r.i === R.best ? ' best' : ''}" data-k="${k}" style="left:0" aria-label="${r.k ? `Rep ${r.k}` : 'Not counted'}: ${esc(verdict(r)[1])}"></button>`).join('')}<i class="rp-head"></i></div></div>
       <div class="rp-ctl">
         <button class="rp-play" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14"/><path class="i-play" d="M7 4.5v15l12.5-7.5z"/></svg></button>
         <div class="rp-seg rp-speed" role="group" aria-label="Speed">${[[0.25, '¼×'], [0.5, '½×'], [1, '1×']].map(([v, l]) => `<button data-s="${v}" aria-pressed="${v === 1}">${l}</button>`).join('')}</div>
-        <div class="rp-seg rp-view" role="group" aria-label="Camera">${[['cinema', 'Cinema'], ['side', 'Side'], ['front', 'Front'], ['top', 'Top']].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join('')}</div>
-        <div class="rp-tg"><button class="rp-trail" aria-pressed="true">Trails</button>${R.best && counted > 1 ? '<button class="rp-ghost" aria-pressed="false">vs best</button>' : ''}</div>
+        <div class="rp-seg rp-view" role="group" aria-label="Camera">${[['cinema', 'Cinema'], ['phone', 'Phone'], ['side', 'Side'], ['front', 'Front'], ['top', 'Top']].map(([v, l]) => `<button data-v="${v}">${l}</button>`).join('')}</div>
+        <div class="rp-tg"><button class="rp-trail" aria-pressed="false">Trails</button>${R.best && counted > 1 ? '<button class="rp-ghost" aria-pressed="false">vs best</button>' : ''}</div>
       </div>
     </div>
     <p class="rp-hint">Drag to look around · pinch to zoom · double-tap for cinema</p>`;
@@ -256,10 +260,11 @@ export async function openReplay(R = currentReplay(), { title = '', onClose } = 
     const [cls, txt] = verdict(r), st = [];
     if (r.rom != null) st.push(`<span><b class="num">${r.rom}°</b>range</span>`);
     if (r.deep != null) st.push(`<span><b class="num">${r.deep}°</b>${esc(R.jointName || 'joint')} at the ${R.flex ? 'bottom' : 'top'}</span>`);
-    if (r.rise != null && R.useH) st.push(`<span><b class="num">${r.rise}</b>cm ${R.key === 'jump' ? 'rise' : 'drop'}</span>`);
+    if (r.dip != null) st.push(`<span><b class="num">${r.dip}°</b>knee at the bottom</span>`);
+    if (r.air != null) st.push(`<span><b class="num">${r.air}</b>cm off the floor</span>`);
     if (r.lower != null) st.push(`<span><b class="num">${r.lower}s</b>down</span>`);
     if (r.lift != null) st.push(`<span><b class="num">${r.lift}s</b>up</span>`);
-    card.querySelector('.rp-n').textContent = `Rep ${r.i}${r.side ? ' · ' + r.side : ''}`;
+    card.querySelector('.rp-n').textContent = (r.k ? `Rep ${r.k}` : 'Not counted') + (r.side ? ' · ' + r.side : '');
     const vv = card.querySelector('.rp-v'); vv.className = 'rp-v ' + cls; vv.textContent = (r.i === R.best ? '★ Best · ' : '') + txt;
     card.querySelector('.rp-st').innerHTML = st.join('');
     card.classList.add('on');
@@ -335,7 +340,7 @@ export async function mountTeaser(host, R = currentReplay(), { onOpen } = {}) {
   if (!host || !R || !replaySupported() || !R.reps.length) return null;
   let body; try { body = await loadBody(); } catch { return null; }
   if (!host.isConnected) return null;
-  host.innerHTML = `<canvas class="rp-tz-gl" aria-hidden="true"></canvas><span class="rp-tz-cta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Watch your set in 3D</span>${R.best ? `<span class="rp-tz-best">★ Best: rep ${R.best}</span>` : ''}`;
+  host.innerHTML = `<canvas class="rp-tz-gl" aria-hidden="true"></canvas><span class="rp-tz-cta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Watch your set in 3D</span>${R.bestK ? `<span class="rp-tz-best">★ Best: rep ${R.bestK}</span>` : ''}`;
   let D;
   try { D = new Director(R, host.querySelector('canvas'), null, { teaser: true, body }); } catch { host.hidden = true; return null; }
   const best = R.best ? R.reps[R.best - 1] : R.reps[0]; D.focus = best; D.t = best.t0 - 300; D.view = reduced() ? 'side' : 'cinema'; D.speed = 0.6;

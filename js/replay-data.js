@@ -132,11 +132,12 @@ export function buildReplay(raw) {
   const has = k => fr.some(f => f.w && f.w[k] && Number.isFinite(f.w[k].x));
   const full = [0, 7, 8, 19, 29, 31].every(has);
   const MP = Array.from({ length: 33 }, () => ({ x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n), w: new Float64Array(n) }));
-  const img = Array.from({ length: 33 }, () => ({ x: new Float64Array(n), y: new Float64Array(n) }));
+  const img = Array.from({ length: 33 }, () => ({ x: new Float64Array(n), y: new Float64Array(n) })), aspU = new Float64Array(n), hasIm = fr.some(f => f.w && f.im);
   for (let i = 0; i < n; i++) {
     const f = fr[i]; if (!f.w) continue;
     const ok = f.w.map(p => p && Number.isFinite(p.x));
     const u = uprightPose(f.im || f.w.map(() => ({ x: 0.5, y: 0.5, visibility: 1 })), f.w.map(p => p || v()), raw.aspect || 4 / 3, f.rot || 0);
+    aspU[i] = u.aspect;
     for (let k = 0; k < 33; k++) {
       if (!ok[k]) continue;
       const p = u.world[k], q = u.lm[k];
@@ -154,7 +155,7 @@ export function buildReplay(raw) {
   const swapAt = (i, pairs) => { for (const [a, b] of pairs) { for (const A of [MP, img]) for (const c of Object.keys(A[a])) { const t = A[a][c][i]; A[a][c][i] = A[b][c][i]; A[b][c][i] = t; } } };
   const CORE = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
   let swaps = 0, dropped = 0;
-  for (let i = 0; i < n; i++) if (present[i] && CORE.reduce((t, k) => t + MP[k].w[i], 0) / CORE.length < 0.4) { present[i] = false; dropped++; }
+  for (let i = 0; i < n; i++) if (present[i] && CORE.reduce((t, k) => t + MP[k].w[i], 0) / CORE.length < 0.2) { present[i] = false; dropped++; }
   // swaps: over the whole set, per limb group, the labelling (as tracked / swapped) that moves least frame to
   // frame, where every swapped frame costs a little (the tracker is usually right). Solved exactly (Viterbi), so
   // one missed swap can't flip everything after it.
@@ -174,17 +175,35 @@ export function buildReplay(raw) {
     const flipped = lab.reduce((t, x) => t + x, 0) > m / 2;
     for (let q = 0; q < m; q++) if (lab[q] !== (flipped ? 1 : 0)) { swapAt(idx[q], pairs); swaps++; }
   }
-  // the whole body moving faster than ~3 m/s between frames is the tracker, not the person
-  let prev = -1;
-  for (const i of idx) {
-    if (prev >= 0) {
-      const gap = Math.max(1, (T[i] - T[prev]) / dt), sp = median(CORE.filter(k => okK[k]).map(k => dist(k, i, prev))) / (gap * dt / 1000);
-      if (sp > 3 && gap < 4) { present[i] = false; dropped++; continue; }
-    }
-    prev = i;
+  // a wild pose: the whole body jumps away for a frame or two and comes straight back (real movement, however
+  // fast, doesn't come back to where it was)
+  const md = (i, j) => median(CORE.filter(k => okK[k]).map(k => dist(k, i, j)));
+  for (let q = 1; q < idx.length - 1; q++) {
+    const a = idx[q - 1], i = idx[q], b = idx[Math.min(idx.length - 1, q + 2)];
+    if (md(i, a) > 0.25 && md(b, a) < md(i, a) * 0.35) { present[i] = false; dropped++; }
   }
-  // 2. gaps: short ones (under ~0.6 s) are bridged, longer ones hide the figure
-  const gapMax = Math.round(600 / dt), shown = present.slice();
+  // 1c. anchor the pose to the picture. The tracker's joint positions in the picture are precise; its depth is a
+  // guess. So x and y come from the picture (scaled to metres by the person's own size, which also keeps real
+  // jumps and sideways steps), and only depth comes from the 3D estimate.
+  if (hasIm) {
+    const SEG = [[11, 23], [12, 24], [23, 25], [24, 26], [25, 27], [26, 28], [11, 13], [12, 14], [13, 15], [14, 16]].filter(([a, b]) => okK[a] && okK[b]);
+    const rs = [], hx = [], hy = [];
+    for (let i = 0; i < n; i++) {
+      if (!present[i]) continue;
+      let l3 = 0, l2 = 0;
+      for (const [a, b] of SEG) { l3 += dist(a, i, i, b); l2 += Math.hypot((img[a].x[i] - img[b].x[i]) * aspU[i], img[a].y[i] - img[b].y[i]); }
+      if (l2 > 0.05) rs.push(l3 / l2);
+      hx.push((img[23].x[i] + img[24].x[i]) / 2 * aspU[i]); hy.push((img[23].y[i] + img[24].y[i]) / 2);
+    }
+    // the frames where the body lies flattest in the picture give the truest scale
+    const sc = median(rs.sort((x, y) => x - y).slice(0, Math.max(3, Math.round(rs.length * 0.3)))), u0 = median(hx), v0 = median(hy);
+    if (sc > 0 && Number.isFinite(sc)) for (let k = 0; k < 33; k++) {
+      if (!okK[k]) continue;
+      for (let i = 0; i < n; i++) if (present[i]) { MP[k].x[i] = (img[k].x[i] * aspU[i] - u0) * sc; MP[k].y[i] = -(img[k].y[i] - v0) * sc; }
+    }
+  }
+  // 2. gaps: up to 2 s are bridged (the figure never blinks out mid-set), longer ones hide the figure
+  const gapMax = Math.round(2000 / dt), shown = present.slice();
   for (let i = first; i <= lastI; i++) {
     if (present[i]) continue;
     let j = i; while (j <= lastI && !present[j]) j++;
@@ -204,10 +223,10 @@ export function buildReplay(raw) {
     for (let k = prev + 1; k < n; k++) a[k] = a[prev];
   }
   // outliers, then zero-phase smoothing: depth (z) is the noisiest reading, so it's smoothed more
-  const sig = { x: 85 / dt, y: 85 / dt, z: 140 / dt }, EXT = new Set([15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 0, 7, 8]);
+  const sig = { x: (hasIm ? 55 : 85) / dt, y: (hasIm ? 55 : 85) / dt, z: 150 / dt }, EXT = new Set([15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 0, 7, 8]);
   for (const [k, s] of MP.entries()) {
     const wt = s.w.map((w, i) => present[i] ? w : 0.02);
-    for (const c of ['x', 'y', 'z']) s[c] = gauss(hampel(hampel(s[c], present, 3, c === 'z' ? 0.06 : 0.03), present, 6, c === 'z' ? 0.08 : 0.05), wt, Math.max(0.8, sig[c] * (EXT.has(k) ? 1.3 : 1)));
+    for (const c of ['x', 'y', 'z']) s[c] = gauss(hampel(hampel(s[c], present, 3, c === 'z' ? 0.06 : 0.04), present, 6, c === 'z' ? 0.08 : 0.06), wt, Math.max(0.7, sig[c] * (EXT.has(k) ? 1.25 : 1)));
   }
   const P = (k, i) => v(MP[k].x[i], MP[k].y[i], MP[k].z[i]);
 
@@ -245,7 +264,19 @@ export function buildReplay(raw) {
     const ra = I[JN[a].replace(/^l/, 'r')] ?? a, kr = bi.get(ra + ':' + I[r]), kl = bi.get(a + ':' + b);
     if (kr != null) { const m = (L[kl] + L[kr]) / 2; L[kl] = L[kr] = m; }
   }
-  S = S.map(J => { const O = J.slice(); O.fwd = J.fwd; BONES.forEach(([a, b], k) => { O[b] = add(O[a], mul(norm(sub(J[b], J[a])), L[k])); }); return O; });
+  S = S.map(J => {
+    const O = J.slice(); O.fwd = J.fwd;
+    BONES.forEach(([a, b], k) => {
+      const d = sub(J[b], J[a]), Lk = L[k];
+      if (!hasIm) { O[b] = add(O[a], mul(norm(d), Lk)); return; }
+      // as seen in the picture; depth makes up the rest of the bone's length, toward the side the 3D estimate says
+      let x = d.x, y = d.y; const dxy = Math.hypot(x, y);
+      if (dxy > Lk * 0.995) { x *= Lk * 0.995 / dxy; y *= Lk * 0.995 / dxy; }
+      const zc = Math.sqrt(Math.max(0, Lk * Lk - x * x - y * y));
+      O[b] = add(O[a], v(x, y, zc * Math.tanh(d.z / 0.05)));
+    });
+    return O;
+  });
 
   // 5. gravity: fit a level floor through the points touching it (several at once: two feet, hands and feet)
   const C = []; // [dx, dy, dz] contact offsets from the frame's contact centroid
@@ -287,23 +318,23 @@ export function buildReplay(raw) {
     });
   }
 
-  // 6. grounding: the lowest body surface sits on the floor (smoothed so contacts don't jitter)
-  const lowY = Float64Array.from(S, J => Math.min(...J.map((p, k) => p.y - JRAD[k])));
-  const lowS = gauss(hampel(lowY, present, 4, 0.02), present.map(p => p ? 1 : 0.02), Math.max(1, 140 / dt));
-  // jumps: the 3D pose is hip-centred and can't see the body leave the floor, so lift it by how far the ankles
-  // rise in the picture (scaled to metres by the person's own height in the picture)
+  // 6. grounding. The floor is where the lowest body surface usually is over the surrounding 3 s (so a jump
+  // leaves it and lands back on it); without the picture, every frame's lowest point is put on the floor.
   const key = profileFor(raw.exId), prof = key ? PROFILES[key] : null;
-  const lift = new Float64Array(n);
-  if (prof?.signal === 'height') {
-    const ay = Float64Array.from({ length: n }, (_, i) => (img[27].y[i] + img[28].y[i]) / 2);
-    const tall = median(S.filter((_, i) => present[i]).map(J => J[I.head].y - Math.min(J[I.lank].y, J[I.rank].y)));
-    const ims = median(Array.from({ length: n }, (_, i) => i).filter(i => present[i]).map(i => Math.abs((img[7].y[i] + img[8].y[i]) / 2 - ay[i]) || Math.abs((img[11].y[i] + img[12].y[i]) / 2 - ay[i]) * 1.2));
-    const base = median(Array.from(ay).filter((_, i) => present[i]).sort((x, y) => y - x).slice(0, Math.max(5, Math.round(n * 0.4))));
-    const sc = ims > 0.05 ? (tall + 0.1) / ims : 0;
-    const l0 = Float64Array.from(ay, (y, i) => present[i] ? Math.max(0, (base - y) * sc - 0.03) : 0);
-    lift.set(gauss(l0, present.map(p => p ? 1 : 0.02), Math.max(0.8, 50 / dt)));
+  const lowY = Float64Array.from(S, J => Math.min(...J.map((p, k) => p.y - JRAD[k])));
+  const lowS = gauss(hampel(lowY, present, 4, 0.02), present.map(p => p ? 1 : 0.02), Math.max(0.8, 60 / dt));
+  const floor = new Float64Array(n), W = Math.round(1500 / dt);
+  if (!hasIm) floor.set(lowS);
+  else {
+    // sampled every 4th frame, filled in between (long sets stay quick)
+    const at = []; for (let i = 0; i < n; i += 4) at.push(i); if (at[at.length - 1] !== n - 1) at.push(n - 1);
+    const val = at.map(i => { const w = []; for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) if (present[j]) w.push(lowS[j]); w.sort((x, y) => x - y); return w.length ? w[Math.floor(w.length * 0.35)] : lowS[i]; });
+    for (let q = 0; q < at.length - 1; q++) for (let i = at[q]; i <= at[q + 1]; i++) floor[i] = val[q] + (val[q + 1] - val[q]) * (i - at[q]) / ((at[q + 1] - at[q]) || 1);
+    if (at.length === 1) floor[0] = val[0];
   }
-  S = S.map((J, i) => J.map(p => v(p.x, p.y - lowS[i] + Math.min(0.9, lift[i]), p.z)));
+  const floorS = gauss(floor, present.map(() => 1), Math.max(1, 400 / dt));
+  const lift = Float64Array.from(lowS, (y, i) => Math.max(0, y - floorS[i]));
+  S = S.map((J, i) => J.map(p => v(p.x, p.y - floorS[i] - (lift[i] < 0.025 ? lift[i] : 0), p.z)));
 
   // 7. root motion: whatever is planted (on the floor, nearly still) is pinned where it landed and the body moves
   // over it. The clearer-seen limb counts for more (the far side's depth is the shakiest reading).
@@ -316,12 +347,12 @@ export function buildReplay(raw) {
     const solve = () => {
       let sx = 0, sz = 0, ws = 0;
       for (const [k, A] of anchor) { const p = S[i][k], w = MP[VIS[JN[k]]].w[i] ** 2 + 0.02; sx += (A.x - p.x) * w; sz += (A.z - p.z) * w; ws += w; }
-      return ws > 0 ? v(sx / ws, 0, sz / ws) : o;
+      return ws > 0 ? v(hasIm ? 0 : sx / ws, 0, sz / ws) : o;
     };
     let c = solve();
     // a limb that slid well away from where it was planted has really moved (a lunge step): re-plant it
     let moved = false;
-    for (const [k, A] of anchor) if (Math.hypot(S[i][k].x + c.x - A.x, S[i][k].z + c.z - A.z) > 0.12) { anchor.delete(k); moved = true; }
+    for (const [k, A] of anchor) if (Math.hypot(hasIm ? 0 : S[i][k].x + c.x - A.x, S[i][k].z + c.z - A.z) > 0.12) { anchor.delete(k); moved = true; }
     if (moved) c = solve();
     o = c;
     for (const k of low) if (!anchor.has(k)) anchor.set(k, v(S[i][k].x + o.x, 0, S[i][k].z + o.z));
@@ -344,10 +375,10 @@ export function buildReplay(raw) {
   const camYaw = Math.atan2(camDir.x, camDir.z);
 
   // 8. primary joint angle per frame (both sides averaged) and the reps
-  const ang = new Float32Array(n), height = new Float32Array(n);
+  const ang = new Float32Array(n), height = new Float32Array(n), knee = new Float32Array(n);
   const jn = prof?.joint?.map(x => ({ shoulder: 'sh', elbow: 'el', wrist: 'wr', hip: 'hip', knee: 'knee', ankle: 'ank' })[x]);
   for (let i = 0; i < n; i++) {
-    const J = S[i]; height[i] = J[I.pelvis].y;
+    const J = S[i]; height[i] = J[I.pelvis].y; knee[i] = (angle3(J[I.lhip], J[I.lknee], J[I.lank]) + angle3(J[I.rhip], J[I.rknee], J[I.rank])) / 2;
     if (jn && prof.signal !== 'height') ang[i] = (angle3(J[I['l' + jn[0]]], J[I['l' + jn[1]]], J[I['l' + jn[2]]]) + angle3(J[I['r' + jn[0]]], J[I['r' + jn[1]]], J[I['r' + jn[2]]])) / 2;
   }
   const flex = prof?.dir !== 'extend', useH = !jn || prof?.signal === 'height';
@@ -377,16 +408,20 @@ export function buildReplay(raw) {
     i0 = Math.max(a, i0 - Math.round(150 / dt));
     let lo = Infinity, hi = -Infinity; for (let i = i0; i <= b; i++) { lo = Math.min(lo, ang[i]); hi = Math.max(hi, ang[i]); }
     reps.push({ type: m.type, ok: m.type === 'rep' && !m.cue, cue: m.cue || '', side: m.side || sideOf || '', n: m.n ?? null,
-      t0: T[i0], tb: T[ib], t1: T[b], deep: useH ? null : Math.round(ang[ib]), rom: useH ? null : Math.round(hi - lo), rise: useH ? Math.round(Math.abs(sig2[ib] - top) * 100) : null });
+      t0: T[i0], tb: T[ib], t1: T[b], deep: useH ? null : Math.round(ang[ib]), rom: useH ? null : Math.round(hi - lo),
+      // jumps: the deepest knee bend of the dip, and how high the feet left the floor (only when clearly airborne)
+      dip: useH ? Math.round(Math.min(...Array.from(knee.subarray(i0, b + 1)))) : null,
+      air: useH ? (a2 => a2 >= 0.04 ? Math.round(a2 * 100) : null)(Math.max(...Array.from(lift.subarray(i0, b + 1)))) : null });
     prevT = m.t;
   }
-  reps.forEach((r, k) => { r.i = k + 1; });
+  let kc = 0; reps.forEach((r, k) => { r.i = k + 1; r.k = r.type === 'rep' ? ++kc : null; });
   // stats from the movement analysis (one entry per counted rep, in order)
   const an = raw.analysis || [];
   reps.filter(r => r.type === 'rep').forEach((r, k) => { const s = an[k]; if (s && s.seen) Object.assign(r, { lower: s.lower ?? null, lift: s.lift ?? null, line: s.line ?? null, sag: !!s.sag, lr: s.lr ?? null }); });
   // best rep: the cleanly counted one that went deepest (biggest range; highest for jumps)
   const good = reps.filter(r => r.ok);
-  const best = (good.length ? good : reps.filter(r => r.type === 'rep')).reduce((m, r) => !m || (r.rom ?? r.rise ?? 0) > (m.rom ?? m.rise ?? 0) ? r : m, null);
+  const score = r => r.rom ?? (r.air ?? 0) * 3 + (180 - (r.dip ?? 180));
+  const best = (good.length ? good : reps.filter(r => r.type === 'rep')).reduce((m, r) => !m || score(r) > score(m) ? r : m, null);
 
   // pack: Float32Array [frame][joint][xyz]
   const J = new Float32Array(n * NJ * 3);
@@ -396,7 +431,7 @@ export function buildReplay(raw) {
   return {
     exId: raw.exId, name: raw.name || '', key, flex, joint: jn, jointName: prof?.name || '', useH,
     n, t: Float64Array.from(T), J, shown: Uint8Array.from(shown, b => b ? 1 : 0), ang, height,
-    t0: T[first], t1: T[lastI], reps, swaps, dropped, best: best ? best.i : null, bones: L, full, tilt: Math.round(tilt),
+    t0: T[first], t1: T[lastI], reps, swaps, dropped, best: best ? best.i : null, bestK: best ? best.k : null, bones: L, full, tilt: Math.round(tilt),
     bounds: { min: mn, max: mx }, sideYaw, camYaw, fwd: [fwdA.x, fwdA.y, fwdA.z], lat: [latA.x, latA.y, latA.z],
   };
 }

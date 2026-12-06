@@ -72,12 +72,19 @@ export class Poser {
     this.rest = rig(JNAMES.map(n => meta.joints[n]));
     this.groups = meta.bones.map(b => /arm|hand/.test(b) ? 0 : /thigh|shin|foot/.test(b) ? 1 : 2);
   }
+  // the person's own bone lengths, measured once over the whole set, so the body never stretches frame to frame
+  fit(poses) {
+    const L = this.rest.B.map(() => []), S = [], W = [];
+    for (const J of poses) { const c = rig(Array.from({ length: NJ }, (_, k) => [J[k * 3], J[k * 3 + 1], J[k * 3 + 2]])); c.B.forEach(([, , l], b) => L[b].push(l)); S.push(c.sl); W.push(c.sw); }
+    const med = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+    this.fixed = L.map(med); this.fixedS = { sl: med(S), sw: med(W) };
+  }
   // pose (Float32Array NJ*3) → Float32Array 17*12 (rows of 3x4 matrices)
   matrices(J, out = new Float32Array(17 * 12)) {
     const P = Array.from({ length: NJ }, (_, k) => [J[k * 3], J[k * 3 + 1], J[k * 3 + 2]]), cur = rig(P), R = this.rest;
-    const g = Math.max(0.8, Math.min(1.2, (cur.sw / R.sw + cur.sl / R.sl) / 2));   // build: wider or slimmer than the model
+    const fs = this.fixedS || cur, g = Math.max(0.8, Math.min(1.2, (fs.sw / R.sw + fs.sl / R.sl) / 2));   // build: wider or slimmer than the model
     R.B.forEach(([or, Fr, lr], b) => {
-      const [ot, Ft, lt] = cur.B[b], sy = lr > 0.01 && lt > 0 ? Math.max(0.6, Math.min(1.6, lt / lr)) : g, S = [g, sy, g];
+      const [ot, Ft, lt0] = cur.B[b], lt = this.fixed ? this.fixed[b] : lt0, sy = lr > 0.01 && lt > 0 ? Math.max(0.6, Math.min(1.6, lt / lr)) : g, S = [g, sy, g];
       // M = Ft · diag(S) · Frᵀ ; t = ot − M·or
       for (let i = 0; i < 3; i++) {
         const row = [0, 0, 0];
@@ -111,8 +118,8 @@ vec4 grade(vec3 col, float a){
 const SKIN_VS = `#version 300 es
 precision highp float;
 in vec3 aP; in vec4 aN; in vec4 aB; in vec4 aW;
-uniform vec4 uB[51]; uniform mat4 uVP; uniform float uMirror; uniform float uHeatB[17];
-out vec3 vW; out vec3 vN; out float vCav; out float vHeat;
+uniform vec4 uB[51]; uniform mat4 uVP; uniform float uMirror; uniform float uHeatB[17]; uniform vec2 uShorts;
+out vec3 vW; out vec3 vN; out float vCav; out float vHeat; out float vShorts;
 void main(){
   vec4 r0 = vec4(0), r1 = vec4(0), r2 = vec4(0); float h = 0.0;
   for (int k = 0; k < 4; k++) { int b = int(aB[k]); float w = aW[k]; r0 += uB[b * 3] * w; r1 += uB[b * 3 + 1] * w; r2 += uB[b * 3 + 2] * w; h += uHeatB[b] * w; }
@@ -120,6 +127,9 @@ void main(){
   vec3 wp = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
   vec3 n = normalize(vec3(dot(r0.xyz, aN.xyz), dot(r1.xyz, aN.xyz), dot(r2.xyz, aN.xyz)));
   vHeat = h; vCav = aN.w;
+  // shorts: from the waist to mid-thigh on the model at rest, not on the arms
+  float arm = 0.0; for (int k = 0; k < 4; k++) { int b = int(aB[k]); if (b >= 5 && b <= 10) arm += aW[k]; }
+  vShorts = smoothstep(uShorts.x - 0.006, uShorts.x + 0.006, aP.y) * (1.0 - smoothstep(uShorts.y - 0.006, uShorts.y + 0.006, aP.y)) * step(arm, 0.5);
   if (uMirror > 0.5) { wp.y = -wp.y; n.y = -n.y; }
   vW = wp; vN = n;
   gl_Position = uVP * vec4(wp, 1.0);
@@ -128,7 +138,7 @@ const DEPTH_FS = `#version 300 es
 precision mediump float; out vec4 o; void main(){ o = vec4(1.0); }`;
 const BODY_FS = `#version 300 es
 precision highp float;
-in vec3 vW; in vec3 vN; in float vCav; in float vHeat;
+in vec3 vW; in vec3 vN; in float vCav; in float vHeat; in float vShorts;
 out vec4 oC;
 uniform highp sampler2DShadow uSh; uniform mat4 uLVP;
 uniform float uVis, uScan, uMode, uGA;     // mode 0 body, 1 reflection, 2 ghost
@@ -152,13 +162,14 @@ void main(){
   float sh = uMode > 0.5 ? 1.0 : shadowAt(vW, n);
   float fill = clamp(dot(n, normalize(vec3(0.8, 0.25, -0.5))) * 0.5 + 0.5, 0.0, 1.0), sky = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
   float fr = pow(1.0 - max(dot(n, -rd), 0.0), 3.5);
-  vec3 hv = normalize(LDIR - rd); float spec = pow(max(dot(n, hv), 0.0), 36.0) * 0.22 * sh;
+  vec3 hv = normalize(LDIR - rd); float spec = pow(max(dot(n, hv), 0.0), mix(36.0, 14.0, vShorts)) * mix(0.22, 0.1, vShorts) * sh;
   float sss = pow(clamp(1.0 - dif, 0.0, 1.0), 2.0) * 0.07;
-  vec3 base = vec3(0.79, 0.81, 0.85);
+  vec3 base = mix(vec3(0.79, 0.81, 0.85), vec3(0.075, 0.1, 0.15), vShorts);   // skin-tone neutral body, dark navy shorts
   vec3 c = base * (dif * sh * vec3(1.0, 0.97, 0.92) * 1.55 + fill * vec3(0.10, 0.15, 0.24) * oc + sky * vec3(0.07, 0.09, 0.13) * oc + vec3(sss * 1.2, sss * 0.6, sss * 0.5));
   c *= mix(0.6, 1.0, oc);
-  c += spec + ACC * fr * (0.75 + 0.8 * vHeat) * oc;
-  c = mix(c, c * vec3(1.0, 0.6, 0.45) + ACC * 0.5, vHeat * 0.75 * (0.6 + 0.4 * fr));
+  float glow = vHeat * (1.0 - 0.85 * vShorts);                                   // the muscles glow, not the shorts
+  c += spec + ACC * fr * (0.75 + 0.8 * glow) * oc * (1.0 - 0.5 * vShorts);
+  c = mix(c, c * vec3(1.0, 0.6, 0.45) + ACC * 0.5, glow * 0.75 * (0.6 + 0.4 * fr));
   c = mix(c, ACC * 1.7, clamp(exp(-abs(vW.y - uScan) * 70.0) * step(uScan, 3.0), 0.0, 1.0));
   if (uMode > 0.5) { oC = grade(c, exp(vW.y * 3.0) * 0.16 * uVis); return; }   // reflection, fading with depth below the floor
   oC = grade(c, uVis);
@@ -253,6 +264,8 @@ export class ReplayRenderer {
     };
     this.sh = depthTarget(1024, true); this.ao = depthTarget(512, false);
     this.poser = new Poser(body.meta); this.groups = this.poser.groups; this.heatB = new Float32Array(17);
+    const rj = body.meta.joints, hipY = (rj.lhip[1] + rj.rhip[1]) / 2, kneeY = (rj.lknee[1] + rj.rknee[1]) / 2;
+    this.shorts = [kneeY + (hipY - kneeY) * 0.42, hipY + 0.11];
     this.M = new Float32Array(17 * 12); this.MG = new Float32Array(17 * 12);
     this.J = new Float32Array(NJ * 3); this.G = new Float32Array(NJ * 3); this.ga = 0; this.vis = 1; this.scan = 9; this.heat = [0, 0, 0];
     this.eye = [0, 1, 3]; this.tgt = [0, 0.5, 0]; this.fov = 36; this.frameMs = []; this.good = 0; this.lost = false;
@@ -320,7 +333,7 @@ export class ReplayRenderer {
     const B = P.body; gl.useProgram(B.p); common(B);
     gl.uniformMatrix4fv(B.u.uVP, false, VP); gl.uniformMatrix4fv(B.u.uLVP, false, LVP);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sh.t); gl.uniform1i(B.u.uSh, 0);
-    gl.uniform1fv(B.u.uHeatB, this.heatB); gl.uniform1f(B.u.uScan, this.scan); gl.uniform1f(B.u.uVis, this.vis); gl.uniform1f(B.u.uGA, this.ga);
+    gl.uniform1fv(B.u.uHeatB, this.heatB); gl.uniform2fv(B.u.uShorts, this.shorts); gl.uniform1f(B.u.uScan, this.scan); gl.uniform1f(B.u.uVis, this.vis); gl.uniform1f(B.u.uGA, this.ga);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     if (this.vis > 0.01 && this.reflections) {
       gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.uniform1f(B.u.uMode, 1); gl.uniform1f(B.u.uMirror, 1); this.drawBody(B, this.M);

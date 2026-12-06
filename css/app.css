@@ -1087,7 +1087,7 @@ html.rp-open{overflow:hidden}
 .rp.touched .rp-hint{display:none}
 @keyframes rp-hint{10%,70%{opacity:.85}to{opacity:0}}
 .rp-fail{position:absolute;inset:0;display:grid;place-content:center;gap:16px;text-align:center;padding:24px}
-@media (max-width:560px){.rp-seg button{padding:0 9px;font-size:13px}.rp-ctl{gap:8px}.rp-tg{margin-left:0}.rp-view button[data-v=top]{display:none}}
+@media (max-width:560px){.rp-seg button{padding:0 8px;font-size:13px}.rp-view button[data-v=front]{display:none}.rp-ctl{gap:8px}.rp-tg{margin-left:0}.rp-view button[data-v=top]{display:none}}
 @media (min-width:900px){.rp-rep{left:32px;top:110px}.rp-n{font-size:60px}.rp-bot{padding-left:32px;padding-right:32px}}
 /* teaser on the set screen */
 .rp-tz{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:var(--r);overflow:hidden;background:#0a111c;border:0;padding:0;margin-top:12px;cursor:pointer;color:#edf1f6;box-shadow:0 10px 30px -14px #0a111c}
