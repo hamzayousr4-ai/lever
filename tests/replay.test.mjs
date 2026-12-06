@@ -147,3 +147,44 @@ console.log('replay: ok');
   assert.equal(R.reps.filter(r => r.side === 'left' && r.type === 'rep').at(-1).k, half, 'first side counts its own reps');
   console.log(`one side at a time: left ${half} reps, right ${right.length} reps, numbered per side`);
 }
+
+// Depth. (1) The body doesn't slide toward/away from the camera: filmed side-on (bridges, lunges) the hips stay put
+// along the camera's line; filmed front-on, a squat's hips go back as they go down (real movement, kept).
+// (2) Limbs don't flip to the wrong side: with brief wrong depth readings for the lower legs, knees never bend
+// forward and the shins stay within a few centimetres of the clean replay.
+{
+  const cdOf = R => ({ x: Math.sin(R.camYaw), z: Math.cos(R.camYaw) }), P = new Float32Array(NJ * 3);
+  const depthRange = R => { const cd = cdOf(R); let lo = 1e9, hi = -1e9; for (let t = R.reps[0].t0; t <= R.reps.at(-1).t1; t += 50) { poseAt(R, t, P); const z = P[I.pelvis * 3] * cd.x + P[I.pelvis * 3 + 2] * cd.z; lo = Math.min(lo, z); hi = Math.max(hi, z); } return hi - lo; };
+  for (const key of ['9d5ebd38', '0403_reverse lunges', '0a9a588e_1339']) {
+    const [, clip] = Object.entries(F.clips).find(([n]) => n.includes(key)); const R = buildReplay(recordClip(clip).rr.raw());
+    assert.ok(depthRange(R) < 0.05, `${key}: hips hold their distance from the camera (${(depthRange(R) * 100).toFixed(1)} cm)`);
+  }
+  const [, sq] = Object.entries(F.clips).find(([n]) => n.includes('0514_squat'));
+  const kneeForward = R => {
+    let bad = 0, n2 = 0; const g = k => [P[k * 3], P[k * 3 + 1], P[k * 3 + 2]], s3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], d3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], l3 = a => Math.hypot(...a);
+    for (let t = R.reps[0].t0; t <= R.reps.at(-1).t1; t += 50) {
+      poseAt(R, t, P); const lat = s3(g(I.rhip), g(I.lhip));
+      for (const [h, k, a] of [[I.lhip, I.lknee, I.lank], [I.rhip, I.rknee, I.rank]]) { const u = s3(g(k), g(h)), f = s3(g(a), g(k)), hn = cr(u, f), w = l3(hn) / (l3(u) * l3(f)); if (w < 0.26) continue; n2++; if (d3(hn, lat) / (l3(hn) * l3(lat)) > 0.3) bad++; }
+    }
+    return bad / Math.max(1, n2);
+  };
+  const clean = buildReplay(recordClip(sq).rr.raw());
+  assert.ok(depthRange(clean) > 0.1, 'front-on squat: hips go back as they go down');
+  // brief wrong readings of the lower legs' depth (0.2 s at a time, a fifth of the set), like a tracker that's unsure
+  const rr = new ReplayRecorder({ exId: sq.ex }); let k = 0;
+  for (const fr of sq.frames) {
+    if (fr.length === 1) { rr.frame(fr[0], null, null); continue; }
+    const lm = full(fr[1]).map(p => p ? { x: p[0], y: p[1], visibility: p[2] } : { x: 0, y: 0, visibility: 0 }), w = full(fr[2]).map(p => p ? { x: p[0], y: p[1], z: p[2] } : { x: NaN, y: NaN, z: NaN });
+    if (++k % 15 < 3) for (const [kn, an] of [[25, 27], [26, 28]]) w[an] = { ...w[an], z: w[kn].z - (w[an].z - w[kn].z) * 1.5 };
+    rr.frame(fr[0], lm, w, 0, sq.aspect);
+  }
+  rr.marks = recordClip(sq).rr.marks;
+  const noisy = buildReplay(rr.raw());
+  console.log(`depth: knees bent forward clean ${(kneeForward(clean) * 100).toFixed(1)}%, with flipped depth ${(kneeForward(noisy) * 100).toFixed(1)}% (${noisy.flips} limb sides corrected)`);
+  assert.ok(kneeForward(noisy) < 0.02, 'knees never bend forward, even when the depth estimate flips');
+  let dz = 0, c = 0; const Pn = new Float32Array(NJ * 3);
+  for (let t = clean.t0 + 500; t < clean.t1 - 500; t += 50) { poseAt(clean, t, P); poseAt(noisy, t, Pn); dz += Math.abs((P[I.lank * 3 + 2] - P[I.lknee * 3 + 2]) - (Pn[I.lank * 3 + 2] - Pn[I.lknee * 3 + 2])); c++; }
+  console.log(`depth: shin depth with brief wrong readings off by ${(dz / c * 100).toFixed(1)} cm on average`);
+  assert.ok(dz / c < 0.03, 'brief wrong depth readings barely move the shins');
+}

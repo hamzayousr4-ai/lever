@@ -213,6 +213,7 @@ export function buildReplay(raw) {
   // 1c. anchor the pose to the picture. The tracker's joint positions in the picture are precise; its depth is a
   // guess. So x and y come from the picture (scaled to metres by the person's own size, which also keeps real
   // jumps and sideways steps), and only depth comes from the 3D estimate.
+  let MPw = null;
   if (hasIm) {
     const SEG = [[11, 23], [12, 24], [23, 25], [24, 26], [25, 27], [26, 28], [11, 13], [12, 14], [13, 15], [14, 16]].filter(([a, b]) => okK[a] && okK[b]);
     const rs = [], hx = [], hy = [];
@@ -225,6 +226,7 @@ export function buildReplay(raw) {
     }
     // the frames where the body lies flattest in the picture give the truest scale
     const sc = median(rs.sort((x, y) => x - y).slice(0, Math.max(3, Math.round(rs.length * 0.3)))), u0 = median(hx), v0 = median(hy);
+    if (sc > 0 && Number.isFinite(sc)) MPw = MP.map(m => ({ x: m.x.slice(), y: m.y.slice(), z: m.z })); // the 3D estimate, kept for true bone lengths
     if (sc > 0 && Number.isFinite(sc)) for (let k = 0; k < 33; k++) {
       if (!okK[k]) continue;
       for (let i = 0; i < n; i++) if (present[i]) { MP[k].x[i] = (img[k].x[i] * aspU[i] - u0) * sc; MP[k].y[i] = -(img[k].y[i] - v0) * sc; }
@@ -259,8 +261,8 @@ export function buildReplay(raw) {
   const P = (k, i) => v(MP[k].x[i], MP[k].y[i], MP[k].z[i]);
 
   // 3. skeleton per frame (estimating what the 12-joint data lacks)
-  let S = [];
-  for (let i = 0; i < n; i++) {
+  const skel = (i, src) => {
+    const P = (k, j) => v(src[k].x[j], src[k].y[j], src[k].z[j]);
     const J = new Array(NJ);
     const lsh = P(11, i), rsh = P(12, i), lhp = P(23, i), rhp = P(24, i);
     const neck = mid(lsh, rsh), pelvis = mid(lhp, rhp), spine = norm(sub(neck, pelvis));
@@ -282,17 +284,51 @@ export function buildReplay(raw) {
       }
       J.fwd = fwd;
     }
-    S.push(J);
-  }
+    return J;
+  };
+  let S = Array.from({ length: n }, (_, i) => skel(i, MP));
   // 4. constant bone lengths (median over the set, left and right made equal), rebuilt from the pelvis outwards
-  const L = BONES.map(([a, b]) => median(S.filter((_, i) => present[i] && inCore(i)).map(J => len(sub(J[b], J[a])))) || median(S.filter((_, i) => present[i]).map(J => len(sub(J[b], J[a])))));
+  const LS = MPw ? Array.from({ length: n }, (_, i) => present[i] && inCore(i) ? skel(i, MPw) : null).filter(Boolean) : S.filter((_, i) => present[i] && inCore(i));
+  const L = BONES.map(([a, b]) => median(LS.map(J => len(sub(J[b], J[a])))) || median(S.filter((_, i) => present[i]).map(J => len(sub(J[b], J[a])))));
   const bi = new Map(BONES.map(([a, b], k) => [a + ':' + b, k]));
   for (const [l, r] of Object.entries(PAIR)) for (const [a, b] of BONES) {
     if (JN[b] !== l) continue;
     const ra = I[JN[a].replace(/^l/, 'r')] ?? a, kr = bi.get(ra + ':' + I[r]), kl = bi.get(a + ':' + b);
     if (kr != null) { const m = (L[kl] + L[kr]) / 2; L[kl] = L[kr] = m; }
   }
-  S = S.map(J => {
+  // anatomical limits, checked on the pose rebuilt so far (pelvis, hips, spine and shoulders come first)
+  const frameOf = O => { const latH = norm(sub(O[I.rhip], O[I.lhip])), sp = norm(sub(O[I.neck], O[I.pelvis])); return { latH, latS: norm(sub(O[I.rsh], O[I.lsh])), fwd: norm(cross(sp, latH)) }; };
+  const bend = (a, b, c) => { const u = sub(b, a), f = sub(c, b), h = cross(u, f), w = len(h) / ((len(u) * len(f)) || 1); return { h: norm(h), w }; };
+  const kneeL = (hp, kn) => (O, an) => { const { latH } = frameOf(O), q = bend(O[hp], O[kn], an); return q.w > 0.25 && dot(q.h, latH) > 0.25; };
+  const elbow = (sh, el) => (O, wr) => { const { latS } = frameOf(O), q = bend(O[sh], O[el], wr); return q.w > 0.25 && dot(q.h, latS) < -0.25; };
+  const thigh = hp => (O, kn) => dot(norm(sub(kn, O[hp])), frameOf(O).fwd) < -0.45;
+  const toe = an => (O, t) => { const d = sub(t, O[an]); return dot(norm(v(d.x, 0, d.z)), frameOf(O).fwd) < -0.3 && Math.hypot(d.x, d.z) > 0.05; };
+  const heel = an => (O, h) => { const d = sub(h, O[an]); return dot(norm(v(d.x, 0, d.z)), frameOf(O).fwd) > 0.5 && Math.hypot(d.x, d.z) > 0.04; };
+  const LIMIT = { [I.lknee]: thigh(I.lhip), [I.rknee]: thigh(I.rhip), [I.lank]: kneeL(I.lhip, I.lknee), [I.rank]: kneeL(I.rhip, I.rknee),
+    [I.lwr]: elbow(I.lsh, I.lel), [I.rwr]: elbow(I.rsh, I.rel), [I.ltoe]: toe(I.lank), [I.rtoe]: toe(I.rank), [I.lheel]: heel(I.lank), [I.rheel]: heel(I.rank) };
+  let flips = 0;
+  // Which side of the picture plane each bone is on, chosen over the whole set (Viterbi): following the 3D
+  // estimate costs nothing; going against it costs a little (capped, so a brief wrong reading can be outvoted);
+  // switching sides costs in proportion to how far the bone points along the camera's line, because a limb can only
+  // swing from in front to behind by passing through the side-on position. Brief flips are ignored, real ones kept.
+  const SIDE = BONES.map(() => null);
+  if (hasIm) BONES.forEach(([a, b], k) => {
+    const Lk = L[k], zc = new Float64Array(n), mz = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const d = sub(S[i][b], S[i][a]); zc[i] = Math.sqrt(Math.max(0, Lk * Lk - Math.min(Lk * Lk * 0.99, d.x * d.x + d.y * d.y))); mz[i] = d.z; }
+    const un = (i, st) => (Math.sign(mz[i]) || 1) === st ? 0 : Math.min(Math.abs(mz[i]), 0.06) / 0.05;
+    const sw = i => 4 * Math.min(zc[i], zc[i - 1]) / 0.05;   // real swings pass through side-on (zc ≈ 0), where switching is free
+    const cP = new Float64Array(n), cM = new Float64Array(n), fP = new Uint8Array(n), fM = new Uint8Array(n);
+    cP[0] = un(0, 1); cM[0] = un(0, -1);
+    for (let i = 1; i < n; i++) {
+      const s1 = sw(i), pp = cP[i - 1], pm = cM[i - 1] + s1, mp = cP[i - 1] + s1, mm = cM[i - 1];
+      cP[i] = Math.min(pp, pm) + un(i, 1); fP[i] = pm < pp ? 1 : 0;
+      cM[i] = Math.min(mm, mp) + un(i, -1); fM[i] = mp < mm ? 1 : 0;
+    }
+    const side = new Int8Array(n); let st = cP[n - 1] <= cM[n - 1] ? 1 : -1;
+    for (let i = n - 1; i >= 0; i--) { side[i] = st; const f = st === 1 ? fP[i] : fM[i]; if (f) st = -st; }
+    SIDE[k] = side;
+  });
+  S = S.map((J, fi) => {
     const O = J.slice(); O.fwd = J.fwd;
     BONES.forEach(([a, b], k) => {
       const d = sub(J[b], J[a]), Lk = L[k];
@@ -301,7 +337,16 @@ export function buildReplay(raw) {
       let x = d.x, y = d.y; const dxy = Math.hypot(x, y);
       if (dxy > Lk * 0.995) { x *= Lk * 0.995 / dxy; y *= Lk * 0.995 / dxy; }
       const zc = Math.sqrt(Math.max(0, Lk * Lk - x * x - y * y));
-      O[b] = add(O[a], v(x, y, zc * Math.tanh(d.z / 0.05)));
+      let z = SIDE[k] ? SIDE[k][fi] * zc * Math.abs(Math.tanh(d.z / 0.05)) : zc * Math.tanh(d.z / 0.05);
+      if (SIDE[k] && Math.sign(d.z) !== SIDE[k][fi]) z = SIDE[k][fi] * zc * Math.max(Math.abs(Math.tanh(d.z / 0.05)), 0.5);  // overruled: keep a real depth
+      // the 3D estimate only says which side of the picture plane a limb is on, and it's least sure exactly where
+      // that matters. If its side gives an impossible pose (knee bent forward, elbow bent backward, thigh far behind
+      // the body, foot pointing back), take the other side.
+      if (zc > 0.03) {
+        const bad = LIMIT[b] && LIMIT[b](O, add(O[a], v(x, y, z)));
+        if (bad) { const z2 = -Math.sign(z || 1) * Math.max(Math.abs(z), 0.6 * zc); if (!LIMIT[b](O, add(O[a], v(x, y, z2)))) { z = z2; flips++; } }
+      }
+      O[b] = add(O[a], v(x, y, z));
     });
     return O;
   });
@@ -367,6 +412,28 @@ export function buildReplay(raw) {
   // 7. root motion: whatever is planted (on the floor, nearly still) is pinned where it landed and the body moves
   // over it. The clearer-seen limb counts for more (the far side's depth is the shakiest reading).
   const VIS = { lhand: full ? 19 : 15, rhand: full ? 20 : 16, lwr: 15, rwr: 16, lknee: 25, rknee: 26, lheel: full ? 29 : 27, rheel: full ? 30 : 28, ltoe: full ? 31 : 27, rtoe: full ? 32 : 28 };
+  if (hasIm) {
+    // With the picture, sideways and up/down movement are real already; only movement along the camera's line of
+    // sight (depth) is missing, because the 3D estimate is centred on the hips. That only matters when the phone
+    // faces the body (hips going back in a squat filmed from the front); side-on it's just noise, so it's left out.
+    // Each planted hand/foot is held at its usual depth for the whole set (no re-pinning, so nothing creeps).
+    const camD = (() => { const c = rot(G, v(0, 0, 1)); return norm(v(c.x, 0, c.z)); })();
+    const latS = S.filter((_, i) => present[i] && inCore(i)).reduce((t, J) => add(t, sub(add(J[I.rsh], J[I.rhip]), add(J[I.lsh], J[I.lhip]))), v());
+    const fwdH = norm(cross(v(0, 1, 0), norm(v(latS.x, 0, latS.z)))), front = Math.abs(dot(fwdH, camD));
+    const kF = Math.min(1, Math.max(0, (front - 0.35) / 0.4));
+    const dep = (i, k) => dot(S[i][k], camD), planted = (i, k) => present[i] && lift[i] < 0.02 && S[i][k].y - JRAD[k] <= 0.035;
+    const ref = new Map(PLANT.map(k => [k, median(Array.from({ length: n }, (_, i) => i).filter(i => planted(i, k) && inCore(i)).map(i => dep(i, k)))]));
+    const oz = new Float64Array(n).fill(NaN);
+    if (kF > 0) for (let i = 0; i < n; i++) {
+      let s2 = 0, ws = 0;
+      for (const k of PLANT) { const r = ref.get(k); if (r == null || !planted(i, k)) continue; const w = MP[VIS[JN[k]]].w[i] ** 2 + 0.02; s2 += (r - dep(i, k)) * w; ws += w; }
+      if (ws > 0) oz[i] = Math.max(-0.35, Math.min(0.35, s2 / ws));
+    }
+    // between plants: carried over smoothly; then softened, scaled by how front-on the phone is
+    let last = 0; for (let i = 0; i < n; i++) { if (Number.isNaN(oz[i])) oz[i] = last; else last = oz[i]; }
+    const oS = gauss(oz, present.map(() => 1), Math.max(0.8, 120 / dt));
+    S = S.map((J, i) => J.map(p => add(p, mul(camD, oS[i] * kF))));
+  } else {
   const anchor = new Map(), off = [];
   let o = v();
   for (let i = 0; i < n; i++) {
@@ -375,12 +442,12 @@ export function buildReplay(raw) {
     const solve = () => {
       let sx = 0, sz = 0, ws = 0;
       for (const [k, A] of anchor) { const p = S[i][k], w = MP[VIS[JN[k]]].w[i] ** 2 + 0.02; sx += (A.x - p.x) * w; sz += (A.z - p.z) * w; ws += w; }
-      return ws > 0 ? v(hasIm ? 0 : sx / ws, 0, sz / ws) : o;
+      return ws > 0 ? v(sx / ws, 0, sz / ws) : o;
     };
     let c = solve();
     // a limb that slid well away from where it was planted has really moved (a lunge step): re-plant it
     let moved = false;
-    for (const [k, A] of anchor) if (Math.hypot(hasIm ? 0 : S[i][k].x + c.x - A.x, S[i][k].z + c.z - A.z) > 0.12) { anchor.delete(k); moved = true; }
+    for (const [k, A] of anchor) if (Math.hypot(S[i][k].x + c.x - A.x, S[i][k].z + c.z - A.z) > 0.12) { anchor.delete(k); moved = true; }
     if (moved) c = solve();
     o = c;
     for (const k of low) if (!anchor.has(k)) anchor.set(k, v(S[i][k].x + o.x, 0, S[i][k].z + o.z));
@@ -390,6 +457,7 @@ export function buildReplay(raw) {
   const one = present.map(() => 1), hp = a => { const sm = gauss(a, one, Math.max(0.7, 50 / dt)), slow = gauss(sm, one, 3500 / dt); return sm.map((x, i) => x - slow[i]); };
   const ox = hp(Float64Array.from(off, o => o.x)), oz = hp(Float64Array.from(off, o => o.z));
   S = S.map((J, i) => J.map(p => v(p.x + ox[i], p.y, p.z + oz[i])));
+  }
   // centre the whole set on the origin
   const coreOk = S.some((_, i) => present[i] && inCore(i)), use = i => present[i] && (inCore(i) || !coreOk);
   const pel = S.filter((_, i) => use(i)).map(J => J[I.pelvis]);
@@ -472,7 +540,7 @@ export function buildReplay(raw) {
   return {
     exId: raw.exId, name: raw.name || '', key, flex, joint: jn, jointName: isHold ? 'body line' : prof?.name || '', useH, hold: isHold ? { ...raw.hold, line: span ? Math.round(median(Array.from(ang).filter((_, i) => T[i] >= span[0] + 900 && T[i] <= span[1] - 700 && present[i])) || 0) : null } : null, span,
     n, t: Float64Array.from(T), J, shown: Uint8Array.from(shown, b => b ? 1 : 0), ang, height,
-    t0: T[first], t1: T[lastI], reps, swaps, dropped, best: best ? best.i : null, bestK: best ? best.k : null, bones: L, full, tilt: Math.round(tilt),
+    t0: T[first], t1: T[lastI], reps, swaps, dropped, flips, best: best ? best.i : null, bestK: best ? best.k : null, bones: L, full, tilt: Math.round(tilt),
     bounds: { min: mn, max: mx }, sideYaw, camYaw, headYaw, fwd: [fwdA.x, fwdA.y, fwdA.z], lat: [latA.x, latA.y, latA.z],
   };
 }
