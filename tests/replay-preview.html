@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lever 3D replay preview</title><link rel="stylesheet" href="../css/app.css"></head>
+<body style="background:#0a111c">
+<!-- Dev preview: real PushUpBench poses (CC BY 4.0) through the replay. ?clip=<name part>&t=<ms into the set>&view=side|front|top|cinema&ghost=1&teaser=1 -->
+<div id="tz" class="rp-tz" style="max-width:520px;margin:20px" hidden></div>
+<script type="module">
+import { RepCounter, profileFor } from '../js/repcount.js';
+import { ReplayRecorder, setLastReplay } from '../js/replay-data.js';
+import { openReplay, mountTeaser, currentReplay } from '../js/replay.js';
+const q = new URLSearchParams(location.search);
+const gz = await (await fetch('fixtures/real/pushupbench-poses.json.gz')).arrayBuffer();
+const F = JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+const K = F.keep, full = pts => { const a = Array.from({ length: 33 }, () => null); K.forEach((i, k) => { a[i] = pts[k]; }); return a; };
+const name = Object.keys(F.clips).find(n => n.includes(q.get('clip') || 'push up (on knees)'));
+const clip = F.clips[name];
+const rc = new RepCounter(profileFor(clip.ex), { aspect: clip.aspect, exId: clip.ex }), rr = new ReplayRecorder({ exId: clip.ex, name: clip.ex });
+for (const fr of clip.frames) {
+  if (fr.length === 1) { rc.update(null, fr[0]); rr.frame(fr[0], null, null); continue; }
+  const lm = full(fr[1]).map(p => p ? { x: p[0], y: p[1], visibility: p[2] } : { x: 0, y: 0, visibility: 0 }), w = full(fr[2]).map(p => p ? { x: p[0], y: p[1], z: p[2] } : { x: NaN, y: NaN, z: NaN });
+  const out = rc.update(lm, fr[0], w.map(p => Number.isNaN(p.x) ? { x: 0, y: 0, z: 0 } : p));
+  rr.frame(fr[0], lm, w, 0, clip.aspect);
+  if (out.event === 'rep') rr.mark(fr[0], 'rep', { cue: out.cue || '', n: rc.reps }); else if (out.event === 'partial' || out.event === 'wrong') rr.mark(fr[0], out.event, { cue: out.cue || '' });
+}
+setLastReplay(rr.raw());
+const R = currentReplay();
+const titles = { pushup: 'Push-ups', squat: 'Squats', bridge: 'Glute bridges', sl_bridge: 'Single-leg bridges', burpee: 'Burpees', jump_stick: 'Jump squats', rev_lunge: 'Reverse lunges' };
+if (q.get('teaser')) { const h = document.getElementById('tz'); h.hidden = false; mountTeaser(h, R); }
+else {
+  const p = openReplay(R, { title: titles[clip.ex] || clip.ex });
+  const D = p.director;
+  if (q.get('view')) D.view = q.get('view');
+  if (q.get('ghost')) D.ghost = true;
+  if (q.get('t')) { D.intro = 1; D.t = R.t0 + +q.get('t'); D.playing = !q.get('still'); }
+  if (q.get('rep')) { const r = R.reps[+q.get('rep') - 1]; D.focus = r; D.t = r.tb + +(q.get('dt') || 0); D.intro = 1; D.playing = !q.get('still'); }
+}
+window.__ready = true;
+</script></body></html>
