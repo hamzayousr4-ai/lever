@@ -84,3 +84,37 @@ console.log('replay: ok');
   console.log(`full 33-point build: ${R.n} frames in ${Math.round(ms)} ms`);
   assert.ok(ms < 3000, 'builds quickly');
 }
+
+// Tracker glitches: left/right limb swaps (common side-on) and wild one-off poses. The replay must undo or drop
+// them, so the figure doesn't jerk: compared with the clean recording, joints stay within a few centimetres and
+// never jump more than the clean figure does.
+{
+  for (const key of ['87fe2aa4_0514_squat', '36f0d07e', '9d5ebd38']) {
+    const clip = Object.entries(F.clips).find(([n]) => n.includes(key))[1];
+    const build = glitch => {
+      const rr = new ReplayRecorder({ exId: clip.ex }); let k = 0;
+      for (const fr of clip.frames) {
+        if (fr.length === 1) { rr.frame(fr[0], null, null); continue; }
+        k++;
+        let lm = full(fr[1]).map(p => p ? { x: p[0], y: p[1], visibility: p[2] } : { x: 0, y: 0, visibility: 0 }), w = full(fr[2]).map(p => p ? { x: p[0], y: p[1], z: p[2] } : { x: NaN, y: NaN, z: NaN });
+        if (glitch && k % 37 < 3) for (const [a, b] of [[23, 24], [25, 26], [27, 28]]) { [w[a], w[b]] = [w[b], w[a]]; [lm[a], lm[b]] = [lm[b], lm[a]]; }   // legs swapped for 3 frames
+        if (glitch && k % 37 < 3 && k % 74 >= 37) for (const [a, b] of [[11, 12], [13, 14], [15, 16]]) { [w[a], w[b]] = [w[b], w[a]]; [lm[a], lm[b]] = [lm[b], lm[a]]; } // arms too, sometimes
+        if (glitch && k % 53 === 20) w = w.map(p => ({ x: p.x + (Math.random() - 0.5) * 0.8, y: p.y + (Math.random() - 0.5) * 0.8, z: p.z + (Math.random() - 0.5) * 0.8 })); // a wild pose
+        rr.frame(fr[0], lm, w, 0, clip.aspect);
+      }
+      return buildReplay(rr.raw());
+    };
+    const A = build(false), B = build(true), a = new Float32Array(NJ * 3), b = new Float32Array(NJ * 3), pa = new Float32Array(NJ * 3), pb = new Float32Array(NJ * 3);
+    let diff = 0, cnt = 0, jumpA = 0, jumpB = 0;
+    for (let t = A.t0 + 500; t <= A.t1 - 500; t += 66) {
+      poseAt(A, t, a); poseAt(B, t, b);
+      const rel = (P, k) => [P[k * 3] - P[I.pelvis * 3], P[k * 3 + 1], P[k * 3 + 2] - P[I.pelvis * 3 + 2]];
+      for (let k = 0; k < NJ; k++) { const u = rel(a, k), v = rel(b, k); diff += Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]); cnt++; }
+      if (t > A.t0 + 500) for (let k = 0; k < NJ; k++) { jumpA = Math.max(jumpA, Math.hypot(a[k * 3] - pa[k * 3], a[k * 3 + 1] - pa[k * 3 + 1], a[k * 3 + 2] - pa[k * 3 + 2])); jumpB = Math.max(jumpB, Math.hypot(b[k * 3] - pb[k * 3], b[k * 3 + 1] - pb[k * 3 + 1], b[k * 3 + 2] - pb[k * 3 + 2])); }
+      pa.set(a); pb.set(b);
+    }
+    console.log(`glitches ${key.padEnd(20)} undone swaps ${B.swaps}, dropped ${B.dropped}; mean diff ${(diff / cnt * 100).toFixed(1)} cm; biggest frame-to-frame move clean ${(jumpA * 100).toFixed(0)} cm, glitched ${(jumpB * 100).toFixed(0)} cm`);
+    assert.ok(diff / cnt < 0.04, `${key}: glitched recording replays like the clean one`);
+    assert.ok(jumpB < jumpA * 1.5 + 0.03, `${key}: no jerks from glitches`);
+  }
+}

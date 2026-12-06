@@ -289,7 +289,7 @@ export class ReplayRenderer {
     const loc = gl.getAttribLocation(pr, 'aP'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     this.u = {}; for (const n of ['uJ', 'uG', 'uGA', 'uVis', 'uScan', 'uTime', 'uTan', 'uQ', 'uHeat', 'uEye', 'uBmin', 'uBmax', 'uFoc', 'uCam', 'uRes']) this.u[n] = gl.getUniformLocation(pr, n);
     this.J = new Float32Array(NJ * 3); this.G = new Float32Array(NJ * 3); this.ga = 0; this.vis = 1; this.scan = 9; this.heat = [0, 0, 0];
-    this.eye = [0, 1, 3]; this.tgt = [0, 0.5, 0]; this.fov = 38; this.frameMs = []; this.lost = false;
+    this.eye = [0, 1, 3]; this.tgt = [0, 0.5, 0]; this.fov = 38; this.frameMs = []; this.good = 0; this.lost = false;
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
   }
   setPose(J, vis = 1) { this.J.set(J); this.vis = vis; }
@@ -315,12 +315,14 @@ export class ReplayRenderer {
     const w = Math.max(64, Math.round(W * s)), h = Math.max(64, Math.round(H * s));
     if (this.c.width !== w || this.c.height !== h) { this.c.width = w; this.c.height = h; }
   }
-  // adaptive quality: keep the frame time near 60 fps on fast phones, near 30 on slow ones
-  adapt(ms) {
-    this.frameMs.push(ms); if (this.frameMs.length < 20) return;
-    const avg = this.frameMs.reduce((a, b) => a + b, 0) / this.frameMs.length; this.frameMs = [];
-    if (avg > 26 && this.scale > 0.34) this.scale = Math.max(0.34, this.scale * 0.85);
-    else if (avg < 15 && this.scale < this.maxScale) this.scale = Math.min(this.maxScale, this.scale * 1.08);
+  // adaptive quality, from the real time between frames (WebGL work is asynchronous, so timing the draw call alone
+  // says nothing): drop resolution quickly when frames run long, raise it slowly and only after steady good frames
+  adapt(frameMs) {
+    this.frameMs.push(frameMs); if (this.frameMs.length < 24) return;
+    const s = this.frameMs.slice().sort((a, b) => a - b), mid = s[s.length >> 1]; this.frameMs = [];
+    if (mid > 22 && this.scale > 0.3) { this.scale = Math.max(0.3, this.scale * 0.82); this.good = 0; }
+    else if (mid < 18 && this.scale < this.maxScale && ++this.good >= 3) { this.scale = Math.min(this.maxScale, this.scale * 1.06); this.good = 0; }
+    this.reflections = this.scale > 0.42;   // the floor reflection is the first thing to go on a struggling phone
   }
   render(time) {
     if (this.lost) return;

@@ -144,6 +144,45 @@ export function buildReplay(raw) {
       if (q) { img[k].x[i] = q.x; img[k].y[i] = q.y; }
     }
   }
+  // 1b. tracking glitches. Side-on, the tracker sometimes swaps left and right arms or legs for a few frames, or
+  // loses the person and guesses a wild pose. Swaps are undone (whichever labelling moves the limbs least from the
+  // last good frame); frames where the whole body jumps faster than a person can move, or the body is barely
+  // seen, are dropped and filled in from their neighbours.
+  const GROUPS = [[[11, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22]], [[23, 24], [25, 26], [27, 28], [29, 30], [31, 32]], [[7, 8], [1, 4], [2, 5], [3, 6], [9, 10]]];
+  const okK = Array.from({ length: 33 }, (_, k) => has(k));
+  const dist = (k, i, j, l = k) => Math.hypot(MP[k].x[i] - MP[l].x[j], MP[k].y[i] - MP[l].y[j], MP[k].z[i] - MP[l].z[j]);
+  const swapAt = (i, pairs) => { for (const [a, b] of pairs) { for (const A of [MP, img]) for (const c of Object.keys(A[a])) { const t = A[a][c][i]; A[a][c][i] = A[b][c][i]; A[b][c][i] = t; } } };
+  const CORE = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+  let swaps = 0, dropped = 0;
+  for (let i = 0; i < n; i++) if (present[i] && CORE.reduce((t, k) => t + MP[k].w[i], 0) / CORE.length < 0.4) { present[i] = false; dropped++; }
+  // swaps: over the whole set, per limb group, the labelling (as tracked / swapped) that moves least frame to
+  // frame, where every swapped frame costs a little (the tracker is usually right). Solved exactly (Viterbi), so
+  // one missed swap can't flip everything after it.
+  const idx = []; for (let i = 0; i < n; i++) if (present[i]) idx.push(i);
+  for (const G of GROUPS) {
+    const pairs = G.filter(([a, b]) => okK[a] && okK[b]); if (!pairs.length || idx.length < 3) continue;
+    const step = (i, si, j, sj) => { let c = 0; for (const [a, b] of pairs) { const [ai, bi] = si ? [b, a] : [a, b], [aj, bj] = sj ? [b, a] : [a, b]; c += dist(ai, i, j, aj) + dist(bi, i, j, bj); } return c; };
+    const lam = 0.04 * pairs.length, m = idx.length, cost = [new Float64Array(m), new Float64Array(m)], from = [new Uint8Array(m), new Uint8Array(m)];
+    cost[0][0] = 0; cost[1][0] = lam;
+    for (let q = 1; q < m; q++) for (const st of [0, 1]) {
+      const c0 = cost[0][q - 1] + step(idx[q], st, idx[q - 1], 0), c1 = cost[1][q - 1] + step(idx[q], st, idx[q - 1], 1);
+      cost[st][q] = Math.min(c0, c1) + (st ? lam : 0); from[st][q] = c1 < c0 ? 1 : 0;
+    }
+    let st = cost[1][m - 1] < cost[0][m - 1] ? 1 : 0;
+    const lab = new Uint8Array(m); for (let q = m - 1; q >= 0; q--) { lab[q] = st; st = from[st][q]; }
+    // a whole set "swapped" just means the tracker named the sides the other way round from the start: keep it
+    const flipped = lab.reduce((t, x) => t + x, 0) > m / 2;
+    for (let q = 0; q < m; q++) if (lab[q] !== (flipped ? 1 : 0)) { swapAt(idx[q], pairs); swaps++; }
+  }
+  // the whole body moving faster than ~3 m/s between frames is the tracker, not the person
+  let prev = -1;
+  for (const i of idx) {
+    if (prev >= 0) {
+      const gap = Math.max(1, (T[i] - T[prev]) / dt), sp = median(CORE.filter(k => okK[k]).map(k => dist(k, i, prev))) / (gap * dt / 1000);
+      if (sp > 3 && gap < 4) { present[i] = false; dropped++; continue; }
+    }
+    prev = i;
+  }
   // 2. gaps: short ones (under ~0.6 s) are bridged, longer ones hide the figure
   const gapMax = Math.round(600 / dt), shown = present.slice();
   for (let i = first; i <= lastI; i++) {
@@ -165,10 +204,10 @@ export function buildReplay(raw) {
     for (let k = prev + 1; k < n; k++) a[k] = a[prev];
   }
   // outliers, then zero-phase smoothing: depth (z) is the noisiest reading, so it's smoothed more
-  const sig = { x: 70 / dt, y: 70 / dt, z: 120 / dt };
-  for (const s of MP) {
+  const sig = { x: 85 / dt, y: 85 / dt, z: 140 / dt }, EXT = new Set([15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 0, 7, 8]);
+  for (const [k, s] of MP.entries()) {
     const wt = s.w.map((w, i) => present[i] ? w : 0.02);
-    for (const c of ['x', 'y', 'z']) s[c] = gauss(hampel(s[c], present, 3, c === 'z' ? 0.06 : 0.03), wt, Math.max(0.8, sig[c]));
+    for (const c of ['x', 'y', 'z']) s[c] = gauss(hampel(hampel(s[c], present, 3, c === 'z' ? 0.06 : 0.03), present, 6, c === 'z' ? 0.08 : 0.05), wt, Math.max(0.8, sig[c] * (EXT.has(k) ? 1.3 : 1)));
   }
   const P = (k, i) => v(MP[k].x[i], MP[k].y[i], MP[k].z[i]);
 
@@ -255,7 +294,7 @@ export function buildReplay(raw) {
 
   // 6. grounding: the lowest body surface sits on the floor (smoothed so contacts don't jitter)
   const lowY = Float64Array.from(S, J => Math.min(...J.map((p, k) => p.y - JRAD[k])));
-  const lowS = gauss(hampel(lowY, present, 4, 0.02), present.map(p => p ? 1 : 0.02), Math.max(1, 90 / dt));
+  const lowS = gauss(hampel(lowY, present, 4, 0.02), present.map(p => p ? 1 : 0.02), Math.max(1, 140 / dt));
   // jumps: the 3D pose is hip-centred and can't see the body leave the floor, so lift it by how far the ankles
   // rise in the picture (scaled to metres by the person's own height in the picture)
   const key = profileFor(raw.exId), prof = key ? PROFILES[key] : null;
@@ -362,7 +401,7 @@ export function buildReplay(raw) {
   return {
     exId: raw.exId, name: raw.name || '', key, flex, joint: jn, jointName: prof?.name || '', useH,
     n, t: Float64Array.from(T), J, shown: Uint8Array.from(shown, b => b ? 1 : 0), ang, height,
-    t0: T[first], t1: T[lastI], reps, best: best ? best.i : null, bones: L, full, tilt: Math.round(tilt),
+    t0: T[first], t1: T[lastI], reps, swaps, dropped, best: best ? best.i : null, bones: L, full, tilt: Math.round(tilt),
     bounds: { min: mn, max: mx }, sideYaw, camYaw, fwd: [fwdA.x, fwdA.y, fwdA.z], lat: [latA.x, latA.y, latA.z],
   };
 }

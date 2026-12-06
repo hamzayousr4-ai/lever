@@ -35,7 +35,7 @@ function verdict(r) {
 class Director {
   constructor(R, canvas, hud, { teaser = false } = {}) {
     this.R = R; this.teaser = teaser; this.hud = hud; this.ctx = hud?.getContext('2d');
-    this.gl = new ReplayRenderer(canvas, { scale: teaser ? 0.6 : 0.7, maxScale: teaser ? 0.85 : 1, reflections: true });
+    this.gl = new ReplayRenderer(canvas, { scale: teaser ? 0.5 : 0.6, maxScale: teaser ? 0.6 : 0.85, reflections: true });
     this.P = new Float32Array(NJ * 3); this.Q = new Float32Array(NJ * 3); this.tmp = new Float32Array(NJ * 3);
     const reps = R.reps; this.reps = reps;
     this.t = reps.length ? Math.max(R.t0, reps[0].t0 - 500) : R.t0;
@@ -66,7 +66,7 @@ class Director {
     let e = 0; for (const r of this.reps) { if (r.type !== 'rep') continue; const d = (t - r.tb) / 520; e = Math.max(e, Math.exp(-d * d)); } return e;
   }
   step(dtReal) {
-    const R = this.R, dt = Math.min(0.05, dtReal);
+    const R = this.R, dt = Math.min(0.1, dtReal);
     this.clock += dt;
     if (this.intro < 1) this.intro = Math.min(1, this.intro + dt / 1.7);
     const [w0, w1] = this.window();
@@ -313,7 +313,7 @@ export function openReplay(R = currentReplay(), { title = '', onClose } = {}) {
     raf = requestAnimationFrame(frame);
     if (document.hidden) { last = now; return; }
     const dt = (now - last) / 1000; last = now;
-    D.step(dt); const ms = D.draw(); D.gl.adapt(Math.max(ms, dt * 1000 * 0.6));
+    D.step(dt); D.draw(); D.gl.adapt(dt * 1000);
     const [a, b] = span(); headEl.style.left = (Math.max(0, Math.min(1, (D.t - a) / (b - a))) * 100).toFixed(2) + '%';
     ticks.forEach(tk => tk.classList.toggle('now', reps[+tk.dataset.k] === D.rep));
     repCard();
@@ -343,7 +343,7 @@ export function mountTeaser(host, R = currentReplay(), { onOpen } = {}) {
     if (!host.isConnected) { stop(); return; }
     if (!seen || document.hidden || document.documentElement.classList.contains('rp-open')) { last = now; return; }
     const dt = (now - last) / 1000; if (dt < 1 / 32) return; last = now;
-    D.step(dt); D.gl.adapt(D.draw());
+    D.step(dt); D.draw(); D.gl.adapt(dt * 1000 * 0.55);
   };
   raf = requestAnimationFrame(frame);
   host.onclick = () => { onOpen ? onOpen() : openReplay(R); };
