@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 const walk = d => readdirSync(d).flatMap(f => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? walk(p) : [p]; });
-const files = ['index.html', 'manifest.webmanifest', 'css/app.css', ...walk('js'), ...walk('assets/ex'), ...walk('assets/muscles'), ...(statSync('assets/voice', { throwIfNoEntry: false }) ? walk('assets/voice') : []), ...walk('icons'), ...walk('assets/fonts').filter(f => f.endsWith('.woff2'))].map(f => f.replace(/^\.\//, ''));
+const files = ['index.html', 'manifest.webmanifest', 'css/app.css', ...walk('js'), ...walk('assets/ex'), ...walk('assets/muscles'), ...walk('assets/replay').filter(f => f.endsWith('.bin')), ...(statSync('assets/voice', { throwIfNoEntry: false }) ? walk('assets/voice') : []), ...walk('icons'), ...walk('assets/fonts').filter(f => f.endsWith('.woff2'))].map(f => f.replace(/^\.\//, ''));
 const h = createHash('sha1'); for (const f of files) h.update(readFileSync(f));
 const version = h.digest('hex').slice(0, 10);
 files[0] = './'; // the start page is cached under the site root (hosts redirect /index.html to /)

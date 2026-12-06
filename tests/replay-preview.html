@@ -24,9 +24,9 @@ for (const fr of clip.frames) {
 setLastReplay(rr.raw());
 const R = currentReplay();
 const titles = { pushup: 'Push-ups', squat: 'Squats', bridge: 'Glute bridges', sl_bridge: 'Single-leg bridges', burpee: 'Burpees', jump_stick: 'Jump squats', rev_lunge: 'Reverse lunges' };
-if (q.get('teaser')) { const h = document.getElementById('tz'); h.hidden = false; mountTeaser(h, R); }
+if (q.get('teaser')) { const h = document.getElementById('tz'); h.hidden = false; await mountTeaser(h, R); }
 else {
-  const p = openReplay(R, { title: titles[clip.ex] || clip.ex });
+  const p = await openReplay(R, { title: titles[clip.ex] || clip.ex });
   const D = p.director;
   if (q.get('hq')) { D.gl.adapt = () => {}; D.gl.scale = +q.get('hq'); }
   if (q.get('zoom')) D.fit = ((f) => (...a) => f.apply(D, a) / +q.get('zoom'))(D.fit);

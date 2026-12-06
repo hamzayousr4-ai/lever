@@ -50,7 +50,7 @@ function mountReplay(title) {
     if (!host.isConnected) return;
     if (!m.replaySupported()) { host.remove(); return; }
     const open = () => { voice.stop(); m.openReplay(m.currentReplay(), { title }); };
-    if (!m.mountTeaser(host, m.currentReplay(), { onOpen: open })) host.remove();
+    return m.mountTeaser(host, m.currentReplay(), { onOpen: open }).then(t => { if (!t) host.remove(); });
   }).catch(() => host.remove());
 }
 // Challenges must match on every device (the parent view included), so the athlete's phone records whether it has a camera.

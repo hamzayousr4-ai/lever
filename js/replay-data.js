@@ -15,7 +15,7 @@ export const JN = ['head', 'neck', 'lsh', 'rsh', 'lel', 'rel', 'lwr', 'rwr', 'lh
 export const NJ = JN.length;
 const I = Object.fromEntries(JN.map((n, i) => [n, i]));
 // surface radius at each joint (metres): the lowest body surface is what touches the floor
-const RAD = { head: 0.105, neck: 0.06, lsh: 0.07, rsh: 0.07, lel: 0.045, rel: 0.045, lwr: 0.032, rwr: 0.032, lhand: 0.026, rhand: 0.026, pelvis: 0.1, lhip: 0.085, rhip: 0.085, lknee: 0.055, rknee: 0.055, lank: 0.036, rank: 0.036, lheel: 0.03, rheel: 0.03, ltoe: 0.022, rtoe: 0.022, nose: 0.03 };
+const RAD = { head: 0.105, neck: 0.06, lsh: 0.07, rsh: 0.07, lel: 0.045, rel: 0.045, lwr: 0.032, rwr: 0.032, lhand: 0.026, rhand: 0.026, pelvis: 0.1, lhip: 0.085, rhip: 0.085, lknee: 0.055, rknee: 0.055, lank: 0.036, rank: 0.036, lheel: 0.012, rheel: 0.012, ltoe: 0.01, rtoe: 0.01, nose: 0.03 };
 export const JRAD = JN.map(n => RAD[n]);
 // bones, parent → child, in the order the skeleton is rebuilt from the pelvis outwards
 const BONES = [['pelvis', 'lhip'], ['pelvis', 'rhip'], ['pelvis', 'neck'], ['neck', 'lsh'], ['neck', 'rsh'], ['neck', 'head'], ['head', 'nose'],
@@ -276,18 +276,13 @@ export function buildReplay(raw) {
     G = rotBetween(norm(v(-a, 1, -b)), v(0, 1, 0));
   }
   S = S.map(J => { const O = J.map(p => rot(G, p)); if (J.fwd) O.fwd = rot(G, J.fwd); return O; });
-  // estimated feet (12-joint data): perpendicular to the shin, toward where the body faces and down to the floor
+  // estimated feet (12-joint data): flat, pointing the way the body faces, under the ankle
   if (!full) {
     const fh = S.filter((_, i) => present[i]).map(J => J.fwd), fx = median(fh.map(f => f.x)), fz = median(fh.map(f => f.z));
-    const fwdH = Math.hypot(fx, fz) > 0.05 ? norm(v(fx, 0, fz)) : v(0, 0, 1), down = v(0, -1, 0);
+    const fwdH = Math.hypot(fx, fz) > 0.05 ? norm(v(fx, 0, fz)) : v(0, 0, 1);
     S = S.map(J => {
       const O = J.slice();
-      for (const s of ['l', 'r']) {
-        const an = O[I[s + 'ank']], shin = norm(sub(an, O[I[s + 'knee']])), D = add(fwdH, mul(down, 0.7));
-        const toe = norm(sub(D, mul(shin, dot(D, shin))));
-        O[I[s + 'toe']] = add(an, add(mul(toe, 0.13), mul(shin, 0.045)));
-        O[I[s + 'heel']] = add(an, add(mul(toe, -0.05), mul(shin, 0.055)));
-      }
+      for (const s of ['l', 'r']) { const an = O[I[s + 'ank']]; O[I[s + 'toe']] = add(an, add(mul(fwdH, 0.15), v(0, -0.055, 0))); O[I[s + 'heel']] = add(an, add(mul(fwdH, -0.05), v(0, -0.045, 0))); }
       return O;
     });
   }
@@ -424,7 +419,7 @@ export const valueAt = (R, arr, t) => {
 };
 // map a time in rep a onto the matching moment of rep b (bottoms line up)
 export function syncTime(a, b, t) {
-  const p = t <= a.tb ? 0.5 * (t - a.t0) / ((a.tb - a.t0) || 1) : 0.5 + 0.5 * (t - a.tb) / ((a.t1 - a.tb) || 1);
+  const p = t === a.tb ? 0.5 : t < a.tb ? 0.5 * (t - a.t0) / ((a.tb - a.t0) || 1) : 0.5 + 0.5 * (t - a.tb) / ((a.t1 - a.tb) || 1);
   const q = clamp(p, 0, 1);
   return q <= 0.5 ? b.t0 + (b.tb - b.t0) * q * 2 : b.tb + (b.t1 - b.tb) * (q - 0.5) * 2;
 }

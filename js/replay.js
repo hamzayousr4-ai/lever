@@ -3,7 +3,7 @@
 // (clean, needs work, not counted); tap one to loop it. Drag to look around, pinch to zoom, double-tap to hand the
 // camera back. "vs best" lays a hologram of the best rep over the one playing, in step.
 import { buildReplay, poseAt, valueAt, syncTime, NJ, J_INDEX as I, lastReplay } from './replay-data.js';
-import { ReplayRenderer, webgl2Ok } from './replay3d.js';
+import { ReplayRenderer, webgl2Ok, loadBody } from './replay3d.js';
 
 let glOk = null;
 export const replaySupported = () => (glOk ??= (typeof document !== 'undefined' && webgl2Ok()));
@@ -33,9 +33,9 @@ function verdict(r) {
 
 // ---------- the scene driver (shared by the full player and the small teaser) ----------
 class Director {
-  constructor(R, canvas, hud, { teaser = false } = {}) {
+  constructor(R, canvas, hud, { teaser = false, body } = {}) {
     this.R = R; this.teaser = teaser; this.hud = hud; this.ctx = hud?.getContext('2d');
-    this.gl = new ReplayRenderer(canvas, { scale: teaser ? 0.5 : 0.6, maxScale: teaser ? 0.6 : 0.85, reflections: true });
+    this.gl = new ReplayRenderer(canvas, { scale: teaser ? 0.75 : 0.9, maxScale: 1, reflections: true, body });
     this.P = new Float32Array(NJ * 3); this.Q = new Float32Array(NJ * 3); this.tmp = new Float32Array(NJ * 3);
     const reps = R.reps; this.reps = reps;
     this.t = reps.length ? Math.max(R.t0, reps[0].t0 - 500) : R.t0;
@@ -215,8 +215,9 @@ class Director {
 }
 
 // ---------- full-screen player ----------
-export function openReplay(R = currentReplay(), { title = '', onClose } = {}) {
+export async function openReplay(R = currentReplay(), { title = '', onClose } = {}) {
   if (!R || !replaySupported()) return null;
+  let body; try { body = await loadBody(); } catch { return null; }
   const reps = R.reps, counted = reps.filter(r => r.type === 'rep').length;
   const el = document.createElement('div'); el.className = 'rp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '3D replay');
   el.innerHTML = `<canvas class="rp-gl"></canvas><canvas class="rp-hud" aria-hidden="true"></canvas>
@@ -238,7 +239,7 @@ export function openReplay(R = currentReplay(), { title = '', onClose } = {}) {
   document.documentElement.classList.add('rp-open');
   const $ = s => el.querySelector(s);
   let D;
-  try { D = new Director(R, $('.rp-gl'), $('.rp-hud')); }
+  try { D = new Director(R, $('.rp-gl'), $('.rp-hud'), { body }); }
   catch { el.innerHTML = '<div class="rp-fail"><p>3D replay needs a newer browser on this device.</p><button class="btn">Close</button></div>'; el.querySelector('button').onclick = () => close(); return { close }; }
   const span = () => { const [a, b] = D.window(); return [a, b]; };
   const ticks = [...el.querySelectorAll('.rp-tick')], headEl = $('.rp-head'), tl = $('.rp-tl');
@@ -330,11 +331,13 @@ export function openReplay(R = currentReplay(), { title = '', onClose } = {}) {
 }
 
 // ---------- small looping teaser for the set screen: the best rep, slow, cinematic ----------
-export function mountTeaser(host, R = currentReplay(), { onOpen } = {}) {
+export async function mountTeaser(host, R = currentReplay(), { onOpen } = {}) {
   if (!host || !R || !replaySupported() || !R.reps.length) return null;
+  let body; try { body = await loadBody(); } catch { return null; }
+  if (!host.isConnected) return null;
   host.innerHTML = `<canvas class="rp-tz-gl" aria-hidden="true"></canvas><span class="rp-tz-cta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>Watch your set in 3D</span>${R.best ? `<span class="rp-tz-best">★ Best: rep ${R.best}</span>` : ''}`;
   let D;
-  try { D = new Director(R, host.querySelector('canvas'), null, { teaser: true }); } catch { host.hidden = true; return null; }
+  try { D = new Director(R, host.querySelector('canvas'), null, { teaser: true, body }); } catch { host.hidden = true; return null; }
   const best = R.best ? R.reps[R.best - 1] : R.reps[0]; D.focus = best; D.t = best.t0 - 300; D.view = reduced() ? 'side' : 'cinema'; D.speed = 0.6;
   let raf = 0, last = performance.now(), alive = true, seen = true;
   const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); }) : null; io?.observe(host);
