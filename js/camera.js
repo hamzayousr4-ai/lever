@@ -2,7 +2,7 @@
 // video never leaves the phone and nothing is recorded.
 import { RepCounter, profileFor, VARIANTS, uprightPose, PersonLock } from './repcount.js';
 import { SetAnalyzer, compareSides } from './biomech.js';
-import { framing, SetupWatch, SETUP_LINES } from './framing.js';
+import { framing, SetupWatch, SETUP_LINES, AngleWatch, viewFor, holdView } from './framing.js';
 import { ReplayRecorder, setLastReplay } from './replay-data.js';
 
 // ---------- picture rotation ----------
@@ -63,17 +63,26 @@ function saveDiag(d) { try { const all = readDiag(); all.unshift(d); localStorag
 const pct = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return Math.round(s[Math.min(s.length - 1, Math.floor(q * s.length))] * 10) / 10; };
 // Setup check shown before the first rep (or before a hold's clock starts): one thing to fix, said once, then a
 // green "all set". It never stops the counter counting.
-function setupCheck(stage, speak, exId) {
+function setupCheck(stage, speak, exId, view) {
   const el = Object.assign(document.createElement('div'), { className: 'cam-setup', hidden: true }); el.setAttribute('role', 'status'); stage.append(el);
-  const w = new SetupWatch(); let saidGood = false, done = false, locked = false;
+  const w = new SetupWatch(); let saidGood = false, done = false, locked = false, flash = 0;
+  view = view || viewFor(exId); const angle = new AngleWatch(view);
   return {
+    // runs every frame for the whole set: repeats the camera-angle instruction a few times if it's ignored
+    angle(ts, lm, wl, aspect, rot) {
+      if (!angle.active || !lm || !wl) return;
+      const up = uprightPose(lm, wl, aspect, rot), t = angle.update(ts, up?.world || wl);
+      if (!t) return;
+      speak(t, true); el.hidden = false; el.classList.remove('ok'); el.textContent = t;
+      clearTimeout(flash); flash = setTimeout(() => { if (done) el.hidden = true; }, 3500);
+    },
     update(ts, lm, wl, aspect, rot) {
       if (done || locked) return;
       const up = lm ? uprightPose(lm, wl, aspect, rot) : null;
-      const v = w.update(ts, framing(up?.lm || null, up?.world || null, up?.aspect || aspect, exId));
+      const v = w.update(ts, framing(up?.lm || null, up?.world || null, up?.aspect || aspect, exId, view));
       if (v.id === 'pending') return;
       el.hidden = false; el.classList.toggle('ok', v.id === 'good'); el.textContent = (v.id === 'good' ? '✓ ' : '') + v.text;
-      if (v.changed && (v.id !== 'good' || !saidGood)) { speak(v.text); if (v.id === 'good') saidGood = true; }
+      if (v.changed && (v.id !== 'good' || !saidGood)) { speak(v.text); if (v.id === 'good') saidGood = true; if (v.id === view) angle.heard(ts); }
       // once the setup is confirmed good the phone hasn't moved: show the tick briefly, then step aside (a noisy
       // frame later shouldn't flip it back to a complaint)
       if (v.changed && v.id === 'good') { locked = true; setTimeout(() => this.finish(), 1500); }
@@ -172,6 +181,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       const e0 = performance.now(); an?.frame(ts, lm, wl); if (perf.eng.length < 6000) perf.eng.push(performance.now() - e0);
       if (dbg && perf.frames % 5 === 0) dbg.textContent = debugText();
       if (!first && counter && counter.reps === 0) setup.update(ts, lm, wl, counter.baseAspect || video.videoWidth / video.videoHeight || 4 / 3, rot); else setup.finish();
+      setup.angle(ts, lm, wl, counter?.baseAspect || video.videoWidth / video.videoHeight || 4 / 3, rot);
       if (!lm) { cue('Step back so your whole body is in view'); return; }
       const out = counter.update(lm.map(p => ({ ...p, visibility: p.visibility ?? 1 })), ts, wl);
       if (out.event === 'rep') { an?.rep(ts, { depth: out.depth ?? null }); replay.mark(ts, 'rep', { cue: out.cue || '', n: counter.reps, side: sideName }); }
@@ -299,7 +309,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     const show = s => { countEl.innerHTML = String(s).replace(/\d/g, d => `<i class="d">${d}</i>`); };
     const speak = speaker(say);
     const cue = (t, force) => { if (cueEl.textContent !== t || force) speak(t, force); cueEl.textContent = t; };
-    setup = setupCheck(stage, speak, exId);
+    setup = setupCheck(stage, speak, exId, holdView(H));
     async function start() {
       stop(true);
       try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 720 } }, audio: false }); }
@@ -322,6 +332,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       replay.frame(ts, lm, wl, rot, asp);
       if (ok !== inPos) { inPos = ok; replay.mark(ts, ok ? 'in' : 'out'); }
       if (ok || startedAt) setup.finish(); else setup.update(ts, lm, wl, asp, rot);
+      setup.angle(ts, lm, wl, asp, rot);
       if (train) {
         const dt = prevTs ? Math.min(0.25, (ts - prevTs) / 1000) : 0; prevTs = ts;
         if (ok) { if (!startedAt) startedAt = ts; held += dt; lastOk = ts; if (!wasOk && held > 0.5) cue('Back in position, clock running'); }

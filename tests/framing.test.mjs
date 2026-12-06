@@ -1,6 +1,7 @@
 // Camera setup check: names the one thing to fix, accepts a good setup, and settles before speaking.
 import assert from 'node:assert/strict';
-import { framing, SetupWatch, viewFor } from '../js/framing.js';
+import { framing, SetupWatch, viewFor, AngleWatch, holdView } from '../js/framing.js';
+import { HOLDS } from '../js/holds.js';
 const U = 0.27;
 function pushup3D() {   // side-on push-up top position (as in variant.test)
   const P = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0 })), h = 2 * U * 0.99;
@@ -31,4 +32,16 @@ assert.equal(viewFor('squat'), 'any'); assert.equal(viewFor('split_squat'), 'sid
   r = w.update(900, { id: 'feet' }); assert.ok(r.changed && r.id === 'feet');
   r = w.update(950, { id: 'good' }); r = w.update(1000, { id: 'feet' }); assert.equal(r.changed, false, 'one good frame is not enough');
   r = w.update(1100, { id: 'good' }); r = w.update(1800, { id: 'good' }); assert.ok(r.changed && r.id === 'good'); }
+// angle reminders through the whole set: said again a few times if ignored, never when the angle is right
+{ const run = (o, ms, w = new AngleWatch('side'), t0 = 0) => { const W = view(pushup3D(), o).W, said = []; for (let t = t0; t < t0 + ms; t += 50) if (w.update(t, W)) said.push(t); return said; };
+  assert.deepEqual(run({ yaw: 0 }, 120000), [], 'side-on: never reminded');
+  const wrong = run({ yaw: 80 }, 120000);
+  assert.equal(wrong.length, 3, 'filmed from the front: reminded 3 times, then left alone');
+  assert.ok(wrong[1] - wrong[0] >= 10000 && wrong[2] - wrong[1] >= 18000, 'reminders spread out');
+  const w = new AngleWatch('side'); w.heard(0); const s1 = run({ yaw: 80 }, 60000, w);
+  assert.equal(s1.length, 2, 'the setup check counts as the first time');
+  const w2 = new AngleWatch('side'); run({ yaw: 80 }, 5000, w2); assert.deepEqual(run({ yaw: 0 }, 60000, w2, 5000), [], 'turned the phone: stops');
+  assert.deepEqual(run({ yaw: 80 }, 120000, new AngleWatch('any')), [], 'exercises that work from any angle: never');
+  assert.equal(run({ yaw: 0 }, 60000, new AngleWatch('angled')).length, 3, 'diamonds filmed side-on: reminded');
+  assert.equal(holdView(HOLDS.plank), 'side'); assert.equal(holdView(HOLDS.side_plank), 'any'); }
 console.log('FRAMING TESTS PASSED');
