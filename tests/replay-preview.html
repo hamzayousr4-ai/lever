@@ -28,6 +28,8 @@ if (q.get('teaser')) { const h = document.getElementById('tz'); h.hidden = false
 else {
   const p = openReplay(R, { title: titles[clip.ex] || clip.ex });
   const D = p.director;
+  if (q.get('hq')) { D.gl.adapt = () => {}; D.gl.scale = +q.get('hq'); }
+  if (q.get('zoom')) D.fit = ((f) => (...a) => f.apply(D, a) / +q.get('zoom'))(D.fit);
   if (q.get('view')) D.view = q.get('view');
   if (q.get('ghost')) D.ghost = true;
   if (q.get('t')) { D.intro = 1; D.t = R.t0 + +q.get('t'); D.playing = !q.get('still'); }

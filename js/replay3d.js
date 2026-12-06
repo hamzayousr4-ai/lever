@@ -40,38 +40,92 @@ float sdRC(vec3 p, vec3 a, vec3 b, float r1, float r2){
 }
 float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
 
-// one body: limbs blended into one surface. g = group distances (arms, legs, core) for the glow
+// ---------- anatomy ----------
+// The body is sculpted around the tracked skeleton: ribcage, chest, shoulder blades, belly, pelvis and glutes in the
+// torso's own frame; deltoids, biceps, forearms, quads, kneecaps, calves; mitten hands, arched feet, skull and jaw.
+// Each limb first checks a cheap bounding capsule and only works out the detail when the ray is close.
+float sdEll(vec3 q, vec3 r){ float k0 = length(q / r), k1 = length(q / (r * r)); return k0 * (k0 - 1.0) / max(k1, 1e-5); }
+float sdCap(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); return length(pa - ba * h) - r; }
+// frame: x = toward the person's right, y = up the spine, z = the way the chest faces
+vec3 loc(vec3 d, vec3 X, vec3 Y, vec3 Z){ return vec3(dot(d, X), dot(d, Y), dot(d, Z)); }
+// a muscle belly along a bone: two tapered cones meeting at its widest point (exact distance, so no holes)
+float belly(vec3 p, vec3 a, vec3 b, float ra, float rm, float rb, float at){ vec3 m = mix(a, b, at); return min(sdRC(p, a, m, ra, rm), sdRC(p, m, b, rm, rb)); }
+// small flattened ellipsoid along a bone (hands, feet): conservative distance so the ray never overshoots it
+// unit vector along n with the part along unit Y removed (any perpendicular when n is nearly along Y)
+vec3 perp(vec3 n, vec3 Y){
+  vec3 z = n - Y * dot(n, Y);
+  if (dot(z, z) < 1e-4) z = abs(Y.y) < 0.9 ? cross(Y, vec3(0, 1, 0)) : cross(Y, vec3(1, 0, 0));
+  return normalize(z);
+}
+float pad(vec3 p, vec3 a, vec3 b, float r, vec3 n, float f){
+  vec3 Y = b - a; float L = max(length(Y), 1e-4); Y /= L;
+  vec3 Z = perp(n, Y); vec3 X = cross(Y, Z);
+  vec3 R = vec3(r, L * 0.5, r * f), q = loc(p - (a + b) * 0.5, X, Y, Z);
+  return (length(q / R) - 1.0) * min(min(R.x, R.y), R.z);
+}
+float arm(vec3 p, vec3 sh, vec3 el, vec3 wr, vec3 hd, vec3 fw, vec3 out_){
+  float bound = min(sdCap(p, sh, el, 0.08), sdCap(p, el, hd, 0.075)); if (bound > 0.06) return bound;
+  vec3 u = el - sh;
+  float d = sdRC(p, sh, el, 0.04, 0.03);
+  d = smin(d, length(p - (sh + u * 0.1 + out_ * 0.012)) - 0.052, 0.035);                 // deltoid
+  d = smin(d, belly(p, sh + u * 0.2, sh + u * 0.98, 0.034, 0.043, 0.03, 0.5), 0.025);     // biceps / triceps
+  vec3 f = wr - el;
+  d = smin(d, sdRC(p, el, wr, 0.031, 0.022), 0.02);
+  d = smin(d, belly(p, el - f * 0.03, el + f * 0.75, 0.032, 0.039, 0.025, 0.3), 0.02);    // forearm muscles
+  vec3 hdir = hd - wr;
+  d = smin(d, pad(p, wr - hdir * 0.1, hd + hdir * 0.7, 0.04, perp(fw, normalize(hdir + vec3(1e-5))), 0.5), 0.018); // mitten hand
+  d = smin(d, sdRC(p, wr + out_ * -0.012, wr + hdir * 0.6 - out_ * 0.035, 0.014, 0.011), 0.012);                         // thumb
+  return d;
+}
+float leg(vec3 p, vec3 hp, vec3 kn, vec3 an, vec3 he, vec3 to, vec3 fw){
+  float bound = min(min(sdCap(p, hp, kn, 0.1), sdCap(p, kn, an, 0.075)), sdCap(p, he, to, 0.06)); if (bound > 0.06) return bound;
+  vec3 t = kn - hp, s = an - kn, tn = normalize(t + vec3(1e-5));
+  vec3 lf = perp(fw, tn);                                // front of the thigh
+  float d = sdRC(p, hp, kn, 0.068, 0.043);
+  d = smin(d, belly(p, hp + t * 0.08 + lf * 0.01, kn - t * 0.04 + lf * 0.012, 0.064, 0.07, 0.045, 0.4), 0.03); // quads
+  d = smin(d, length(p - (kn + lf * 0.03)) - 0.034, 0.02);                                 // kneecap
+  vec3 sn = normalize(s + vec3(1e-5)), sf = perp(fw, sn);
+  d = smin(d, sdRC(p, kn, an, 0.042, 0.026), 0.02);
+  d = smin(d, belly(p, kn + s * 0.06 - sf * 0.012, kn + s * 0.75 - sf * 0.004, 0.04, 0.05, 0.03, 0.35), 0.025); // calf
+  d = smin(d, length(p - an) - 0.03, 0.015);
+  d = smin(d, length(p - he) - 0.03, 0.02);                                                   // heel
+  d = smin(d, pad(p, he, to + (to - he) * 0.1, 0.036, normalize(kn - an + vec3(1e-5)), 0.6), 0.03); // arched foot (flat toward the shin)
+  return d;
+}
+float torso(vec3 p, vec3 neck, vec3 pel, vec3 lsh, vec3 rsh, vec3 lhp, vec3 rhp, vec3 X, vec3 Y, vec3 Z){
+  float Ls = length(neck - pel), W = length(rsh - lsh) * 0.5, Hw = length(rhp - lhp) * 0.5;
+  float bound = sdCap(p, pel, neck, max(W, Hw) + 0.1); if (bound > 0.06) return bound;
+  vec3 rib = mix(neck, pel, 0.3) - Y * 0.0;
+  float d = sdEll(loc(p - rib - Z * 0.005, X, Y, Z), vec3(W * 0.78, Ls * 0.3, 0.105));                    // ribcage
+  d = smin(d, sdEll(loc(p - (rib + Y * Ls * 0.1 + Z * 0.045 - X * W * 0.4), X, Y, Z), vec3(0.085, 0.06, 0.05)), 0.04); // chest
+  d = smin(d, sdEll(loc(p - (rib + Y * Ls * 0.1 + Z * 0.045 + X * W * 0.4), X, Y, Z), vec3(0.085, 0.06, 0.05)), 0.04);
+  d = smin(d, sdEll(loc(p - (rib + Y * Ls * 0.08 - Z * 0.05), X, Y, Z), vec3(W * 0.72, Ls * 0.2, 0.06)), 0.05);    // shoulder blades
+  d = smin(d, sdEll(loc(p - mix(neck, pel, 0.64) - Z * 0.008, X, Y, Z), vec3(max(W * 0.68, Hw + 0.03), Ls * 0.24, 0.088)), 0.07);   // waist and belly
+  d = smin(d, sdEll(loc(p - (pel + Y * 0.03), X, Y, Z), vec3(Hw + 0.045, 0.085, 0.08)), 0.05);                 // pelvis
+  d = smin(d, sdEll(loc(p - (lhp - Z * 0.032 - Y * 0.035), X, Y, Z), vec3(0.06, 0.07, 0.05)), 0.025);          // glutes
+  d = smin(d, sdEll(loc(p - (rhp - Z * 0.032 - Y * 0.035), X, Y, Z), vec3(0.06, 0.07, 0.05)), 0.025);
+  d = smin(d, sdRC(p, neck + Y * 0.035 - Z * 0.02, mix(lsh, neck, 0.15), 0.045, 0.035), 0.04);                // trapezius
+  d = smin(d, sdRC(p, neck + Y * 0.035 - Z * 0.02, mix(rsh, neck, 0.15), 0.045, 0.035), 0.04);
+  return d;
+}
+float head(vec3 p, vec3 hc, vec3 nose, vec3 neck, vec3 Y){
+  float bound = min(length(p - hc) - 0.16, sdCap(p, neck, hc, 0.08)); if (bound > 0.06) return bound;
+  vec3 hf = normalize(nose - hc + vec3(1e-5)), hu = perp(Y, hf), hx = cross(hu, hf);
+  float d = sdEll(loc(p - (hc + hu * 0.015 - hf * 0.012), hx, hu, hf), vec3(0.074, 0.092, 0.095));          // skull
+  d = smin(d, sdEll(loc(p - (hc + hf * 0.04 - hu * 0.05), hx, hu, hf), vec3(0.056, 0.05, 0.058)), 0.035);    // jaw and face
+  d = smin(d, sdRC(p, neck, hc - hu * 0.05 - hf * 0.015, 0.05, 0.042), 0.03);                                // neck
+  return d;
+}
 #define BODY(NAME, J) \
 float NAME(vec3 p, out vec3 g){ \
-  vec3 sp = normalize(J[1] - J[10]); \
-  vec3 hf = normalize(J[21] - J[0] + vec3(1e-4)); \
-  float hd = length(p - J[0]) - 0.088; \
-  hd = smin(hd, length(p - (J[0] + hf * 0.04 - sp * 0.04)) - 0.052, 0.045); \
-  float c = sdRC(p, J[1] - sp * 0.02, J[0] - sp * 0.05, 0.042, 0.038); \
-  c = smin(c, sdRC(p, mix(J[2], J[1], 0.12), mix(J[3], J[1], 0.12), 0.05, 0.05), 0.05); \
-  c = smin(c, sdRC(p, mix(J[2], J[1], 0.35) - sp * 0.05, mix(J[11], J[10], 0.25) + sp * 0.04, 0.07, 0.06), 0.07); \
-  c = smin(c, sdRC(p, mix(J[3], J[1], 0.35) - sp * 0.05, mix(J[12], J[10], 0.25) + sp * 0.04, 0.07, 0.06), 0.07); \
-  c = smin(c, sdRC(p, mix(J[1], J[10], 0.2), mix(J[1], J[10], 0.62), 0.085, 0.07), 0.07); \
-  c = smin(c, sdRC(p, J[11], J[12], 0.07, 0.07), 0.06); \
-  c = smin(c, hd, 0.03); \
-  float ar = sdRC(p, J[2], J[4], 0.042, 0.033); \
-  ar = smin(ar, sdRC(p, J[4], J[6], 0.032, 0.024), 0.018); \
-  ar = smin(ar, sdRC(p, J[6], J[8], 0.026, 0.021), 0.016); \
-  float a2 = sdRC(p, J[3], J[5], 0.042, 0.033); \
-  a2 = smin(a2, sdRC(p, J[5], J[7], 0.032, 0.024), 0.018); \
-  a2 = smin(a2, sdRC(p, J[7], J[9], 0.026, 0.021), 0.016); \
-  ar = min(ar, a2); \
-  float lg = sdRC(p, J[11], J[13], 0.066, 0.042); \
-  lg = smin(lg, sdRC(p, J[13], J[15], 0.042, 0.029), 0.02); \
-  lg = smin(lg, sdRC(p, J[15], J[17], 0.03, 0.026), 0.02); \
-  lg = smin(lg, sdRC(p, J[17], J[19], 0.027, 0.019), 0.02); \
-  float l2 = sdRC(p, J[12], J[14], 0.066, 0.042); \
-  l2 = smin(l2, sdRC(p, J[14], J[16], 0.042, 0.029), 0.02); \
-  l2 = smin(l2, sdRC(p, J[16], J[18], 0.03, 0.026), 0.02); \
-  l2 = smin(l2, sdRC(p, J[18], J[20], 0.027, 0.019), 0.02); \
-  lg = min(lg, l2); \
+  vec3 Y = normalize(J[1] - J[10] + vec3(1e-5)); \
+  vec3 X0 = J[3] - J[2] + J[12] - J[11]; vec3 Z = normalize(cross(Y, X0) + vec3(1e-5)); vec3 X = cross(Z, Y); \
+  float c = torso(p, J[1], J[10], J[2], J[3], J[11], J[12], X, Y, Z); \
+  c = smin(c, head(p, J[0], J[21], J[1], Y), 0.03); \
+  float ar = min(arm(p, J[2], J[4], J[6], J[8], Z, -X), arm(p, J[3], J[5], J[7], J[9], Z, X)); \
+  float lg = min(leg(p, J[11], J[13], J[15], J[17], J[19], Z), leg(p, J[12], J[14], J[16], J[18], J[20], Z)); \
   g = vec3(ar, lg, c); \
-  return smin(smin(c, ar, 0.03), lg, 0.04); \
+  return smin(smin(c, ar, 0.035), lg, 0.045); \
 }
 BODY(bodyM, uJ)
 BODY(bodyG, uG)
