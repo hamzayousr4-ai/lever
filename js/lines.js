@@ -6,6 +6,8 @@ import { NOTES } from './biomech.js';
 import { SETUP_LINES } from './framing.js';
 import { HOLDS } from './holds.js';
 import { CAM_LINES } from './camera.js';
+import { MOVES as WARM_MOVES } from './warmup.js';
+import { MOBILITY } from './exercises.js';
 
 // How names should sound (display spelling -> spoken spelling).
 export const SAY_AS = { Hamza: 'Humza' };
@@ -77,6 +79,10 @@ export function allSentences(names = ['Hamza']) {
   add('Not counted.'); CAM_LINES.forEach(add); for (const h of Object.values(HOLDS)) { add(cue(h.cue)); }
   ['Calibrated. New working target.', 'Trial passed. Level-up confirmed at the end of the session.', 'Not yet. Stay at this level and keep building.', 'Last set removed. Log it again.', 'Round marked missed.'].forEach(add); add(cue(ANGLE_CUE)); for (const c of Object.values(BODY_CUE)) add(cue(c)); for (const n of Object.values(NOTES)) add(cue(n)); for (const n of Object.values(SETUP_LINES)) add(cue(n)); for (const v of Object.values(VARIANTS)) add(cue(v.cue));
   for (const n of names) [hey, nice, greet, proud].forEach(f => add(f(n)));
+  // warm-up: each move's coaching line, and its name (said once it's recorded)
+  for (const m of Object.values(WARM_MOVES)) add(m.cue);
+  for (const w of Object.values(MOBILITY)) for (const [, n] of w.list) add(cue(n));
+  add("Nice work. Let's get to work."); add('Move smoothly and wake up those wrists.');
   add('Level up.'); add('New rank.'); add('Rank up!');
   add('Proven!'); add('Target reached!');
   for (const r of ['Beginner two', 'Intermediate one', 'Intermediate two', 'Intermediate three', 'Advanced one', 'Advanced two', 'Advanced three', 'Elite']) add(`This one counts toward ${r}.`);

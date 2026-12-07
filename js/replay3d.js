@@ -154,6 +154,7 @@ in vec3 vW; in vec3 vN; in float vCav; in float vHeat; in float vShorts; in vec4
 out vec4 oC;
 uniform highp sampler2DShadow uSh; uniform mat4 uLVP;
 uniform float uVis, uScan, uMode, uGA, uCloth;     // mode 0 body, 1 reflection, 2 ghost; uCloth: drawing the shorts
+uniform float uCool;                                // warm-up: unheated skin reads cold (steel blue), heat brings it to life
 ${COMMON}
 float shadowAt(vec3 p, vec3 n){
   vec4 q = uLVP * vec4(p + n * 0.015, 1.0); vec3 s = q.xyz / q.w * 0.5 + 0.5;
@@ -179,6 +180,8 @@ void main(){
   vec3 hv = normalize(LDIR - rd); float spec = pow(max(dot(n, hv), 0.0), mix(36.0, 10.0, cl)) * mix(0.22, 0.08, cl) * sh;
   float sss = pow(clamp(1.0 - dif, 0.0, 1.0), 2.0) * 0.07;
   vec3 base = vec3(0.79, 0.81, 0.85);
+  float hW = clamp(vHeat, 0.0, 1.0) * (1.0 - uCloth), cold = uCool * (1.0 - hW) * (1.0 - uCloth);
+  if (uCool > 0.0) base = mix(base, mix(vec3(0.055, 0.075, 0.115), vec3(0.78, 0.36, 0.19), hW), uCool);   // warm-up: graphite when cold, warm skin when worked
   if (cl > 0.5) {
     // shorts: matte navy fabric, a waistband with a seam, a folded hem, soft folds
     float t = vX.x, hemE = vX.z;
@@ -195,8 +198,13 @@ void main(){
   vec3 c = base * (dif * sh * vec3(1.0, 0.97, 0.92) * 1.55 + fill * vec3(0.10, 0.15, 0.24) * oc + sky * vec3(0.07, 0.09, 0.13) * oc + vec3(sss * 1.2, sss * 0.6, sss * 0.5));
   c *= mix(0.6, 1.0, oc);
   float glow = vHeat * (1.0 - cl);                                                // the muscles glow, not the shorts
-  c += spec + ACC * fr * (0.75 + 0.8 * glow) * oc * (1.0 - 0.85 * cl) + cl * vec3(0.35, 0.45, 0.6) * fr * 0.18;  // fabric: a soft cool sheen, not the orange rim
-  c = mix(c, c * vec3(1.0, 0.6, 0.45) + ACC * 0.5, glow * 0.75 * (0.6 + 0.4 * fr));
+  c += spec + mix(ACC, SKY * 0.7, cold) * fr * (0.75 + 0.8 * glow) * oc * (1.0 - 0.85 * cl) + cl * vec3(0.35, 0.45, 0.6) * fr * 0.18;  // fabric: a soft cool sheen, not the orange rim
+  c = mix(c, c * vec3(1.0, 0.6, 0.45) + ACC * 0.5, glow * 0.75 * (0.6 + 0.4 * fr) * (1.0 - 0.7 * uCool));
+  if (uCool > 0.0) {   // warm-up: warmth glows from inside, rising through the worked parts like heat
+    float h = clamp(vHeat, 0.0, 1.2) * (1.0 - cl);
+    float flow = 0.5 + 0.5 * sin(vW.y * 24.0 - uTime * 2.4 + sin(vW.x * 9.0 + vW.z * 7.0) * 1.7);
+    c += ACC * h * (0.05 + 1.1 * fr + 0.13 * flow * (0.4 + 0.6 * h)) * uCool;
+  }
   c = mix(c, ACC * 1.7, clamp(exp(-abs(vW.y - uScan) * 70.0) * step(uScan, 3.0), 0.0, 1.0));
   if (uMode > 0.5) { oC = grade(c, exp(vW.y * 3.0) * 0.16 * uVis); return; }   // reflection, fading with depth below the floor
   oC = grade(c, uVis);
@@ -264,7 +272,7 @@ export class ReplayRenderer {
     this.poser = new Poser(body.meta); this.groups = this.poser.groups; this.heatB = new Float32Array(17);
     this.shorts = body.meta.shorts ? [body.meta.shorts.lo, body.meta.shorts.hi] : [-9, -9];
     this.M = new Float32Array(17 * 12); this.MG = new Float32Array(17 * 12);
-    this.J = new Float32Array(NJ * 3); this.G = new Float32Array(NJ * 3); this.ga = 0; this.vis = 1; this.scan = 9; this.heat = [0, 0, 0];
+    this.J = new Float32Array(NJ * 3); this.G = new Float32Array(NJ * 3); this.ga = 0; this.vis = 1; this.scan = 9; this.heat = [0, 0, 0]; this.heatBones = null; this.cool = 0;
     this.eye = [0, 1, 3]; this.tgt = [0, 0.5, 0]; this.fov = 36; this.frameMs = []; this.good = 0; this.lost = false;
     // phones drop the GPU's state when the app goes to the background: rebuild it when it comes back
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
@@ -344,7 +352,7 @@ export class ReplayRenderer {
     if (this.lost) return;
     const gl = this.gl, P = this.P; this.resize();
     const W = this.c.width, H = this.c.height;
-    for (let b = 0; b < 17; b++) this.heatB[b] = this.heat[this.groups[b]] || 0;
+    for (let b = 0; b < 17; b++) this.heatB[b] = this.heatBones ? this.heatBones[b] : this.heat[this.groups[b]] || 0;
     // shadow cameras fitted to the body
     let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
     for (let k = 0; k < NJ; k++) for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], this.J[k * 3 + a]); mx[a] = Math.max(mx[a], this.J[k * 3 + a]); }
@@ -379,7 +387,7 @@ export class ReplayRenderer {
     const B = P.body; gl.useProgram(B.p); common(B);
     gl.uniformMatrix4fv(B.u.uVP, false, VP); gl.uniformMatrix4fv(B.u.uLVP, false, LVP);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sh.t); gl.uniform1i(B.u.uSh, 0);
-    gl.uniform1fv(B.u.uHeatB, this.heatB); gl.uniform2fv(B.u.uShorts, this.shorts); gl.uniform1f(B.u.uScan, this.scan); gl.uniform1f(B.u.uVis, this.vis); gl.uniform1f(B.u.uGA, this.ga);
+    gl.uniform1fv(B.u.uHeatB, this.heatB); gl.uniform2fv(B.u.uShorts, this.shorts); gl.uniform1f(B.u.uScan, this.scan); gl.uniform1f(B.u.uVis, this.vis); gl.uniform1f(B.u.uGA, this.ga); if (B.u.uCool) gl.uniform1f(B.u.uCool, this.cool);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     if (this.vis > 0.01 && this.reflections) {
       gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.uniform1f(B.u.uMode, 1); gl.uniform1f(B.u.uMirror, 1); this.drawBody(B, this.M);

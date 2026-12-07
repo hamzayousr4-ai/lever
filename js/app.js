@@ -10,6 +10,7 @@ import { cameraSupported, canCount, canHold, openCounter, openHold } from './cam
 import { restoreReplay } from './replay-data.js';
 import * as pwa from './pwa.js';
 import * as H from './hooks.js';
+import * as WU from './warmup.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -379,7 +380,7 @@ const IC = {
   bin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.8h4V7m-7.5 0 .9 12.2h9.2L17.5 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 // leaving the pause screen any way at all shifts the clocks by the time spent paused
-function unpause() { const a = A(); if (pausedAt != null && a) { const d = Date.now() - pausedAt; for (const k of ['restEnd', 'warmEnd', 'holdStart']) if (a[k] != null) a[k] += d; save(); } pausedAt = null; }
+function unpause() { const a = A(); if (pausedAt != null && a) { const d = Date.now() - pausedAt; for (const k of ['restEnd', 'warmEnd', 'holdStart', 'wuT0']) if (a[k] != null) a[k] += d; save(); } pausedAt = null; }
 const resumePlayer = () => renderPlayer();
 function exitPrompt() {
   const a = A();
@@ -408,6 +409,7 @@ function exitPrompt() {
 function renderPlayer() {
   unpause();
   const a = A(); if (!a) return closePlayer();
+  if (a.phase !== 'warm' && warmCtl) { warmCtl.destroy(); warmCtl = null; }
   ({ check: pCheck, warm: pWarm, intro: pIntro, set: pSet, rest: pRest, rate: pRate, fin: pFin, cool: pCool, sum: pSum, swap: pSwap, trialrate: pTrialRate }[a.phase] || pIntro)();
 }
 
@@ -436,18 +438,110 @@ function pCheck() {
     a.readiness = { ...E.readiness(r), ...r };
     a.sess = E.buildSession(S, a.mode, { minutes: a.minutes, template: tplOf(a.tpl), painAreas: Object.keys(r.areas).filter(k => r.areas[k]) });
     a.sess.readiness = { score: a.readiness.score, level: a.readiness.level };
-    a.i = 0; a.set = 0; a.phase = 'warm'; a.warmEnd = Date.now() + 6 * 60000; save();
+    a.i = 0; a.set = 0; a.phase = 'warm'; a.wuT0 = Date.now(); save();
     voice.preload(sessionLines(a.sess));
-    voice.say(`${L.hey(S.profile.name)} ${L.line('warm')}`);
+    voice.say(`${L.hey(S.profile.name)} Move smoothly and wake up those wrists.`);
     renderPlayer();
   };
 }
+// Warm-up: one move at a time. A lead-in names the move and how to do it (3-2-1), then it runs as a timer, a rep
+// pacer or a paced breath. Above it, a body that starts cold warms up part by part as each move works it.
+let warmCtl = null;
 function pWarm() {
-  const mob = mobilityFor(A().sess.week);
-  shell(`<p class="eyebrow">Warm-up · 6 min · week ${A().sess.week} mobility</p><h2>${esc(mob.focus)}</h2><div class="big num" id="wt" style="font-size:80px">${dg('6:00')}</div>
-    <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${mob.list.map(([img, n, d]) => `<div>${demo(img)}<p class="small" style="margin-top:6px"><b>${n}</b><br><span class="mut">${d}</span></p></div>`).join('')}</div>`,
-    `<button class="btn pri wide" id="go" style="min-height:56px">Warm-up done — first exercise</button>`);
-  $('#go').onclick = () => { A().phase = 'intro'; save(); renderPlayer(); announce(); };
+  const a = A();
+  if (a.wuT0 == null) a.wuT0 = Date.now();
+  warmCtl?.destroy();
+  const F = WU.buildFlow(a.sess.week), mins = Math.round(F.total / 60);
+  const seg = F.steps.map(s => `<i style="flex:${s.t1 - s.lead0}"><b></b></i>`).join('');
+  shell(`<div class="wu">
+    <div class="wu-stage"><canvas class="wu-cv" aria-hidden="true"></canvas><div class="wu-paused">Paused</div>
+      <div class="wu-heat"><b class="num" id="wu-pct">0</b><span>% warm</span></div>
+      <div class="wu-ttl" id="wu-ttl"><p class="eyebrow">Warm-up · about ${mins} min</p><h2>${esc(F.focus)}</h2></div>
+      <div class="wu-works" id="wu-works"></div></div>
+    <div class="wu-side"><div class="wu-segs" id="wu-segs">${seg}</div>
+    <div class="wu-card" id="wu-card"></div>
+    <div class="wu-fuse"><div class="wu-track" id="wu-track"><i class="wu-fill" id="wu-fill"></i><i class="wu-ticks" id="wu-ticks"></i></div><div class="wu-clock"><b class="num" id="wu-clk"></b><span id="wu-sub"></span></div></div>
+    <p class="wu-next" id="wu-next"></p></div></div>`,
+    `<div class="row"><button class="btn wu-pp" id="wu-pp" aria-label="Pause">${IC.pause}</button><button class="btn pri grow" id="wu-nx" style="min-height:56px">Next move</button></div><button class="btn ghost wide" id="go">Skip warm-up</button>`);
+  warmCtl = warmController(F);
+}
+function endWarm() { const a = A(); warmCtl?.destroy(); warmCtl = null; a.phase = 'intro'; a.wuT0 = null; save(); renderPlayer(); announce(); }
+function warmController(F) {
+  const a = A(), $w = id => player.querySelector('#' + id), cv = player.querySelector('.wu-cv');
+  const ev = WU.events(F, n => { const l = L.cue(n); return voice.covers(l) ? l : ''; });
+  const elapsed = () => ((pausedAt ?? Date.now()) - a.wuT0) / 1000;
+  // lines already behind us (reload, back from pause) aren't said again
+  const done = new Set(ev.filter(e => e.t < elapsed() - 0.3).map(e => e.k));
+  let fig = null, shown = '', raf = 0, alive = true;
+  const H = new Float32Array(WU.NB);
+  import('./warm3d.js').then(m => alive && m.mountWarmFigure(cv, { onFail: () => { cv.hidden = true; player.querySelector('.wu-stage')?.classList.add('nogl'); } }))
+    .then(f => { if (!alive) f?.destroy(); else fig = f; }).catch(() => {});
+  const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
+  const tgtText = s => s.kind === 'time' ? `${s.secs} s` : s.sides > 1 ? `${s.reps} per side` : `${s.reps} reps`;
+  function card(st, ph) {
+    const s = F.steps[st.i], up = ph === 'lead' || ph === 'intro';
+    player.querySelector('.wu').dataset.ph = ph;
+    if (ph === 'done') {
+      $w('wu-card').innerHTML = `<div class="wu-txt wu-ready"><p class="eyebrow">Warm-up complete</p><h2>Body ready</h2><p class="wu-cue">Every part is warm. First exercise next.</p></div>`;
+      $w('wu-works').innerHTML = ''; $w('wu-next').textContent = ''; $w('wu-ticks').innerHTML = '';
+      const nx = $w('wu-nx'); nx.textContent = 'First exercise'; nx.onclick = endWarm; return;
+    }
+    $w('wu-card').innerHTML = `${demo(s.img)}<div class="wu-txt"><p class="eyebrow">${up ? 'Up next' : `Move ${s.i + 1} of ${F.steps.length}`} · ${esc(tgtText(s))}</p><h2>${esc(s.name)}</h2><p class="wu-cue">${esc(s.cue.replace(/\.$/, ''))}</p></div>`;
+    $w('wu-works').innerHTML = `<span>Warming</span> ${esc(s.works)}`;
+    const n = F.steps[s.i + 1]; $w('wu-next').textContent = n ? `Then · ${n.name} · ${tgtText(n)}` : 'Then · your first exercise';
+    // rep ticks on the track
+    const tk = $w('wu-ticks'); tk.innerHTML = '';
+    if (s.kind === 'reps' && !up) { const n = s.reps * s.sides; for (let r = 1; r < n; r++) { const i = document.createElement('i'); i.style.left = (r / n * 100) + '%'; if (s.sides > 1 && r === s.reps) i.className = 'mid'; tk.append(i); } }
+  }
+  function sfx(k) {
+    if (k === 'tick') voice.beep(520, 70, 0.08); else if (k === 'go') voice.beep(880, 160, 0.12); else if (k === 'rep') voice.beep(700, 45, 0.05);
+    else if (k === 'swell') voice.swell(); else if (k === 'ignite') { voice.charge(1.0); setTimeout(() => alive && voice.clank(true), 1000); }
+  }
+  function frame() {
+    if (!alive) return;
+    if (!cv.isConnected) return destroy();
+    raf = requestAnimationFrame(frame);
+    const t = elapsed(), st = WU.flowAt(F, t), ph = st.phase;
+    if (ph === 'over') { if (pausedAt == null) endWarm(); return; }
+    if (pausedAt == null) for (const e of ev) if (e.t <= t && !done.has(e.k)) { done.add(e.k); if (t - e.t < 1.5) { if (e.say) voice.say(e.say); if (e.sfx) sfx(e.sfx); if (e.k === 'done') fig?.ignite(); } }
+    const key = `${st.i}|${ph}`; if (key !== shown) { shown = key; card(st, ph); }
+    const s = F.steps[st.i];
+    WU.heatAt(F, t, H);
+    const pct = WU.readiness(H); $w('wu-pct').textContent = pct;
+    // the fuse: lead-in counts down, a move burns along; the clock shows what's left (or the rep)
+    let fill = 0, clk = '', sub = '';
+    if (ph === 'intro') { fill = 0; clk = ''; sub = ''; }
+    else if (ph === 'lead') { fill = 0; clk = String(Math.ceil(st.left)); sub = 'get ready'; }
+    else if (ph === 'move') {
+      fill = st.frac;
+      if (s.kind === 'reps') { clk = `${st.rep}<small>/${s.reps}</small>`; sub = s.sides > 1 ? (st.side ? 'right side' : 'left side') : 'reps'; }
+      else if (s.breath) { clk = mmss(Math.ceil(st.left)); sub = st.inhale ? 'breathe in' : 'breathe out'; }
+      else { clk = mmss(Math.ceil(st.left)); sub = 'left'; }
+    } else { fill = 1; clk = '✓'; sub = 'ready'; }
+    $w('wu-fill').style.width = (fill * 100).toFixed(2) + '%';
+    const ce = $w('wu-clk'); if (ce.dataset.v !== clk) { ce.innerHTML = clk; ce.dataset.v = clk; }
+    const se = $w('wu-sub'); if (se.textContent !== sub) se.textContent = sub;
+    player.querySelector('.wu').style.setProperty('--br', ph === 'move' && s.breath ? st.breath.toFixed(3) : '0');
+    $w('wu-segs').querySelectorAll('i').forEach((el, k) => { const S2 = F.steps[k]; el.firstChild.style.transform = `scaleX(${Math.max(0, Math.min(1, (t - S2.lead0) / (S2.t1 - S2.lead0)))})`; });
+    if (fig) fig.set(H, ph === 'move' || ph === 'lead' ? s.w : null, ph === 'done' || ph === 'intro' ? 'full' : focusOf(s), ph === 'move' && s.breath ? st.breath : null);
+  }
+  const focusCache = new Map(); let focusFn = null;
+  import('./warm3d.js').then(m => { focusFn = m.focusFor; }).catch(() => {});
+  const focusOf = s => { if (!focusFn) return 'full'; if (!focusCache.has(s.i)) focusCache.set(s.i, focusFn(s.w)); return focusCache.get(s.i); };
+  raf = requestAnimationFrame(frame);
+  const pp = $w('wu-pp');
+  const setPP = () => { pp.innerHTML = pausedAt != null ? IC.play : IC.pause; pp.setAttribute('aria-label', pausedAt != null ? 'Resume' : 'Pause'); player.querySelector('.wu').classList.toggle('paused', pausedAt != null); };
+  pp.onclick = () => { if (pausedAt == null) { pausedAt = Date.now(); voice.stop(); } else unpause(); setPP(); };
+  $w('wu-nx').onclick = () => {
+    if (pausedAt != null) unpause(); setPP();
+    const t = elapsed(), to = WU.nextStart(F, t);
+    a.wuT0 -= (to - t) * 1000; save(); voice.stop();
+    for (const e of ev) if (e.t < to - 0.05) done.add(e.k);
+  };
+  $('#go').onclick = endWarm;
+  setPP();
+  function destroy() { if (!alive) return; alive = false; cancelAnimationFrame(raf); fig?.destroy(); if (warmCtl?.destroy === destroy) warmCtl = null; }
+  return { destroy };
 }
 function announce() {
   const it = curItem(); if (!it) return;
@@ -726,7 +820,6 @@ function pSum() {
 }
 function onTick() {
   const a = A(); if (!a || player.hidden || pausedAt != null) return;
-  if (a.phase === 'warm') { const l = Math.max(0, a.warmEnd - Date.now()); const el = $('#wt'); if (el) el.innerHTML = dg(`${Math.floor(l / 60000)}:${String(Math.floor(l / 1000) % 60).padStart(2, '0')}`); }
   if (a.phase === 'rest') {
     const it = curItem(); const left = Math.max(0, Math.ceil((a.restEnd - Date.now()) / 1000));
     const rt = $('#rt'), rg = $('#rg'); if (rt) rt.innerHTML = dg(left); if (rg) { const C = 2 * Math.PI * 100; rg.setAttribute('stroke-dashoffset', C * (1 - left / it.rest)); }

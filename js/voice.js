@@ -99,6 +99,18 @@ function fallback(text) {
     } catch { res(); }
   });
 }
+// Warm-up: a soft breath of air rising into the next move (filtered noise, no tone)
+export function swell(sec = 1.1) {
+  if (!settings.sounds) return;
+  try {
+    unlock(); const t = ctx.currentTime, n = ctx.createBufferSource(), buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * (sec + 0.3)), ctx.sampleRate), ch = buf.getChannelData(0);
+    let b = 0; for (let i = 0; i < ch.length; i++) { b = b * 0.97 + (Math.random() * 2 - 1) * 0.03; ch[i] = b * 6; }
+    const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.Q.value = 0.8;
+    f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(1800, t + sec);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + sec * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + sec + 0.25);
+    n.buffer = buf; n.connect(f); f.connect(g); g.connect(ctx.destination); n.start(t); n.stop(t + sec + 0.3);
+  } catch {}
+}
 // Rank-up ceremony sounds: a rising charge, then an impact (sub drop + struck metal + major chord).
 export function charge(sec = 1.3) {
   try { navigator.vibrate?.([15, 90, 20, 70, 25, 50, 30, 35, 40, 20, 50]); } catch {}
