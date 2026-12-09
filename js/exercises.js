@@ -127,6 +127,9 @@ const X = [
   ['skater_hop', 'Skater hops', 'skater-hop', 'fin', 2, [], 'reps', [12, 30], { impact: true, cues: ['Light on the balls of the feet', 'Bound sideways from foot to foot', 'Land softly on one leg and hold your balance'], mistakes: ['Landing on a straight knee', 'Short, choppy hops'], stress: { k: 1 },
     steps: ['Stand on your right leg with a slight bend in the knee.', 'Bound sideways to the left and land softly on your left leg.', 'Let the right leg swing behind you as you land.', 'Bound back to the right.', 'Each landing is one rep.'],
     primary: ['gluteus_medius', 'quadriceps'], secondary: ['gluteus_maximus', 'gastrocnemius', 'adductors'], desc: 'Side-to-side power and balance: conditioning that also trains landing on one leg.' }],
+  ['nordic', 'Nordic curl (heels under a sofa or bed)', 'nordic-hamstring-curl', 'hams', 4, [], 'reps', [3, 8], { tempo: '4-0-1', cues: ['Hips square, back flat', 'Kneel on a cushion, heels hooked under a sofa or bed', 'Lower for four seconds in one straight line from knees to head', 'Catch yourself with your hands, push back up, repeat'], mistakes: ['Bending at the hips to make it easier', 'Dropping fast at the end instead of fighting all the way down'], stress: { k: 1 },
+    steps: ['Kneel on a cushion and hook your heels under a heavy sofa or bed (or have someone hold your ankles).', 'Keep your body straight from knees to head, glutes squeezed.', 'Lower forward as slowly as you can, fighting with your hamstrings.', 'When you can no longer hold it, catch yourself with your hands like a push-up.', 'Push off lightly and pull back up with your hamstrings.', 'If you cannot pull back up yet, do only the slow lowering.'],
+    primary: ['hamstrings'], secondary: ['gluteus_maximus', 'gastrocnemius'], desc: 'The strongest hamstring exercise without equipment: your bodyweight lowered by the hamstrings alone.' }],
   // conditioning
   ['burpee', 'Burpee', 'burpees', 'fin', 2, [], 'reps', [5, 12], { impact: true, cues: ['Hands down, jump back to plank', 'Chest to floor, then up', 'Soft landing on the jump'], mistakes: ['Sloppy plank', 'Stiff-legged landings'], stress: { w: 1, k: 1 } }],
   ['climbers', 'Mountain climbers', 'mountain-climbers', 'fin', 1, [], 'reps', [16, 40], { cues: ['Shoulders over hands', 'Drive knees fast under the chest', 'Hips low'], mistakes: ['Bouncing hips high', 'Hands drifting forward'], stress: { w: 1 } }],
@@ -170,7 +173,7 @@ export const LADDERS = {
   row: [['superman'], ['back_ext'], ['rev_tabletop'], ['locust'], ['rev_plank'], ['locust_long']],
   squat: [['squat'], ['iso_split'], ['split_squat'], ['rev_lunge'], ['bss'], ['bss_tempo'], ['shrimp'], ['pistol'], ['pistol_tempo']],
   hinge: [['bridge'], ['sl_bridge'], ['sl_bridge_pause'], ['sl_bridge_hold']],
-  hams: [['good_morning'], ['gm_tempo'], ['sl_rdl_reps'], ['sl_rdl']],
+  hams: [['good_morning'], ['gm_tempo'], ['sl_rdl_reps'], ['sl_rdl'], ['nordic']],
   power: [['jump_stick'], ['broad_jump'], ['jump_cont'], ['split_jump'], ['tuck_jump']],
   rotate: [['bird_dog'], ['bear_hold'], ['shoulder_tap'], ['sa_plank'], ['sa_plank_long']],
   core: [['dead_bug'], ['boat'], ['hollow'], ['v_ups'], ['v_sit'], ['hollow_long']],

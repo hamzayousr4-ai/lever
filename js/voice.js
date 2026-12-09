@@ -55,7 +55,7 @@ export const stats = { pack: 0, fallback: 0, misses: [] }; // QA: lines spoken w
 
 export function stop() {
   token++;
-  for (const s of playing) { try { s.stop(); } catch {} } playing = [];
+  for (const s of playing) { try { s.stop(); } catch {} } playing = []; speakingUntil = 0;
   try { tts && tts.stop(); } catch {} try { speechSynthesis.cancel(); } catch {}
 }
 
@@ -63,8 +63,13 @@ export function stop() {
 // recorded): the rest of the line is still said in the coach's voice instead of switching to the device voice.
 let optional = new Set();
 export function setOptional(list) { optional = new Set(list.map(norm)); }
+// Is the coach talking right now? (voice control ignores the microphone while it is, so Lever never hears itself)
+let speakingUntil = 0, ttsBusy = 0, lastLine = '';
+export const speaking = () => Date.now() < speakingUntil || ttsBusy > 0 || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking);
+export const last = () => lastLine;
 export async function say(text, force = false) {
   if ((!settings.voice && !force) || !text) return;
+  lastLine = text;
   if (pack && !covers(text)) {
     const parts = split(text), miss = parts.filter(s => !pack.map[norm(s)]);
     if (miss.every(s => optional.has(norm(s)))) { text = parts.filter(s => pack.map[norm(s)]).join(' '); if (!text) return; }
@@ -84,13 +89,28 @@ export async function say(text, force = false) {
         src.connect(g); g.connect(ctx.destination); src.start(t); playing.push(src);
         t += b.duration / rate + 0.14;
       }
+      speakingUntil = Date.now() + (t - ctx.currentTime) * 1000 + 250;
       await new Promise(r => setTimeout(r, (t - ctx.currentTime) * 1000));
       return;
     } catch { /* fall through to speech engines */ }
   }
   const spoken = pronounce(text);
-  if (tts) return tts.speak(spoken, { rate: settings.rate || 1 }).catch(() => fallback(spoken));
-  return fallback(spoken);
+  ttsBusy++;
+  try { if (tts) return await tts.speak(spoken, { rate: settings.rate || 1 }).catch(() => fallback(spoken)); return await fallback(spoken); }
+  finally { ttsBusy--; speakingUntil = Math.max(speakingUntil, Date.now() + 250); }
+}
+// Voice control acknowledgements: a soft two-note rise when Lever starts listening, a fall when it gives up.
+export function chime(up = true) {
+  if (!settings.sounds) return;
+  try {
+    unlock(); const t = ctx.currentTime;
+    (up ? [660, 990] : [740, 494]).forEach((f, k) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + k * 0.07); g.gain.exponentialRampToValueAtTime(0.07, t + k * 0.07 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + k * 0.07 + 0.11);
+      o.connect(g); g.connect(ctx.destination); o.start(t + k * 0.07); o.stop(t + k * 0.07 + 0.13);
+    });
+    speakingUntil = Math.max(speakingUntil, Date.now() + 300);
+  } catch {}
 }
 function pickVoice() {
   const vs = voices();

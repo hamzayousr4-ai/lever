@@ -1397,5 +1397,27 @@
    "start",
    "peak"
   ]
+ },
+ "nordic-hamstring-curl": {
+  "name": "Nordic Hamstring Curl",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/nordic-hamstring-curl",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
  }
 }

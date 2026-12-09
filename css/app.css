@@ -1166,3 +1166,20 @@ html.rp-open{overflow:hidden}
 .demo.vid video.cv{opacity:1}
 .demo.vid img.pk{animation:none;opacity:0}
 .session-art .demo.cf img{object-fit:cover;padding:0}
+
+/* hands-free voice control: a small mic in the player bar, and a one-line caption under it */
+.vcb{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--mut);background:transparent;border:0;position:relative;transition:color .2s}
+.vcb svg{width:18px;height:18px}
+.vcb[data-s=dormant]{color:var(--fg,currentColor);opacity:.75}
+.vcb[data-s=listening],.vcb[data-s=confirm]{color:var(--acc)}
+.vcb[data-s=listening]::after,.vcb[data-s=confirm]::after{content:'';position:absolute;inset:3px;border-radius:50%;border:1.5px solid var(--acc);animation:vc-ring 1.4s ease-out infinite}
+@keyframes vc-ring{from{transform:scale(.8);opacity:.9}to{transform:scale(1.25);opacity:0}}
+.vcb[data-s=processing],.vcb[data-s=responding]{color:var(--acc)}
+.vcb[data-s=done]{color:var(--good)}
+.vcb[data-s=loading]{opacity:.4}
+.vcb[data-s=off],.vcb[data-s=paused]{opacity:.45}
+.vcb[data-s=error],.vcb[data-s=denied],.vcb[data-s=unsupported]{color:var(--warn)}
+.vcb[data-s=error]::before,.vcb[data-s=denied]::before,.vcb[data-s=unsupported]::before,.vcb[data-s=off]::before,.vcb[data-s=paused]::before{content:'';position:absolute;width:20px;height:2px;background:currentColor;transform:rotate(-45deg);border-radius:2px}
+.vcap{margin:0;min-height:0;max-height:0;overflow:hidden;text-align:center;font-size:13px;color:var(--mut);transition:max-height .25s,margin .25s,opacity .25s;opacity:0}
+.vcap.on{max-height:3.2em;margin:2px 0 6px;opacity:1}
+@media (prefers-reduced-motion:reduce){.vcb::after{animation:none!important}}

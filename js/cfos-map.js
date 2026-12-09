@@ -40,6 +40,7 @@ export const CFOS = {
   'low-lunge-to-half-split': { id: 'low-lunge-to-half-split', peak: true, clip: true },
   'lying-leg-raise': { id: 'lying-leg-raise', peak: true, clip: true },
   'mountain-climbers': { id: 'mountain-climbers', peak: true, clip: true },
+  'nordic-hamstring-curl': { id: 'nordic-hamstring-curl', peak: true, clip: true },
   'pigeon-stretch': { id: 'pigeon-stretch', peak: false, clip: true },
   'pike-push-ups': { id: 'pike-push-ups', peak: true, clip: true },
   'pistol-squat': { id: 'pistol-squat', peak: true, clip: true },

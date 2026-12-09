@@ -1,0 +1,1 @@
+vosk-browser 0.0.8 — Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Patched for Lever: see scripts/patch-vosk.py.

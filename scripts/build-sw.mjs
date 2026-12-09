@@ -26,7 +26,7 @@ self.addEventListener('fetch', e => {
   }
   // big pose-tracker files are cached the first time the camera is used, then work offline
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).then(r => {
-    if (r.ok && u.pathname.includes('/vendor/')) { const c = r.clone(); caches.open('lever-runtime').then(k => k.put(e.request, c)); }
+    if (r.ok && (u.pathname.includes('/vendor/') || u.pathname.endsWith('/wake-lever.json'))) { const c = r.clone(); caches.open('lever-runtime').then(k => k.put(e.request, c)); }
     return r;
   })));
 });

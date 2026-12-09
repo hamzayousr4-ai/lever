@@ -4,6 +4,7 @@ import { EX, PATHS, COOLDOWN, mobilityFor, ladderFor, alternatives, imgSrc } fro
 import { REPDB } from './repdb-data.js';
 import { CFOS } from './cfos-map.js';
 import { initDemoVideos } from './demo-video.js';
+import { createVoiceControl } from './voicectl.js';
 import * as E from './engine.js';
 import * as store from './store.js';
 import * as voice from './voice.js';
@@ -329,7 +330,7 @@ function viewTrain(sub = trainSub) {
   app.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { trainMode = b.dataset.mode; viewTrain(); });
   app.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { trainMinutes = +b.dataset.min; viewTrain(); });
   app.querySelectorAll('.pcard[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
-  $('#start').onclick = () => { voice.unlock(); if (S.active) openPlayer(); else startCheck(); };
+  $('#start').onclick = () => { voice.unlock(); if (S.settings.handsFree) voiceControl().start(); if (S.active) openPlayer(); else startCheck(); };
   pwa.installBanner($('#ib'), { toast, openSheet });
   $('#chg')?.addEventListener('click', () => {
     const up = E.nextTemplate(S).key, tpls = E.templates(S.profile);
@@ -343,6 +344,147 @@ function viewTrain(sub = trainSub) {
       <div class="stack">${Object.entries(E.FOCI).map(([k, f]) => `<button class="tplpick" data-f="${k}" aria-pressed="${k === cur}"><span class="grow"><b>${f.name}</b><span class="small mut">${f.note}</span></span>${sug && k === sug.focus ? `<span class="pill acc">Suggested</span>` : k === E.focusOf(S) ? '<span class="pill">Last block</span>' : ''}</button>`).join('')}</div>${sug ? `<p class="small mut" style="margin-top:12px">Suggested because ${sug.areas.join(' and ').toLowerCase()} ${sug.areas.length > 1 ? 'are' : 'is'} what's missing for ${esc(sug.next)}.</p>` : ''}`);
     sheet.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { E.nextBlock(S, b.dataset.f); save(); closeSheet(); toast(`Block ${S.block} started — ${E.FOCI[b.dataset.f].name} focus`); route(); });
   });
+}
+
+// ---------------- Hands-free voice control ("Lever, …") ----------------
+const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const VC_LABEL = { off: 'Voice control off. Tap to start listening', loading: 'Voice control starting', dormant: 'Listening for “Lever”', listening: 'Listening', confirm: 'Yes or no?', processing: 'Working on it', responding: 'Answering', done: 'Done', paused: 'Voice control paused. Tap to listen', error: 'Voice control unavailable', denied: 'Microphone blocked', unsupported: 'Voice control not supported here' };
+const VC_CAP = { listening: 'Listening…', confirm: 'Yes or no?', processing: '' };
+let vc = null, vcCapT = 0;
+function voiceControl() {
+  return vc ||= createVoiceControl({
+    speaking: voice.speaking, chime: voice.chime, stopSpeech: () => voice.stop(), onState: paintVC,
+    handle: { say: t => voice.say(t, true), command: voiceCommand }
+  });
+}
+function paintVC() {
+  const b = player.querySelector('#pl-vc'), cap = player.querySelector('#pl-vcap'); if (!b) return;
+  const st = vc?.state || 'off'; b.dataset.s = st; b.setAttribute('aria-label', VC_LABEL[st] || 'Voice control'); b.title = VC_LABEL[st] || '';
+  b.onclick = () => {
+    const c = voiceControl();
+    if (['off', 'paused', 'error'].includes(c.state)) { voice.unlock(); c.start(); }
+    else if (c.state === 'dormant') showCap('Say “Lever”, then a command — “what’s next?”, “add thirty seconds”, “log twelve”.', 4500);
+    else if (c.detail) showCap(c.detail, 4500);
+  };
+  if (cap) {
+    const t = st === 'processing' || st === 'done' ? (vc.detail ? `“${vc.detail}”` : '') : ['denied', 'error', 'unsupported', 'paused'].includes(st) ? vc.detail : VC_CAP[st];
+    if (t != null && t !== '') showCap(t, st === 'listening' || st === 'confirm' ? 9000 : 3000); else if (st === 'dormant' && !vcCapT) cap.textContent = '';
+  }
+}
+function showCap(t, ms) {
+  const cap = player.querySelector('#pl-vcap'); if (!cap) return;
+  cap.textContent = t; cap.classList.add('on'); clearTimeout(vcCapT);
+  vcCapT = setTimeout(() => { vcCapT = 0; const c = player.querySelector('#pl-vcap'); c?.classList.remove('on'); }, ms);
+}
+const MUSCLE_WORDS = { pectoralis_major: 'chest', triceps_brachii: 'triceps', anterior_deltoid: 'front shoulders', lateral_deltoid: 'side shoulders', posterior_deltoid: 'rear shoulders', quadriceps: 'quads', gluteus_maximus: 'glutes', gluteus_medius: 'side glutes', hamstrings: 'hamstrings', gastrocnemius: 'calves', soleus: 'calves', rectus_abdominis: 'abs', transverse_abdominis: 'deep core', obliques: 'obliques', erector_spinae: 'lower back', latissimus_dorsi: 'lats', trapezius: 'upper back', serratus_anterior: 'serratus', hip_flexors: 'hip flexors', adductors: 'inner thighs', abductors: 'outer hips', forearm_flexors: 'forearms' };
+const listWords = xs => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+const spokenTarget = (id, n) => EX[id].type === 'hold' ? `${n} seconds` : `${n} ${EX[id].uni ? 'each side' : n === 1 ? 'rep' : 'reps'}`;
+// Runs a recognised intent through the player's own buttons and state. Returns what to say (or a yes/no question).
+async function voiceCommand(cmd) {
+  const a = A(); if (!a || player.hidden) return { say: 'Start a workout first.' };
+  const click = sel => { const b = document.querySelector(sel); if (b && !b.disabled && b.offsetParent !== null) { b.click(); return true; } return false; };
+  const cam = document.querySelector('.cam'), paused = pausedAt != null && a.phase !== 'warm';
+  const it = a.sess && a.i < a.sess.items.length ? curItem() : null, ph = a.phase;
+  const upcoming = () => a.sess?.items.filter(x => !x.done && x !== it) || [];
+  const tick = () => voice.beep(990, 40, 0.05);
+  switch (cmd.intent) {
+    case 'none': case 'yes': case 'no': return null;
+    case 'unknown': voice.chime(false); return { show: `Didn’t catch that${cmd.text ? `: “${cmd.text}”` : ''}` };
+    case 'whatsNext': {
+      if (['check', 'warm'].includes(ph)) { const f = (a.sess || E.buildSession(S, a.mode || trainMode, { minutes: a.minutes || trainMinutes, template: tplOf(a.tpl) })).items[0]; return { say: `First up, ${L.spokenName(f.id)}. ${f.sets} sets of ${spokenTarget(f.id, f.target)}.` }; }
+      if (ph === 'intro' && it) return { say: `${L.spokenName(it.id)}. ${it.sets} sets of ${spokenTarget(it.id, it.target)}.` };
+      if ((ph === 'set' || ph === 'rest') && it && it.log.length < it.sets) { const n = upcoming()[0]; return { say: `Set ${it.log.length + 1} of ${it.sets} of ${L.spokenName(it.id)}${n ? `, then ${L.spokenName(n.id)}` : ''}.` }; }
+      const n = upcoming()[0];
+      if (n) return { say: `Next, ${L.spokenName(n.id)}. ${n.sets} sets of ${spokenTarget(n.id, n.target)}.` };
+      return { say: a.sess?.finisher && !['fin', 'cool', 'sum'].includes(ph) ? 'Then the finisher, and the cool-down.' : 'That’s the last one. Then the cool-down.' };
+    }
+    case 'target': {
+      if (ph === 'set' && it) { const info = curSetInfo(); return { say: info.kind === 'calib' ? 'Calibration set. As many clean reps as you can, with about two in reserve.' : `${spokenTarget(info.id, info.target)}. Stop with ${it.rir} left.` }; }
+      if (it) return { say: `${spokenTarget(it.id, it.target)} a set.` };
+      return { say: 'No target right now.' };
+    }
+    case 'repsDone': {
+      if (cam) return { say: `${cam.querySelector('.cam-count b')?.textContent || 0} so far.` };
+      if (!it || !it.log.length) return { say: 'No sets logged yet on this exercise.' };
+      return { say: `${it.log.length} ${it.log.length === 1 ? 'set' : 'sets'} done: ${it.log.map(l => l.v).join(', ')}.` };
+    }
+    case 'restLeft': if (ph !== 'rest') return { say: 'You’re not resting right now.' }; return { say: `${Math.max(0, Math.ceil((a.restEnd - (pausedAt ?? Date.now())) / 1000))} seconds.` };
+    case 'restAdd': {
+      if (ph !== 'rest') return { say: 'There’s no rest running.' };
+      a.restEnd = Math.max((pausedAt ?? Date.now()) + 3000, a.restEnd + cmd.sec * 1000); save(); if (!paused) renderPlayer();
+      return { say: `${Math.abs(cmd.sec)} seconds ${cmd.sec > 0 ? 'added' : 'off'}.` };
+    }
+    case 'skipRest': if (ph !== 'rest') return { say: 'There’s no rest running.' }; if (paused) resumePlayer(); endRest(); return null;
+    case 'startRest': return ph === 'rest' ? { say: 'You’re resting.' } : ph === 'set' ? { say: 'Log the set first. Say log, then how many you did.' } : { say: 'Rest starts after each set.' };
+    case 'pause':
+      if (ph === 'warm') { if (!player.querySelector('.wu.paused')) click('#wu-pp'); return { say: 'Paused.' }; }
+      if (paused) return { say: 'Already paused.' };
+      exitPrompt(); return { say: 'Paused. Say Lever, resume, when you’re ready.' };
+    case 'resume':
+      if (ph === 'warm') { if (player.querySelector('.wu.paused')) click('#wu-pp'); return { say: 'Resuming.' }; }
+      if (!paused) return { say: 'We’re still going.' };
+      resumePlayer(); return { say: 'Resuming.' };
+    case 'endWorkout':
+      return { confirm: { ask: 'End the workout here? Yes or no.', yes: () => { if (!a.sess || ph === 'check') { S.active = null; save(); closePlayer(); return { say: 'Okay, workout closed.' }; } finishHere(); return { say: 'Done. Workout saved.' }; } } };
+    case 'startWorkout': if (ph === 'check') { click('#go'); return null; } return { say: 'We’re already training.' };
+    case 'skipEx':
+      if (ph === 'warm') return { confirm: { ask: 'Skip the warm-up? Yes or no.', yes: () => { endWarm(); return null; } } };
+      if (!it || !['intro', 'set', 'rest', 'swap'].includes(ph)) return { say: 'There’s nothing to skip right now.' };
+      return { confirm: { ask: `Skip ${L.spokenName(it.id)}? Yes or no.`, yes: () => { if (pausedAt != null) unpause(); nextItem(); return null; } } };
+    case 'moveOn':
+      if (paused) { resumePlayer(); return { say: 'Resuming.' }; }
+      if (ph === 'rest') { endRest(); return null; }
+      if (ph === 'warm') { click('#wu-nx'); return null; }
+      if (ph === 'check' || ph === 'intro') { click('#go'); return null; }
+      if (ph === 'fin' && click('#fgo')) return null;
+      if (ph === 'set') return { say: 'Log the set first. Say log, then how many you did.' };
+      if (ph === 'rate') return { say: 'Rate the exercise first.' };
+      return { say: 'Nothing to move on to yet.' };
+    case 'start':
+      if (ph === 'set' && it && EX[curSetInfo().id].type === 'hold' && click('#hgo')) return null;
+      if (ph === 'rest') { endRest(); return null; }
+      if (ph === 'check' || ph === 'intro') { click('#go'); return null; }
+      if (ph === 'fin' && click('#fgo')) return null;
+      return { say: 'Already going.' };
+    case 'prev': return { say: 'Lever can’t go back to a finished exercise mid-session.' };
+    case 'repeatEx': if (it) { announce(); return null; } return { say: 'No exercise right now.' };
+    case 'repsAdd': {
+      if (ph !== 'set' || !it || EX[curSetInfo().id].type === 'hold') return { say: 'Adjust reps during a set.' };
+      const e = EX[curSetInfo().id];
+      if (e.uni && curSetInfo().kind !== 'trial') { a.vl = Math.max(0, Math.min(99, a.vl + cmd.n)); a.vr = Math.max(0, Math.min(99, a.vr + cmd.n)); save(); pSet(); return { say: `${a.vl} each side.` }; }
+      a.val = Math.max(0, Math.min(99, a.val + cmd.n)); save(); pSet(); return { say: `${a.val}.` };
+    }
+    case 'logReps': {
+      if (cam) return { say: 'Say Lever, complete set, to use the camera’s count.' };
+      if (ph !== 'set' || !it) return { say: 'Log reps during a set.' };
+      const info = curSetInfo(), e = EX[info.id];
+      if (e.type !== 'hold' && cmd.secs) return { say: 'This one is counted in reps.' };
+      tick();
+      if (e.type === 'hold') { if (a.holdStart != null) { a.holdStart = null; } logSet(cmd.n); return { show: `Logged ${cmd.n} s` }; }
+      if (e.uni && info.kind !== 'trial') { logSet(cmd.n, cmd.n, cmd.n); return { show: `Logged ${cmd.n} each side` }; }
+      logSet(cmd.n); return { show: `Logged ${cmd.n}` };
+    }
+    case 'completeSet': {
+      if (cam) { if (click('.cam [data-act="done"]')) { tick(); return null; } return { say: 'The camera is still starting.' }; }
+      if (ph !== 'set') return { say: 'There’s no set running.' };
+      if (click('#stop')) return null;                                     // hold running: stop the clock
+      if (player.querySelector('#hgo')) return { say: 'Start the hold first. Say Lever, start.' };
+      if (click('#done')) { tick(); return null; }
+      return { say: 'There’s no set running.' };
+    }
+    case 'repeatSet': {
+      if (ph !== 'set' || !it) return { say: 'Repeat a set while you’re on one.' };
+      const l = it.log[it.log.length - 1]; if (!l) return { say: 'There’s no set to repeat yet.' };
+      tick(); logSet(l.v, l.l, l.r); return { show: `Logged ${l.v} again` };
+    }
+    case 'explain': { const e = it ? EX[(ph === 'set' ? curSetInfo() : it).id] : null; if (!e) return { say: 'No exercise right now.' }; return { say: e.steps.length ? e.steps.slice(0, 3).join(' ') : e.cues.join('. ') + '.' }; }
+    case 'muscles': { const e = it ? EX[it.id] : null; if (!e) return { say: 'No exercise right now.' }; const m = [...new Set([...e.primary, ...e.secondary].map(x => MUSCLE_WORDS[x]).filter(Boolean))].slice(0, 4); return { say: m.length ? `It works the ${listWords(m)}.` : 'No muscle details for this one.' }; }
+    case 'instructions': { const e = it ? EX[it.id] : null; if (!e) return { say: 'No exercise right now.' }; return { say: e.cues.map(c => L.cue(c)).join(' ') }; }
+    case 'repeatLast': { const l = voice.last(); return l ? { say: l } : { say: 'Nothing to repeat yet.' }; }
+    case 'camOn': if (cam) return { say: 'The camera is already on.' }; if (click('#cam') || click('#hcam')) return null; return { say: ph === 'set' ? 'The camera coach isn’t available for this exercise.' : 'The camera coach works during a set.' };
+    case 'camOff': if (cam && click('.cam [data-act="cancel"]')) return { say: 'Camera off.' }; return { say: 'The camera isn’t on.' };
+  }
+  return null;
 }
 
 // ---------------- Player ----------------
@@ -363,7 +505,7 @@ async function openPlayer() {
   clearInterval(tick); tick = setInterval(onTick, 250);
   renderPlayer();
 }
-function closePlayer() { pausedAt = null; player.hidden = true; document.body.style.overflow = ''; clearInterval(tick); voice.stop(); try { wake?.release(); } catch {} route(); }
+function closePlayer() { vc?.stop(); pausedAt = null; player.hidden = true; document.body.style.overflow = ''; clearInterval(tick); voice.stop(); try { wake?.release(); } catch {} route(); }
 const A = () => S.active;
 const curItem = () => A().sess?.items[A().i];
 
@@ -378,7 +520,8 @@ let lastScreen = '';
 function shell(main, foot = '') {
   const a = A(), key = a ? `${a.phase}|${a.i ?? ''}|${a.sess?.items?.[a.i]?.log?.length ?? ''}|${pausedAt != null}` : '';
   const top = key !== lastScreen; lastScreen = key;
-  player.innerHTML = `<div class="pl"><div class="pl-top"><button class="btn ghost sm" id="pl-x" aria-label="Pause and exit">✕</button><div class="pl-prog"><i style="width:${progressPct()}%"></i></div><button class="btn ghost sm" id="pl-v" aria-label="Toggle voice coach">${S.settings.voice ? 'Voice on' : 'Voice off'}</button></div><div class="pl-main">${main}</div><div class="stack pl-foot">${foot}</div></div>`;
+  player.innerHTML = `<div class="pl"><div class="pl-top"><button class="btn ghost sm" id="pl-x" aria-label="Pause and exit">✕</button><div class="pl-prog"><i style="width:${progressPct()}%"></i></div>${S.settings.handsFree ? `<button class="vcb" id="pl-vc" aria-label="Voice control">${MIC}</button>` : ''}<button class="btn ghost sm" id="pl-v" aria-label="Toggle voice coach">${S.settings.voice ? 'Voice on' : 'Voice off'}</button></div><p class="vcap" id="pl-vcap" aria-live="polite"></p><div class="pl-main">${main}</div><div class="stack pl-foot">${foot}</div></div>`;
+  paintVC();
   $('#pl-x').onclick = exitPrompt;
   if (top) player.scrollTop = 0;
   $('#pl-v').onclick = () => { S.settings.voice = !S.settings.voice; voice.configure(S.settings); if (!S.settings.voice) voice.stop(); save(); $('#pl-v').textContent = S.settings.voice ? 'Voice on' : 'Voice off'; };
@@ -410,7 +553,7 @@ function exitPrompt() {
   const x = $('#pl-x'); x.onclick = resumePlayer; x.setAttribute('aria-label', 'Back to the session');
   $('#q-res').onclick = resumePlayer;
   $('#q-pause').onclick = () => { pausedAt = null; save(); closePlayer(); };
-  $('#q-end').onclick = () => { pausedAt = null; a.sess.items = a.sess.items.filter(i => i.log.length); if (!a.sess.items.length) { S.active = null; save(); toast('No sets logged — nothing saved'); return closePlayer(); } finishSession(); };
+  $('#q-end').onclick = finishHere;
   $('#q-discard').onclick = () => {
     const b = $('#q-discard');
     if (!b.classList.contains('arm')) { b.classList.add('arm'); b.querySelector('b').textContent = 'Tap again to delete'; b.querySelector('.qt span').textContent = sets ? `${sets} logged set${sets === 1 ? '' : 's'} will be lost` : 'Nothing logged yet'; return; }
@@ -418,6 +561,8 @@ function exitPrompt() {
   };
 }
 
+// end the workout now, keeping the sets done so far (the pause screen's "Finish here", and voice control)
+function finishHere() { const a = A(); pausedAt = null; a.sess.items = a.sess.items.filter(i => i.log.length); if (!a.sess.items.length) { S.active = null; save(); toast('No sets logged — nothing saved'); return closePlayer(); } finishSession(); }
 function renderPlayer() {
   unpause();
   const a = A(); if (!a) return closePlayer();
@@ -1447,7 +1592,8 @@ function progScreen(k, { week, adj }) {
     <div class="panel stack" style="margin-top:16px"><div class="field">Protect these areas ${chipGroup('limits', [['wrists', 'Wrists'], ['shoulders', 'Shoulders'], ['knees', 'Knees'], ['back', 'Lower back']], p.limits, true)}<span class="tiny mut">Lever picks gentler options for anything ticked.</span></div>
       ${Object.keys(p.override || {}).length ? `<div class="field">Permanent swaps <div class="chips">${Object.entries(p.override).map(([pa, id]) => `<button class="chip" data-unswap="${pa}">${esc(EX[id].name)} ✕</button>`).join('')}</div></div>` : ''}</div>`;
   if (k === 'voice') return `<div class="panel"><div class="srow"><div><b>Spoken coaching</b><p class="small mut">Exercise intros, rest countdowns, encouragement</p></div><button class="tog" role="switch" id="s-voice" aria-checked="${!!S.settings.voice}" aria-label="Spoken coaching"></button></div>
-      <div class="srow"><div><b>Timer beeps</b><p class="small mut">Last seconds of rests and holds</p></div><button class="tog" role="switch" id="s-sounds" aria-checked="${!!S.settings.sounds}" aria-label="Timer beeps"></button></div></div>
+      <div class="srow"><div><b>Timer beeps</b><p class="small mut">Last seconds of rests and holds</p></div><button class="tog" role="switch" id="s-sounds" aria-checked="${!!S.settings.sounds}" aria-label="Timer beeps"></button></div>
+      <div class="srow"><div><b>Hands-free voice control</b><p class="small mut">During workouts, say “Lever”, then a command: “what’s next?”, “add thirty seconds”, “log twelve”. Listening happens on this phone; nothing is recorded or sent. Downloads about 35 MB the first time.</p></div><button class="tog" role="switch" id="s-hands" aria-checked="${!!S.settings.handsFree}" aria-label="Hands-free voice control"></button></div></div>
     <div class="panel stack" style="margin-top:16px"><div class="field">Coach voice ${chipGroup('coach', Object.entries(voice.COACHES).map(([c, l]) => [c, l.split(' —')[0]]), S.settings.coach || 'coach')}</div>
       ${S.settings.coach === 'device' && voice.voices().length ? `<label class="field">Device voice <select id="s-vn"><option value="">Best available</option>${voice.voices().map(v => `<option ${S.settings.voiceName === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : ''}
       <label class="field">Speaking speed <input type="range" id="s-rate" min="0.8" max="1.3" step="0.05" value="${S.settings.rate}"></label>
@@ -1504,6 +1650,14 @@ function progBind(k) {
   on('#s-name', 'onchange', e => { p.name = e.target.value.trim() || 'Hamza'; save(); re(); });
   on('#s-voice', 'onclick', () => { S.settings.voice = !S.settings.voice; voice.configure(S.settings); save(); re(); });
   on('#s-sounds', 'onclick', () => { S.settings.sounds = !S.settings.sounds; voice.configure(S.settings); save(); re(); });
+  on('#s-hands', 'onclick', async () => {
+    S.settings.handsFree = !S.settings.handsFree; save(); re();
+    if (!S.settings.handsFree) return vc?.stop();
+    // ask for the microphone now (from this tap), and fetch the voice files so the first workout is ready
+    try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach(t => t.stop()); toast('Voice control is on. Say “Lever” during a workout.'); }
+    catch { toast('Allow the microphone for Lever to use voice control'); }
+    for (const u of ['vendor/vosk/vosk.js', 'assets/voicectl/wake-lever.json']) fetch(u).catch(() => {});
+  });
   on('#s-test', 'onclick', () => { voice.unlock(); voice.beep(); voice.say(`${L.greet(p.name)} ${L.line('hello')} ${L.intro({ id: 'decline_pu', sets: 3, target: 10 })}`, true); });
   $('#s-vn')?.addEventListener('change', e => { S.settings.voiceName = e.target.value; voice.configure(S.settings); save(); });
   on('#s-rate', 'onchange', e => { S.settings.rate = +e.target.value; voice.configure(S.settings); save(); });
@@ -1541,7 +1695,7 @@ function progBind(k) {
 store.sync.listeners.add(() => { const cs = $('#cloudstat'); if (cs) cs.textContent = cloudLine(); const el = $('#sync'); if (el) el.textContent = store.sync.status === 'account' ? 'Saved to your Claude account and this device.' : 'Saved on this device.'; });
 
 // test hooks (time travel for QA)
-window.__lever = { rankUp: (...a) => rankUp(...a), badge: (...a) => badge(...a), voice, get state() { return S; }, setDayOffset(n) { S._dayOffset = n; save(); route(); }, E };
+window.__lever = { voiceControl: () => voiceControl(), voiceCommand: c => voiceCommand(c), rankUp: (...a) => rankUp(...a), badge: (...a) => badge(...a), voice, get state() { return S; }, setDayOffset(n) { S._dayOffset = n; save(); route(); }, E };
 pwa.register();
 pwa.setRankSnapshot(rankSnapshot);
 setTimeout(() => { if (S) pwa.syncPush(S).catch(() => {}); }, 4000); // keep the reminder service's rank snapshot fresh

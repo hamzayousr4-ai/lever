@@ -1,0 +1,186 @@
+// Hands-free voice control: say "Lever", then a command. Everything runs on the phone:
+//   DORMANT     the microphone feeds a tiny wake-word network ("Lever", js/wake.js in a worker) every 100 ms;
+//               nothing is recognised, recorded or sent anywhere. Ignored while the coach itself is talking.
+//   (check)     when it fires, the command recogniser looks at the last 1.3 s: only if it also hears "lever" (and
+//               not "never", "clever", "level"…) does Lever wake. Otherwise it goes back to sleep without a sound.
+//               Measured on 39 minutes of real speech from 10 unseen speakers: 0 false wake-ups; 41 of 42 "Lever"s
+//               in unseen voices detected, even run straight into the command.
+//   LISTENING   after "Lever": a soft chime, then an on-device recogniser (Vosk, Apache-2.0) that only knows
+//               Lever's command words hears the next few seconds (natural pauses are fine, up to ~6 s).
+//   PROCESSING  the words are turned into one intent locally (js/voicecmd.js) and run through the app's own actions.
+//   RESPONDING  a short spoken answer, then straight back to DORMANT.
+// Ending the workout or skipping an exercise asks "yes or no?" first. When the app is hidden or the screen locks the
+// microphone is released; it resumes when the workout is visible again (a tap is needed if the browser insists).
+import { parse, VOCAB } from './voicecmd.js';
+
+const WAKE_URL = 'assets/voicectl/wake-lever.json';
+const VOSK_JS = 'vendor/vosk/vosk.js';
+const MODEL_PARTS = ['assets/voicectl/command-model.part1', 'assets/voicectl/command-model.part2'], MODEL_NAME = 'lever-commands-v1';
+const SR16 = 16000, HOP = 1600;
+
+// windowed-sinc low-pass + fractional resampling to 16 kHz, carrying state between chunks
+class Resampler {
+  constructor(from) {
+    this.r = from / SR16; this.pos = 0; this.hist = new Float32Array(0);
+    const N = 31, fc = 7200 / from; this.h = new Float32Array(N);
+    let sum = 0; for (let i = 0; i < N; i++) { const n = i - (N - 1) / 2, s = n ? Math.sin(2 * Math.PI * fc * n) / (Math.PI * n) : 2 * fc, w = 0.54 - 0.46 * Math.cos(2 * Math.PI * i / (N - 1)); this.h[i] = s * w; sum += this.h[i]; }
+    for (let i = 0; i < N; i++) this.h[i] /= sum;
+  }
+  push(x) {
+    if (this.r === 1) return x;
+    const N = this.h.length, buf = new Float32Array(this.hist.length + x.length); buf.set(this.hist); buf.set(x, this.hist.length);
+    const out = [];
+    while (this.pos + N + 1 < buf.length) {
+      const i = Math.floor(this.pos), f = this.pos - i; let a = 0, b = 0;
+      for (let k = 0; k < N; k++) { a += this.h[k] * buf[i + k]; b += this.h[k] * buf[i + k + 1]; }
+      out.push(a + (b - a) * f); this.pos += this.r;
+    }
+    const keep = Math.floor(this.pos); this.hist = buf.slice(keep); this.pos -= keep;
+    return Float32Array.from(out);
+  }
+}
+const WORKLET = `class Tap extends AudioWorkletProcessor { constructor() { super(); this.b = new Float32Array(2048); this.n = 0; }
+  process(inp) { const c = inp[0] && inp[0][0]; if (c) { this.b.set(c, this.n); this.n += c.length; if (this.n >= 2048) { this.port.postMessage(this.b.slice(0, this.n)); this.n = 0; } } return true; } }
+registerProcessor('lever-tap', Tap);`;
+
+let voskLoading = null;
+function loadVosk() {
+  if (window.Vosk) return Promise.resolve(window.Vosk);
+  return voskLoading ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = VOSK_JS; s.onload = () => ok(window.Vosk); s.onerror = () => { voskLoading = null; no(new Error('recogniser failed to load')); }; document.head.append(s); });
+}
+
+export function createVoiceControl({ speaking, chime, stopSpeech, onState, handle, debug }) {
+  let state = 'off', detail = '', ctx = null, stream = null, src = null, tap = null, worker = null, rs = null, acc = [], accN = 0;
+  let model = null, rec = null, ring = [], ringN = 0, listen = null, wanted = false, modelReady = false, verifying = null;
+  const set = (s, d = '') => { state = s; detail = d; onState?.(s, d); };
+
+  function feedWake(x16) {
+    acc.push(x16); accN += x16.length;
+    while (accN >= HOP) {
+      const pcm = new Float32Array(HOP); let o = 0;
+      while (o < HOP) { const a = acc[0], n = Math.min(a.length, HOP - o); pcm.set(a.subarray(0, n), o); o += n; if (n === a.length) acc.shift(); else acc[0] = a.subarray(n); }
+      accN -= HOP;
+      if (state === 'dormant' && !speaking()) worker?.postMessage({ type: 'audio', pcm, debug }, [pcm.buffer]);
+    }
+  }
+  function onAudio(x) {
+    // keep the last ~0.8 s, so a command said straight after "Lever" isn't clipped
+    ring.push(x); ringN += x.length; while (ringN - ring[0].length > ctx.sampleRate * 1.3) ringN -= ring.shift().length;
+    if (verifying) { try { rec?.acceptWaveformFloat(x, ctx.sampleRate); } catch {} if (performance.now() > verifying.until) rejectWake(); return; }
+    if (state === 'listening' || state === 'confirm') { try { rec?.acceptWaveformFloat(x, ctx.sampleRate); } catch {} if (listen && performance.now() > listen.until) endListening(); return; }
+    feedWake(rs.push(x));
+  }
+
+  async function loadCommands() {
+    try {
+      const Vosk = await loadVosk();
+      // two parts (hosting caps files at 25 MiB); downloaded once, then kept extracted on the phone under this name
+      model = await Vosk.createModel(`${MODEL_PARTS.map(u => new URL(u, location.href).href).join('|')}#${MODEL_NAME}`);
+      newRec(); modelReady = true;
+    } catch (e) { modelReady = false; if (wanted) set('error', 'Voice commands could not load. Check your connection and try again.'); }
+  }
+
+  function heard(text) {
+    if (!listen) return;
+    listen.text = `${listen.text} ${text}`.trim();
+    const final = listen.flushing;
+    // a command only counts when the recogniser's own words include "lever" before it
+    if (!listen.confirm && !/\blever\b/.test(listen.text)) { if (final) giveUp(); return; }
+    const cmd = parse(listen.text);
+    if (cmd.intent === 'none' || (cmd.intent === 'unknown' && !final && performance.now() < listen.hard)) { if (final) return giveUp(); return; }  // keep listening through a pause
+    const L = listen; listen = null; run(cmd, L.confirm);
+  }
+  function endListening() {
+    if (!listen || listen.flushing) return;
+    listen.flushing = true; try { rec.retrieveFinalResult(); } catch {}
+    setTimeout(() => { if (listen?.flushing) giveUp(); }, 900);
+  }
+  function giveUp() { const L = listen; listen = null; if (L?.confirm) { L.confirm.no?.(); return say('Okay, carrying on.'); } chime(false); set('dormant'); }
+  function startListening(confirm) {             // a yes/no answer: no wake word needed
+    reset(); listen = { text: '', until: performance.now() + 5000, hard: performance.now() + 8000, confirm };
+    set('confirm');
+  }
+  async function say(text) { set('responding'); if (text) await handle.say(text); setTimeout(() => state === 'responding' && set('dormant'), 150); }
+
+  async function run(cmd, confirm) {
+    set('processing', cmd.text);
+    if (confirm) {
+      if (cmd.intent === 'yes') { const r = await confirm.yes(); return say(r?.say); }
+      confirm.no?.(); return say(cmd.intent === 'no' ? 'Okay.' : 'Okay, carrying on.');
+    }
+    let r; try { r = await handle.command(cmd); } catch { r = { say: "Sorry, that didn't work." }; }
+    if (r?.confirm) { set('responding'); await handle.say(r.confirm.ask); if (!wanted) return; return startListening(r.confirm); }
+    set('done', r?.show || cmd.text);
+    if (r?.say) return say(r.say);
+    setTimeout(() => state === 'done' && set('dormant'), 900);
+  }
+
+  const saysLever = t => /\blever\b/.test(t);
+  // a fresh recogniser for every wake-up or question, so nothing heard before can leak into a command
+  function newRec() {
+    try { rec?.remove(); } catch {}
+    const me = rec = new model.KaldiRecognizer(ctx.sampleRate, JSON.stringify([...VOCAB, '[unk]']));
+    me.on('result', m => { if (me !== rec) return; const t = m.result?.text || ''; if (verifying) { if (saysLever(t)) confirmWake(t); else rejectWake(); return; } if (listen) heard(t); });
+    me.on('partialresult', m => { if (me !== rec) return; const t = m.result?.partial || ''; if (verifying && saysLever(t)) return confirmWake(''); if (listen && t) listen.until = Math.max(listen.until, performance.now() + 1500); });
+  }
+  function onWake() {
+    if (state !== 'dormant' || speaking() || verifying || !modelReady) return;
+    // second stage: does the recogniser hear "lever" in the last 1.3 s (plus what follows)?
+    reset(); verifying = { until: performance.now() + 900 };
+    for (const x of ring) { try { rec.acceptWaveformFloat(x, ctx.sampleRate); } catch {} }
+  }
+  function confirmWake(text) {
+    if (!verifying) return; verifying = null;
+    stopSpeech(); chime(true);
+    listen = { text: '', until: performance.now() + 4500, hard: performance.now() + 8000, confirm: null, after: true };
+    set('listening');
+    if (text) heard(text);           // the whole command may already be in that result
+  }
+  function rejectWake() { if (!verifying) return; verifying = null; reset(); }
+  const reset = () => { if (model) newRec(); };
+
+  async function start() {
+    wanted = true;
+    if (state !== 'off' && state !== 'paused' && state !== 'error') return;
+    if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode || !window.Worker) return set('unsupported', 'This browser can’t run voice control.');
+    set('loading');
+    try {
+      ctx = ctx || new AudioContext();
+      if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      if (!wanted) return release();
+      stream.getAudioTracks()[0].addEventListener('ended', () => { if (wanted) { release(); set('paused', 'The microphone was interrupted. Tap to listen again.'); } });
+      await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))).catch(() => {});
+      src = ctx.createMediaStreamSource(stream); tap = new AudioWorkletNode(ctx, 'lever-tap'); rs = new Resampler(ctx.sampleRate); acc = []; accN = 0; ring = []; ringN = 0;
+      tap.port.onmessage = e => onAudio(e.data);
+      const mute = ctx.createGain(); mute.gain.value = 0; src.connect(tap); tap.connect(mute); mute.connect(ctx.destination);
+      if (!worker) {
+        worker = new Worker(new URL('./wake-worker.js', import.meta.url), { type: 'module' });
+        worker.onmessage = ({ data }) => { if (data.type === 'score' && data.triggered) onWake(); if (data.type === 'score') handle.debug?.(data); };
+        await new Promise((ok, no) => { const f = ({ data }) => { if (data.type === 'ready') { worker.removeEventListener('message', f); ok(); } else if (data.type === 'error') no(new Error(data.error)); }; worker.addEventListener('message', f); worker.postMessage({ type: 'load', url: new URL(WAKE_URL, location.href).href }); });
+      } else worker.postMessage({ type: 'reset' });
+      if (ctx.state !== 'running') { set('paused', 'Tap to start listening.'); return; }
+      if (!model) loadCommands();
+      set('dormant');
+    } catch (e) {
+      release();
+      const denied = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
+      set(denied ? 'denied' : 'error', denied ? 'Microphone access is off for Lever. Allow it in Settings to use voice control.' : 'Voice control couldn’t start.');
+    }
+  }
+  function release() {
+    listen = null;
+    try { stream?.getTracks().forEach(t => t.stop()); } catch {} stream = null;
+    try { src?.disconnect(); tap?.disconnect(); } catch {} src = tap = null;
+  }
+  function stop(keep = false) {
+    wanted = keep; release();
+    if (!keep) { try { model?.terminate(); } catch {} model = rec = null; modelReady = false; worker?.terminate(); worker = null; try { ctx?.close(); } catch {} ctx = null; }
+    set(keep ? 'paused' : 'off', keep ? 'Tap to listen again.' : '');
+  }
+  // screen locked or app hidden: let go of the microphone; pick it up again when the workout is back
+  const onVis = () => { if (!wanted) return; if (document.hidden) { if (stream) stop(true); } else if (state === 'paused') start(); };
+  document.addEventListener('visibilitychange', onVis);
+
+  return { start, stop: () => stop(false), get state() { return state; }, get detail() { return detail; }, get on() { return wanted; }, _wake: onWake, _heard: t => heard(t) };
+}

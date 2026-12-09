@@ -24,6 +24,19 @@ squashed: they're scaled evenly and padded to square by extending the backdrop. 
 `CFOS_KEY=… python3 scripts/fetch-cfos.py` (key from crossfitos.com/developers, never committed), or rebuild the app
 copies from the originals with `--reprocess`.
 
+## Hands-free voice control ("Lever, …")
+
+Off by default; Settings → Voice → Hands-free voice control. During a workout the microphone feeds a tiny wake-word
+network (`js/wake.js`, in `js/wake-worker.js`, trained with Heed) every 100 ms; nothing is recorded, stored or sent.
+When it fires, an on-device recogniser (Vosk, grammar limited to `VOCAB` in `js/voicecmd.js`, plus look-alike
+decoys) must also hear "lever" in the last 1.3 s, so "never", "clever", "level"… don't wake it. Then the command is
+parsed locally (`js/voicecmd.js`) and run through the player's own buttons and state (`voiceCommand` in
+`js/app.js`); ending the workout or skipping an exercise asks yes/no first. Detection is paused while the coach is
+talking. The microphone is released when the app is hidden and picked up again when it's back.
+Measured: 41/42 "Lever"s in unseen voices (even run straight into a command), 0 false wakes in 39 minutes of real
+speech from 10 unseen speakers and 0/60 look-alike phrases; ~12 ms per 100 ms of audio. Tests: `tests/voicecmd.test.mjs`,
+`tests/wake.test.mjs`, `tests/voicectl_e2e.py [fake-mic.wav]` (a fake microphone says "Lever, add thirty seconds").
+
 ## Guided warm-up
 
 The warm-up plays the week's mobility moves one at a time (`js/warmup.js`): a short lead-in with the coach saying how to
