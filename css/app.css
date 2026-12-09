@@ -1264,3 +1264,4 @@ html.rp-open{overflow:hidden}
 .ck-tap.on::after{background:var(--acc)}
 @keyframes cktap{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 60%,transparent)}100%{box-shadow:0 0 0 12px transparent}}
 @media (prefers-reduced-motion:reduce){.ck-tap.on{animation:none}}
+.vc-dl{margin-top:6px;font-weight:700;color:var(--acc)}.vc-dl.ok{color:var(--good)}.vc-dl:empty{display:none}

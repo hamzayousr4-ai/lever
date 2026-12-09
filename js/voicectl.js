@@ -39,11 +39,8 @@ class Resampler {
     return Float32Array.from(out);
   }
 }
-const WORKLET = `class Tap extends AudioWorkletProcessor { constructor() { super(); this.b = new Float32Array(2048); this.n = 0; }
-  process(inp) { const c = inp[0] && inp[0][0]; if (c) { this.b.set(c, this.n); this.n += c.length; if (this.n >= 2048) { this.port.postMessage(this.b.slice(0, this.n)); this.n = 0; } } return true; } }
-registerProcessor('lever-tap', Tap);`;
 
-let voskLoading = null;
+let voskLoading = null, workletLoaded = false, ctxOf = null;
 function loadVosk() {
   if (window.Vosk) return Promise.resolve(window.Vosk);
   return voskLoading ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = VOSK_JS; s.onload = () => ok(window.Vosk); s.onerror = () => { voskLoading = null; no(new Error('recogniser failed to load')); }; document.head.append(s); });
@@ -76,7 +73,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
       const Vosk = await loadVosk();
       // two parts (hosting caps files at 25 MiB); downloaded once, then kept extracted on the phone under this name
       model = await Vosk.createModel(`${MODEL_PARTS.map(u => new URL(u, location.href).href).join('|')}#${MODEL_NAME}`);
-      newRec(); modelReady = true;
+      newRec(); modelReady = true; try { localStorage.setItem('lever.vc.ready', '1'); } catch {}
     } catch (e) { modelReady = false; if (wanted) set('error', 'Voice commands could not load. Check your connection and try again.'); }
   }
 
@@ -144,20 +141,30 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
     if (state !== 'off' && state !== 'paused' && state !== 'error') return;
     if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode || !window.Worker) return set('unsupported', 'This browser can’t run voice control.');
     set('loading');
+    let step = 'audio context';
     try {
-      ctx = ctx || new AudioContext();
+      ctx = ctx || new AudioContext(); workletLoaded = workletLoaded && ctxOf === ctx; ctxOf = ctx;
       if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+      step = 'microphone';
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       if (!wanted) return release();
       stream.getAudioTracks()[0].addEventListener('ended', () => { if (wanted) { release(); set('paused', 'The microphone was interrupted. Tap to listen again.'); } });
-      await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))).catch(() => {});
-      src = ctx.createMediaStreamSource(stream); tap = new AudioWorkletNode(ctx, 'lever-tap'); rs = new Resampler(ctx.sampleRate); acc = []; accN = 0; ring = []; ringN = 0;
-      tap.port.onmessage = e => onAudio(e.data);
+      step = 'audio';
+      src = ctx.createMediaStreamSource(stream); rs = new Resampler(ctx.sampleRate); acc = []; accN = 0; ring = []; ringN = 0;
+      // the microphone tap: an AudioWorklet from a real file; if the phone refuses it, the older ScriptProcessor
+      try {
+        if (!ctx.audioWorklet) throw new Error('no AudioWorklet');
+        if (!workletLoaded) { await ctx.audioWorklet.addModule(new URL('./tap-worklet.js', import.meta.url).href); workletLoaded = true; }
+        tap = new AudioWorkletNode(ctx, 'lever-tap'); tap.port.onmessage = e => onAudio(e.data);
+      } catch (we) {
+        tap = ctx.createScriptProcessor(2048, 1, 1); tap.onaudioprocess = e => onAudio(new Float32Array(e.inputBuffer.getChannelData(0)));
+      }
       const mute = ctx.createGain(); mute.gain.value = 0; src.connect(tap); tap.connect(mute); mute.connect(ctx.destination);
+      step = 'wake word';
       if (!worker) {
         worker = new Worker(new URL('./wake-worker.js', import.meta.url), { type: 'module' });
         worker.onmessage = ({ data }) => { if (data.type === 'score' && data.triggered) onWake(); if (data.type === 'score') handle.debug?.(data); };
-        await new Promise((ok, no) => { const f = ({ data }) => { if (data.type === 'ready') { worker.removeEventListener('message', f); ok(); } else if (data.type === 'error') no(new Error(data.error)); }; worker.addEventListener('message', f); worker.postMessage({ type: 'load', url: new URL(WAKE_URL, location.href).href }); });
+        await new Promise((ok, no) => { const f = ({ data }) => { if (data.type === 'ready') { worker.removeEventListener('message', f); ok(); } else if (data.type === 'error') no(new Error(data.error)); }; worker.addEventListener('message', f); worker.addEventListener('error', ev => no(new Error(ev.message || 'the wake-word worker could not start')), { once: true }); setTimeout(() => no(new Error('the wake-word worker did not answer')), 15000); worker.postMessage({ type: 'load', url: new URL(WAKE_URL, location.href).href }); });
       } else worker.postMessage({ type: 'reset' });
       if (ctx.state !== 'running') { set('paused', 'Tap to start listening.'); return; }
       if (!model) loadCommands();
@@ -165,7 +172,10 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
     } catch (e) {
       release();
       const denied = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
-      set(denied ? 'denied' : 'error', denied ? 'Microphone access is off for Lever. Allow it in Settings to use voice control.' : 'Voice control couldn’t start.');
+      const why = `${step}: ${e?.name || 'Error'}${e?.message ? ' – ' + String(e.message).slice(0, 120) : ''}`;
+      try { localStorage.setItem('lever.vc.err', `${new Date().toISOString()} ${why}`); } catch {}
+      if (worker && step === 'wake word') { try { worker.terminate(); } catch {} worker = null; }
+      set(denied ? 'denied' : 'error', denied ? 'Microphone access is off for Lever. Allow it in Settings to use voice control.' : `Voice control couldn’t start (${why}). Tap the mic to try again.`);
     }
   }
   function release() {
@@ -183,4 +193,25 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
   document.addEventListener('visibilitychange', onVis);
 
   return { start, stop: () => stop(false), get state() { return state; }, get detail() { return detail; }, get on() { return wanted; }, _wake: onWake, _heard: t => heard(t) };
+}
+
+// Download and unpack everything voice control needs, ahead of the first workout, reporting progress:
+// onProgress({ phase: 'download', pct }) while the files arrive, then { phase: 'setup' }. Resolves once the command
+// recogniser is ready on this phone (kept offline from then on). Safe to call again: cached files make it quick.
+export const VC_READY_KEY = 'lever.vc.ready';
+export async function prepareVoiceControl(onProgress = () => {}) {
+  const files = [...MODEL_PARTS, 'assets/voicectl/wake-lever.json', 'vendor/vosk/vosk.js'];
+  const sizes = await Promise.all(files.map(u => fetch(u, { method: 'HEAD' }).then(r => +r.headers.get('content-length') || 0).catch(() => 0)));
+  const total = sizes.reduce((a, b) => a + b, 0) || 1; let got = 0;
+  for (const u of files) {
+    const r = await fetch(u); if (!r.ok) throw new Error('download ' + u);
+    const rd = r.body?.getReader();
+    if (!rd) { got += (await r.arrayBuffer()).byteLength; onProgress({ phase: 'download', pct: Math.min(99, got / total * 100) }); continue; }
+    for (;;) { const { done, value } = await rd.read(); if (done) break; got += value.byteLength; onProgress({ phase: 'download', pct: Math.min(99, got / total * 100) }); }
+  }
+  onProgress({ phase: 'setup' });
+  const Vosk = await loadVosk();
+  const m = await Vosk.createModel(`${MODEL_PARTS.map(u => new URL(u, location.href).href).join('|')}#${MODEL_NAME}`);
+  try { m.terminate(); } catch {}
+  try { localStorage.setItem(VC_READY_KEY, '1'); } catch {}
 }

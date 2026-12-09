@@ -5,7 +5,7 @@ import { REPDB } from './repdb-data.js';
 import { CFOS } from './cfos-map.js';
 import { TEMPO_CLIPS } from './cfos-tempo.js';
 import { initDemoVideos } from './demo-video.js';
-import { createVoiceControl } from './voicectl.js';
+import { createVoiceControl, prepareVoiceControl, VC_READY_KEY } from './voicectl.js';
 import * as E from './engine.js';
 import * as store from './store.js';
 import * as voice from './voice.js';
@@ -350,6 +350,19 @@ function viewTrain(sub = trainSub) {
 
 // ---------------- Hands-free voice control ("Lever, …") ----------------
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+// the voice files: downloaded when hands-free is switched on, with progress shown under the switch
+const vcReady = () => { try { return localStorage.getItem(VC_READY_KEY) === '1'; } catch { return false; } };
+const vcReadyLine = () => vcReady() ? '✓ Ready. Works offline.' : vcPrep ? vcPrep : '';
+let vcPrep = '', vcPrepping = null;
+function prepVC() {
+  const show = t => { vcPrep = t; const el = document.getElementById('s-hands-st'); if (el) { el.textContent = t; el.classList.toggle('ok', t.startsWith('✓')); } };
+  if (vcReady()) return show('✓ Ready. Works offline.');
+  if (vcPrepping) return vcPrepping;
+  return vcPrepping = prepareVoiceControl(p => show(p.phase === 'download' ? `Downloading voice commands… ${Math.round(p.pct)}%` : 'Setting up…'))
+    .then(() => { show('✓ Ready. Works offline.'); toast('Voice control downloaded. Say “Lever” during a workout.'); })
+    .catch(() => show('Download didn’t finish. Check your connection, then switch it off and on again.'))
+    .finally(() => { vcPrepping = null; });
+}
 const VC_LABEL = { off: 'Voice control off. Tap to start listening', loading: 'Voice control starting', dormant: 'Listening for “Lever”', listening: 'Listening', confirm: 'Yes or no?', processing: 'Working on it', responding: 'Answering', done: 'Done', paused: 'Voice control paused. Tap to listen', error: 'Voice control unavailable', denied: 'Microphone blocked', unsupported: 'Voice control not supported here' };
 const VC_CAP = { listening: 'Listening…', confirm: 'Yes or no?', processing: '' };
 let vc = null, vcCapT = 0;
@@ -1528,7 +1541,8 @@ async function viewDiag() {
   const repRows = side => (side?.repsList || []).map(r => `<tr><td>${r.i}</td>${r.seen ? `<td>${v(r.rom)}°</td><td>${r.src === 'seen' ? 'seen' : 'est.'}</td><td${r.timeWhy ? ` title="${esc(r.timeWhy)}"` : ''}>${v(r.lower)}</td><td>${v(r.lift)}</td><td>${r.lr != null ? r.lr + '°' : `<span class="mut" title="${esc(r.lrWhy || '')}">n/a</span>`}</td><td>${v(r.line ?? r.lean)}</td><td>${v(r.sway)}</td><td>${v(r.cover)}</td>` : `<td colspan="8" class="mut">${esc(r.why)}</td>`}</tr>`).join('');
   const sideBlock = (sd, label) => !sd ? '' : `<p class="small">${label}<b>${sd.analysed} of ${sd.reps}</b> reps measured${sd.why ? ` (${esc(sd.why)})` : ''} · range ${v(sd.rom)}° (±${v(sd.romVar)}%) · lowering ${v(sd.lower)} s · lifting ${v(sd.lift)} s · left-right ${v(sd.lr)}° · source ${sd.src === 'seen' ? 'measured from the picture' : sd.src ? '3D estimate' : '–'}</p>
     ${sd.repsList?.length ? `<div class="dtab"><table><tr><th>#</th><th>range</th><th>from</th><th>down s</th><th>up s</th><th>L−R</th><th>line/lean</th><th>sway</th><th>in view</th></tr>${repRows(sd)}</table></div>` : ''}`;
-  app.innerHTML = `<div class="wrap diag"><p class="eyebrow">Diagnostics</p><h1>Camera coach</h1>
+  let vcErr = ''; try { vcErr = localStorage.getItem('lever.vc.err') || ''; } catch {}
+  app.innerHTML = `<div class="wrap diag"><p class="eyebrow">Diagnostics</p>${vcErr ? `<p class="small"><b>Last voice-control error:</b> ${esc(vcErr)}</p>` : ''}<h1>Camera coach</h1>
     <div class="panel stack"><p class="small">Camera ${camOk() ? 'available' : 'not available'} in this browser. Numbers below are from this device's last ${sets.length} camera set${sets.length === 1 ? '' : 's'}; nothing here is sent anywhere.</p>
       <label class="small"><input type="checkbox" id="dg-dbg"${dbg ? ' checked' : ''}> Show live numbers on the camera screen</label>
       <div class="row"><button class="btn sm" id="dg-clear">Clear</button><a class="btn sm" href="#">Back to the app</a></div></div>
@@ -1658,7 +1672,7 @@ function progScreen(k, { week, adj }) {
       ${Object.keys(p.override || {}).length ? `<div class="field">Permanent swaps <div class="chips">${Object.entries(p.override).map(([pa, id]) => `<button class="chip" data-unswap="${pa}">${esc(EX[id].name)} ✕</button>`).join('')}</div></div>` : ''}</div>`;
   if (k === 'voice') return `<div class="panel"><div class="srow"><div><b>Spoken coaching</b><p class="small mut">Exercise intros, rest countdowns, encouragement</p></div><button class="tog" role="switch" id="s-voice" aria-checked="${!!S.settings.voice}" aria-label="Spoken coaching"></button></div>
       <div class="srow"><div><b>Timer beeps</b><p class="small mut">Last seconds of rests and holds</p></div><button class="tog" role="switch" id="s-sounds" aria-checked="${!!S.settings.sounds}" aria-label="Timer beeps"></button></div>
-      <div class="srow"><div><b>Hands-free voice control</b><p class="small mut">During workouts, say “Lever”, then a command: “what’s next?”, “add thirty seconds”, “log twelve”. Listening happens on this phone; nothing is recorded or sent. Downloads about 35 MB the first time.</p></div><button class="tog" role="switch" id="s-hands" aria-checked="${!!S.settings.handsFree}" aria-label="Hands-free voice control"></button></div></div>
+      <div class="srow"><div><b>Hands-free voice control</b><p class="small mut">During workouts, say “Lever”, then a command: “what’s next?”, “add thirty seconds”, “log twelve”. Listening happens on this phone; nothing is recorded or sent. Downloads about 35 MB the first time.</p><p class="small vc-dl" id="s-hands-st">${S.settings.handsFree ? vcReadyLine() : ''}</p></div><button class="tog" role="switch" id="s-hands" aria-checked="${!!S.settings.handsFree}" aria-label="Hands-free voice control"></button></div></div>
     <div class="panel stack" style="margin-top:16px"><div class="field">Coach voice ${chipGroup('coach', Object.entries(voice.COACHES).map(([c, l]) => [c, l.split(' —')[0]]), S.settings.coach || 'coach')}</div>
       ${S.settings.coach === 'device' && voice.voices().length ? `<label class="field">Device voice <select id="s-vn"><option value="">Best available</option>${voice.voices().map(v => `<option ${S.settings.voiceName === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : ''}
       <label class="field">Speaking speed <input type="range" id="s-rate" min="0.8" max="1.3" step="0.05" value="${S.settings.rate}"></label>
@@ -1721,8 +1735,9 @@ function progBind(k) {
     // ask for the microphone now (from this tap), and fetch the voice files so the first workout is ready
     try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach(t => t.stop()); toast('Voice control is on. Say “Lever” during a workout.'); }
     catch { toast('Allow the microphone for Lever to use voice control'); }
-    for (const u of ['vendor/vosk/vosk.js', 'assets/voicectl/wake-lever.json']) fetch(u).catch(() => {});
+    prepVC();
   });
+  if (S.settings.handsFree && !vcReady()) prepVC();
   on('#s-test', 'onclick', () => { voice.unlock(); voice.beep(); voice.say(`${L.greet(p.name)} ${L.line('hello')} ${L.intro({ id: 'decline_pu', sets: 3, target: 10 })}`, true); });
   $('#s-vn')?.addEventListener('change', e => { S.settings.voiceName = e.target.value; voice.configure(S.settings); save(); });
   on('#s-rate', 'onchange', e => { S.settings.rate = +e.target.value; voice.configure(S.settings); save(); });
