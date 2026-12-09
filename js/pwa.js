@@ -7,7 +7,21 @@ const API = '/api';
 
 export function register() {
   if (framed() || !('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    // look for a new version whenever the app comes back to the front (an iPhone home-screen app is usually resumed,
+    // not relaunched, so it would otherwise keep running the old version)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  // a new version took over: reload into it, but never in the middle of a workout or warm-up; wait until it's closed
+  let reloading = false;
+  const apply = () => {
+    if (reloading) return;
+    const busy = ['player', 'sheet'].some(id => { const el = document.getElementById(id); return el && !el.hidden; });
+    if (busy) return void setTimeout(apply, 3000);
+    reloading = true; location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) apply(); });
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; document.dispatchEvent(new Event('lever-installable')); });
 }
 

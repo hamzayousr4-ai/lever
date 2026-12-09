@@ -1,3 +1,4 @@
+import { Script } from 'node:vm';
 // Writes sw.js with a precache list of the app shell and every illustration, versioned by content hash.
 import { readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -27,7 +28,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).then(r => {
     if (r.ok && (u.pathname.includes('/vendor/') || u.pathname.endsWith('/wake-lever.json'))) { const c = r.clone(); caches.open('lever-runtime').then(k => k.put(e.request, c)); }
     // exercise clips aren't precached (they're the biggest files); each one is kept once watched, until the next update
-    if (r.ok && /\/clip(-[\d-]+)?\.webp$/.test(u.pathname)) { const c = r.clone(); caches.open(VERSION).then(k => k.put(e.request, c)); }
+    if (r.ok && /\\/clip(-[\\d-]+)?\\.webp$/.test(u.pathname)) { const c = r.clone(); caches.open(VERSION).then(k => k.put(e.request, c)); }
     return r;
   })));
 });
@@ -42,3 +43,5 @@ self.addEventListener('notificationclick', e => {
 `;
 writeFileSync('sw.js', sw);
 console.log('sw.js written:', files.length, 'files, version', version);
+// a worker that doesn't parse never installs, and every phone silently stays on the old version: fail the build instead
+new Script(readFileSync('sw.js', 'utf8'), { filename: 'sw.js' });
