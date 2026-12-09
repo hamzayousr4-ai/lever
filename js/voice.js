@@ -13,7 +13,14 @@ const split = t => t.split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(Boolean);
 export function configure(s) { if (!s.coach) s.coach = 'coach'; settings = s; if (s.coach !== packId) loadPack(s.coach).catch(() => {}); }
 export async function init() {
   try { if (window.claude && window.claude.use) tts = await window.claude.use('tts'); } catch { tts = null; }
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // play even with the iPhone silent switch on
+  setRecording(recording);
+}
+// iPhone audio session: 'playback' plays even with the silent switch on, but iOS won't open the microphone in it.
+// While voice control is listening it's 'play-and-record', which also plays through the silent switch.
+let recording = false;
+export function setRecording(on) {
+  recording = !!on;
+  try { if (navigator.audioSession) navigator.audioSession.type = on ? 'play-and-record' : 'playback'; } catch {}
 }
 
 export async function loadPack(id) {

@@ -368,7 +368,7 @@ const VC_CAP = { listening: 'Listening…', confirm: 'Yes or no?', processing: '
 let vc = null, vcCapT = 0;
 function voiceControl() {
   return vc ||= createVoiceControl({
-    speaking: voice.speaking, chime: voice.chime, stopSpeech: () => voice.stop(), onState: paintVC,
+    speaking: voice.speaking, chime: voice.chime, stopSpeech: () => voice.stop(), onState: paintVC, audioSession: voice.setRecording,
     handle: { say: t => voice.say(t, true), command: voiceCommand }
   });
 }

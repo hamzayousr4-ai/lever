@@ -46,7 +46,7 @@ function loadVosk() {
   return voskLoading ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = VOSK_JS; s.onload = () => ok(window.Vosk); s.onerror = () => { voskLoading = null; no(new Error('recogniser failed to load')); }; document.head.append(s); });
 }
 
-export function createVoiceControl({ speaking, chime, stopSpeech, onState, handle, debug }) {
+export function createVoiceControl({ speaking, chime, stopSpeech, onState, handle, debug, audioSession }) {
   let state = 'off', detail = '', ctx = null, stream = null, src = null, tap = null, worker = null, rs = null, acc = [], accN = 0;
   let model = null, rec = null, ring = [], ringN = 0, listen = null, wanted = false, modelReady = false, verifying = null;
   const set = (s, d = '') => { state = s; detail = d; onState?.(s, d); };
@@ -146,6 +146,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
       ctx = ctx || new AudioContext(); workletLoaded = workletLoaded && ctxOf === ctx; ctxOf = ctx;
       if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
       step = 'microphone';
+      audioSession?.(true);   // iOS only opens the microphone in a recording-capable audio session
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
       if (!wanted) return release();
       stream.getAudioTracks()[0].addEventListener('ended', () => { if (wanted) { release(); set('paused', 'The microphone was interrupted. Tap to listen again.'); } });
@@ -170,7 +171,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
       if (!model) loadCommands();
       set('dormant');
     } catch (e) {
-      release();
+      release(); audioSession?.(false);
       const denied = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
       const why = `${step}: ${e?.name || 'Error'}${e?.message ? ' – ' + String(e.message).slice(0, 120) : ''}`;
       try { localStorage.setItem('lever.vc.err', `${new Date().toISOString()} ${why}`); } catch {}
@@ -185,7 +186,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
   }
   function stop(keep = false) {
     wanted = keep; release();
-    if (!keep) { try { model?.terminate(); } catch {} model = rec = null; modelReady = false; worker?.terminate(); worker = null; try { ctx?.close(); } catch {} ctx = null; }
+    if (!keep) { audioSession?.(false); try { model?.terminate(); } catch {} model = rec = null; modelReady = false; worker?.terminate(); worker = null; try { ctx?.close(); } catch {} ctx = null; }
     set(keep ? 'paused' : 'off', keep ? 'Tap to listen again.' : '');
   }
   // screen locked or app hidden: let go of the microphone; pick it up again when the workout is back
