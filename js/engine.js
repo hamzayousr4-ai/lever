@@ -1,6 +1,6 @@
 // Lever training engine: placement, prescription, adaptation, reports, milestones.
 // Every rule is transparent and produces a plain-English explanation.
-import { EX, PATHS, ladderFor, activePaths, alternatives, LIMIT_STRESS, LADDERS_V1 } from './exercises.js';
+import { EX, PATHS, ladderFor, activePaths, alternatives, LIMIT_STRESS, LADDERS_V1, LADDERS_V2 } from './exercises.js';
 
 export const PHASES = [
   { w: 1, name: 'Assessment & calibration', short: 'Calibrate', note: 'First set of each main exercise is a calibration set — stop with two good reps left. Targets are set from what you actually do.' },
@@ -65,7 +65,7 @@ export function initialState(profile) {
   }
   const start = today();
   return {
-    v: 1, ladderV: 2, block: 1, blocks: [], pastSessions: [], profile, startDate: iso(start), paths, ex, sessions: [], rotation: 0, adjust: {}, reports: {},
+    v: 1, ladderV: 3, block: 1, blocks: [], pastSessions: [], profile, startDate: iso(start), paths, ex, sessions: [], rotation: 0, adjust: {}, reports: {},
     milestones: {}, settings: { voice: true, sounds: true, rate: 1, engine: 'auto', voiceName: '' }, active: null, updatedAt: Date.now()
   };
 }
@@ -176,6 +176,15 @@ export function migrate(state) {
       if (n >= 0) ps.idx = n;
     }
     state.ladderV = 2;
+  }
+  if ((state.ladderV || 1) < 3) {
+    for (const [p, ps] of Object.entries(state.paths || {})) {
+      const old = LADDERS_V2[p]; if (!old) continue;
+      const id = old[clamp(ps.idx, 0, old.length - 1)], n = ladderFor(p).indexOf(id);
+      ps.idx = n >= 0 ? n : clamp(ps.idx, 0, ladderFor(p).length - 1);
+      ensureEx(state, ladderFor(p)[ps.idx]);
+    }
+    state.ladderV = 3;
   }
   if (!state.rankLog) state.rankLog = [];
   for (const p of activePaths()) {
@@ -351,7 +360,7 @@ function fitToTime(items, finisher, budget) {
 
 function buildFinisher(state, kind, week) {
   const f = state.finisher || (state.finisher = { level: 0 });
-  const opts = { push: ['plyo_pu', 'climbers'], legs: ['bear_crawl', 'climbers'], mixed: ['burpee', 'climbers'] }[kind] || ['burpee', 'climbers'];
+  const opts = { push: ['plyo_pu', 'climbers'], legs: ['skater_hop', 'climbers'], mixed: ['burpee', 'climbers'] }[kind] || ['burpee', 'climbers'];
   const minutes = week === 1 ? 4 : week === 6 ? 4 : 6;
   const a = EX[opts[0]], b = EX[opts[1]];
   const reps = id => EX[id].type === 'hold' ? clamp(20 + f.level * 5, 20, 40) : clamp(EX[id].r[0] + f.level, EX[id].r[0], EX[id].r[1]);

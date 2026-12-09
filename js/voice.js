@@ -59,8 +59,16 @@ export function stop() {
   try { tts && tts.stop(); } catch {} try { speechSynthesis.cancel(); } catch {}
 }
 
+// Sentences that may be left out when they aren't in the voice pack (exercise names and cues added after it was
+// recorded): the rest of the line is still said in the coach's voice instead of switching to the device voice.
+let optional = new Set();
+export function setOptional(list) { optional = new Set(list.map(norm)); }
 export async function say(text, force = false) {
   if ((!settings.voice && !force) || !text) return;
+  if (pack && !covers(text)) {
+    const parts = split(text), miss = parts.filter(s => !pack.map[norm(s)]);
+    if (miss.every(s => optional.has(norm(s)))) { text = parts.filter(s => pack.map[norm(s)]).join(' '); if (!text) return; }
+  }
   if (pack) { if (covers(text)) stats.pack++; else { stats.fallback++; stats.misses.push(...split(text).filter(s => !pack.map[norm(s)])); } }
   if (covers(text)) {
     stop(); unlock();

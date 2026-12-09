@@ -86,12 +86,19 @@ console.log('ALL ENGINE TESTS PASSED');
   // v1 save on decline push-up (old idx 2) and wall handstand (old idx 2) carries over by exercise
   const V = E.initialState(prof()); delete V.ladderV; V.paths.push.idx = 2; V.paths.vpush.idx = 2; V.paths.core.idx = 1;
   E.migrate(V);
-  assert.equal(E.currentEx(V, 'push'), 'decline_pu'); assert.equal(E.currentEx(V, 'vpush'), 'wall_hs'); assert.equal(E.currentEx(V, 'core'), 'hollow'); assert.equal(V.ladderV, 2);
+  assert.equal(E.currentEx(V, 'push'), 'decline_pu'); assert.equal(E.currentEx(V, 'vpush'), 'wall_hs'); assert.equal(E.currentEx(V, 'core'), 'hollow'); assert.equal(V.ladderV, 3);
   E.migrate(V); assert.equal(E.currentEx(V, 'push'), 'decline_pu', 'migration runs once');
   // conservative placement: 28 push-ups starts on tempo push-ups, not decline
   assert.equal(E.currentEx(E.initialState(prof()), 'push'), 'tempo_pu');
-  // no handstand push-ups anywhere on a ladder
-  for (const p of Object.keys(E.initialState(prof()).paths)) assert.ok(!ladderFor(p).some(id => /handstand_pu|hspu/.test(id)));
+  // wall handstand push-ups only at the very top of the overhead ladder, after the long wall handstand hold
+  assert.deepEqual(ladderFor('vpush').slice(-2), ['wall_hs_long', 'wall_hspu']);
+  for (const p of Object.keys(E.initialState(prof()).paths)) if (p !== 'vpush') assert.ok(!ladderFor(p).some(id => /hspu/.test(id)));
+  // ladder v3: a saved v2 program keeps each person on the same exercise; one that left its ladder keeps its position
+  { const W = E.initialState(prof()); W.ladderV = 2;
+    W.paths.power.idx = 1; W.paths.rotate.idx = 1; W.paths.vpush.idx = 4;     // v2: jump_cont, bird_dog_hold, wall_hs_long
+    E.migrate(W);
+    assert.equal(E.currentEx(W, 'power'), 'jump_cont'); assert.equal(E.currentEx(W, 'rotate'), 'bear_hold'); assert.equal(E.currentEx(W, 'vpush'), 'wall_hs_long');
+    assert.equal(W.ladderV, 3); assert.ok(W.ex.wall_hspu && W.ex.shoulder_tap && W.ex.tuck_jump, 'new levels get targets'); }
   // three sessions at the top of the range to level up
   const L = E.initialState(prof()); L._dayOffset = 8; L.paths.push.calibrated = true;
   const id = E.currentEx(L, 'push'), hi = E.range(L, id)[1]; L.ex[id].target = hi;

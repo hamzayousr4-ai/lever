@@ -25,7 +25,7 @@ const MAP = {
   push: ['pushup', 'tempo_pu', 'close_pu', 'decline_pu', 'decline_tempo', 'diamond_pu', 'archer_pu', 'archer_tempo', 'pp_pu', 'wide_pu', 'spider_pu', 'incline_pu', 'plyo_pu'],
   pike: ['pike_pu', 'tempo_pike', 'pause_pike'],
   squat: ['squat', 'split_squat', 'bss', 'bss_tempo', 'cossack', 'shrimp', 'pistol', 'pistol_tempo', 'rev_lunge'],
-  jump: ['jump_stick', 'jump_cont', 'split_jump', 'burpee'],
+  jump: ['jump_stick', 'broad_jump', 'jump_cont', 'split_jump', 'tuck_jump', 'burpee'],
   bridge: ['bridge', 'sl_bridge', 'sl_bridge_pause'],
   hinge: ['good_morning', 'gm_tempo', 'sl_rdl_reps']
 };

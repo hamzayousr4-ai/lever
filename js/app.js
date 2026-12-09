@@ -126,7 +126,7 @@ function demo(imgOrEx, opts = {}) {
   const cyc = tempo ? 4.6 : 3.2;
   const a = frames.includes('start') ? 'start' : 'main';
   const pk = frames.includes('peak') ? `<img class="pk" src="${imgSrc(img, 'peak')}" alt="" decoding="async">` : '';
-  return `<div class="demo" style="--cyc:${cyc}s"><img${pk ? ' class="st"' : ''} src="${imgSrc(img, a)}" alt=""${esc(opts.alt || (EX[imgOrEx]?.name || img) + ' demonstration')}" loading="lazy">${pk}${opts.tag ? `<span class="tag">${esc(opts.tag)}</span>` : ''}</div>`;
+  return `<div class="demo" style="--cyc:${cyc}s"><img${pk ? ' class="st"' : ''} src="${imgSrc(img, a)}" alt="${alt}" loading="lazy">${pk}${opts.tag ? `<span class="tag">${esc(opts.tag)}</span>` : ''}</div>`;
 }
 
 // ---------------- boot & routing ----------------
@@ -136,6 +136,7 @@ async function boot() {
   if (S) E.migrate(S);
   voice.init();
   initDemoVideos();
+  voice.setOptional(Object.keys(EX).flatMap(id => [L.name(id), ...EX[id].cues.map(c => L.cue(c))]));
   if (S) voice.configure(S.settings);
   else voice.loadPack('coach').catch(() => {}); // setup and the placement test speak in the Lever voice too
   route();

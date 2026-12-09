@@ -1217,5 +1217,185 @@
    "start",
    "peak"
   ]
+ },
+ "bench-dips": {
+  "name": "Bench Dips",
+  "motion": "rep",
+  "aspect": 1.286,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/bench-dips",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "broad-jump": {
+  "name": "Broad Jump",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "f3",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/broad-jump",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "handstand-push-ups": {
+  "name": "Handstand Push Ups",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/handstand-push-ups",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "plank-shoulder-tap": {
+  "name": "Plank Shoulder Tap",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/plank-shoulder-tap",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "reverse-nordic-curl": {
+  "name": "Reverse Nordic Curl",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/reverse-nordic-curl",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "skater-hop": {
+  "name": "Skater Hop",
+  "motion": "rep",
+  "aspect": 1.238,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "f3",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/skater-hop",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "step-ups": {
+  "name": "Step Ups",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "f3",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/step-ups",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "tuck-jump": {
+  "name": "Tuck Jump",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "f3",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/tuck-jump",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
  }
 }
