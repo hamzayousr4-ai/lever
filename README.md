@@ -13,16 +13,26 @@ See **DEPLOY.md**. Camera rep counting (`js/camera.js`, `js/repcount.js`) runs G
 
 ## Exercise demonstrations (CrossFitOS 3D)
 
-57 of the 73 exercises, and most warm-up and cool-down moves, are demonstrated with CrossFitOS's 3D anatomy animations
+66 of 82 exercises, and most warm-up and cool-down moves, are demonstrated with CrossFitOS's 3D anatomy animations
 (https://crossfitos.com/exercises, CC BY-SA 4.0; credited in the app and in `assets/cfos/LICENSE.md`). `js/cfos-map.js`
 maps Lever's picture ids to CrossFitOS ids; only movements checked frame by frame to match Lever's are mapped (Lever's
 forearm plank and forearm side planks, chest-to-wall handstand, crow, burpee, planche lean, shrimp squat, single-arm
-plank and split squat hold differ or are missing, so they keep their RepDB illustration). Viewers show a square poster
-(small ones flip start/peak); `js/demo-video.js` plays the looping clip only in on-screen viewers at least 150 px wide,
-two at a time, top layer only, and unloads it when it scrolls away, closes or the app is hidden. Clips are never
-squashed: they're scaled evenly and padded to square by extending the backdrop. Re-download with
-`CFOS_KEY=… python3 scripts/fetch-cfos.py` (key from crossfitos.com/developers, never committed), or rebuild the app
-copies from the originals with `--reprocess`.
+plank and split squat hold differ or are missing, so they keep their RepDB illustration).
+
+The 3D figures are transparent cut-outs, like the illustrations: they sit on the app's own surfaces with no studio
+backdrop. Three steps make them: `CFOS_KEY=… python3 scripts/fetch-cfos.py` downloads the originals (key from
+crossfitos.com/developers, never committed); `scripts/cfos-matte.py` makes a figure/backdrop matte for every frame with
+the ISNet segmentation model (CPU, ~2 min per exercise); `scripts/cfos-alpha.py` tidies the matte, takes the backdrop
+colour out of the edge pixels (no brown fringe on white or navy), keeps the exercise's props (the wall, bench or box,
+fitted as clean polygons, the same in every frame), and crops every picture of an exercise with one square box, so
+poster and clip line up and nothing is squashed or cut off. Output per exercise: `start.webp`, `peak.webp` and
+`clip.webp` (the loop as an animated WebP with transparency, ~400 KB, 600 × 600).
+
+Small viewers flip between the start and peak poses: one animation on the `.pose` wrapper drives both pictures, so
+they can't drift out of step. `js/demo-video.js` loads the clip only in on-screen viewers at least 150 px wide, two at
+a time, top layer only, swaps it in once its first frame is decoded (a slow connection shows the poses, never a blank
+frame), and unloads it when it scrolls away, closes or the app is hidden. Clips aren't precached; each is cached once
+watched.
 
 ## Hands-free voice control ("Lever, …")
 

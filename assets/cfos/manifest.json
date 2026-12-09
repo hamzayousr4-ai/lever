@@ -19,7 +19,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "bear-crawl": {
   "name": "Bear Crawl",
@@ -41,7 +42,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "bear-plank-hold": {
   "name": "Bear Plank Hold",
@@ -61,7 +63,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "bird-dog": {
   "name": "Bird-Dog",
@@ -103,7 +106,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "boat-pose": {
   "name": "Boat Pose",
@@ -123,7 +127,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "bodyweight-good-morning": {
   "name": "Bodyweight Good Morning",
@@ -145,7 +150,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "bodyweight-reverse-lunge": {
   "name": "Bodyweight Reverse Lunge",
@@ -167,7 +173,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "bodyweight-squat": {
   "name": "Bodyweight Squat",
@@ -189,7 +196,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "cat-cow": {
   "name": "Cat-Cow",
@@ -211,7 +219,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "childs-pose": {
   "name": "Child's Pose",
@@ -231,7 +240,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "close-grip-push-ups": {
   "name": "Close Grip Push Ups",
@@ -253,7 +263,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "cossack-squat": {
   "name": "Cossack Squat",
@@ -275,7 +286,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "dead-bug": {
   "name": "Dead Bug",
@@ -297,7 +309,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "decline-push-up": {
   "name": "Decline Push-Up",
@@ -319,7 +332,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0694
  },
  "deep-squat-hold": {
   "name": "Deep Squat Hold",
@@ -339,7 +353,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "diamond-push-ups": {
   "name": "Diamond Push Ups",
@@ -361,7 +376,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "dolphin-pose": {
   "name": "Dolphin Pose",
@@ -381,7 +397,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "doorway-chest-stretch": {
   "name": "Doorway Chest Stretch",
@@ -401,7 +418,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0657
  },
  "downward-dog-to-plank": {
   "name": "Downward Dog to Plank",
@@ -423,7 +441,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "glute-bridge": {
   "name": "Glute Bridge",
@@ -445,7 +464,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "high-knees": {
   "name": "High Knees",
@@ -468,7 +488,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "hollow-body-hold": {
   "name": "Hollow Body Hold",
@@ -488,7 +509,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "inchworm": {
   "name": "Inchworm",
@@ -511,7 +533,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "incline-push-ups": {
   "name": "Incline Push-Up",
@@ -533,7 +556,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0873
  },
  "jump-squat": {
   "name": "Jump Squat",
@@ -555,7 +579,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "jumping-jacks": {
   "name": "Jumping Jacks",
@@ -577,7 +602,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "kneeling-hip-flexor-stretch": {
   "name": "Kneeling Hip Flexor Stretch",
@@ -597,7 +623,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "kneeling-wrist-stretch": {
   "name": "Kneeling Wrist Stretch",
@@ -617,7 +644,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "leg-swing-front-to-back": {
   "name": "Front-to-Back Leg Swing",
@@ -640,7 +668,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.2676
  },
  "locust-pose": {
   "name": "Locust Pose",
@@ -660,7 +689,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "low-lunge-to-half-split": {
   "name": "Low Lunge to Half Split",
@@ -682,7 +712,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0243
  },
  "lying-leg-raise": {
   "name": "Lying Leg Raise",
@@ -704,7 +735,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "mountain-climbers": {
   "name": "Mountain Climbers",
@@ -727,7 +759,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "pigeon-stretch": {
   "name": "Pigeon Stretch",
@@ -747,7 +780,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "pike-push-ups": {
   "name": "Pike Push Ups",
@@ -769,7 +803,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "pistol-squat": {
   "name": "Pistol Squat",
@@ -791,7 +826,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "plyo-lunge": {
   "name": "Plyo Lunge",
@@ -814,7 +850,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "plyo-push-up": {
   "name": "Plyo Push-Up",
@@ -837,7 +874,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "pseudo-planche-push-ups": {
   "name": "Pseudo Planche Push Ups",
@@ -859,7 +897,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "push-up": {
   "name": "Push-Up",
@@ -881,7 +920,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "reverse-plank": {
   "name": "Reverse Plank",
@@ -901,7 +941,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "reverse-tabletop-hold": {
   "name": "Reverse Tabletop Hold",
@@ -921,7 +962,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "single-leg-glute-bridge": {
   "name": "Single Leg Glute Bridge",
@@ -943,7 +985,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "single-leg-glute-bridge-hold": {
   "name": "Single-Leg Glute Bridge Hold",
@@ -963,7 +1006,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "single-leg-rdl-hold": {
   "name": "Single Leg RDL Hold",
@@ -983,7 +1027,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "spiderman-push-up": {
   "name": "Spiderman Push-Up",
@@ -1006,7 +1051,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "split-squat": {
   "name": "Split Squat",
@@ -1028,7 +1074,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "standing-quad-stretch": {
   "name": "Standing Quad Stretch",
@@ -1048,7 +1095,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "superman": {
   "name": "Superman",
@@ -1070,7 +1118,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "thoracic-bridge": {
   "name": "Thoracic Bridge",
@@ -1090,7 +1139,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "thread-the-needle": {
   "name": "Thread the Needle",
@@ -1110,7 +1160,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "v-sit": {
   "name": "V-Sit",
@@ -1130,7 +1181,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.0
  },
  "v-ups": {
   "name": "V Ups",
@@ -1152,7 +1204,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "wall-sit": {
   "name": "Wall Sit",
@@ -1172,7 +1225,8 @@
   },
   "show": [
    "start"
-  ]
+  ],
+  "props": 0.4209
  },
  "wide-grip-push-ups": {
   "name": "Wide Grip Push Ups",
@@ -1194,7 +1248,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "bulgarian-split-squat": {
   "name": "Bulgarian Split Squat",
@@ -1216,7 +1271,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0465
  },
  "bench-dips": {
   "name": "Bench Dips",
@@ -1238,7 +1294,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.071
  },
  "broad-jump": {
   "name": "Broad Jump",
@@ -1261,7 +1318,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "handstand-push-ups": {
   "name": "Handstand Push Ups",
@@ -1283,7 +1341,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.1098
  },
  "plank-shoulder-tap": {
   "name": "Plank Shoulder Tap",
@@ -1305,7 +1364,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "reverse-nordic-curl": {
   "name": "Reverse Nordic Curl",
@@ -1327,7 +1387,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "skater-hop": {
   "name": "Skater Hop",
@@ -1350,7 +1411,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  },
  "step-ups": {
   "name": "Step Ups",
@@ -1373,7 +1435,8 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0283
  },
  "tuck-jump": {
   "name": "Tuck Jump",
@@ -1418,6 +1481,7 @@
   "show": [
    "start",
    "peak"
-  ]
+  ],
+  "props": 0.0
  }
 }

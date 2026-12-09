@@ -8,12 +8,25 @@ const root = new URL('../', import.meta.url).pathname;
 const used = new Set([...Object.values(EX).map(e => e.img), ...Object.values(MOBILITY).flatMap(w => w.list.map(l => l[0])), ...COOLDOWN.map(c => c[0])]);
 for (const [img, c] of Object.entries(CFOS)) {
   assert.ok(used.has(img), `${img}: a picture Lever shows`);
-  for (const f of ['start.webp', ...(c.peak ? ['peak.webp'] : []), ...(c.clip ? ['clip.mp4'] : [])]) assert.ok(fs.existsSync(`${root}assets/cfos/${c.id}/${f}`), `${c.id}/${f} exists`);
+  for (const f of ['start.webp', ...(c.peak ? ['peak.webp'] : []), ...(c.clip ? ['clip.webp'] : [])]) assert.ok(fs.existsSync(`${root}assets/cfos/${c.id}/${f}`), `${c.id}/${f} exists`);
 }
 // different movements under a similar name stay on the illustration (checked frame by frame)
 for (const img of ['plank', 'side-plank', 'side-plank-leg-lift', 'side-plank-leg-lift-hold', 'crow-pose', 'handstand-hold', 'burpees', 'planche-lean-floor'])
   assert.equal(CFOS[img], undefined, `${img} is not mapped`);
 assert.equal(CFOS['bench-bulgarian-split-stretch'].id, 'bulgarian-split-squat', 'Bulgarian split squat shows the squat, not the stretch');
+// the demos are transparent cut-outs, square, and the clip is an animated image that loops
+const webp = f => fs.readFileSync(f), u32 = (b, o) => b.readUInt32LE(o), u24 = (b, o) => b[o] | b[o + 1] << 8 | b[o + 2] << 16;
+for (const c of new Map(Object.values(CFOS).map(c => [c.id, c])).values()) {
+  for (const f of ['start.webp', ...(c.peak ? ['peak.webp'] : []), ...(c.clip ? ['clip.webp'] : [])]) {
+    const b = webp(`${root}assets/cfos/${c.id}/${f}`);
+    assert.equal(b.toString('ascii', 0, 4) + b.toString('ascii', 8, 12), 'RIFFWEBP', `${c.id}/${f} is WebP`);
+    assert.equal(b.toString('ascii', 12, 16), 'VP8X', `${c.id}/${f} has the extended header (transparency)`);
+    assert.ok(b[20] & 0x10, `${c.id}/${f} has an alpha channel`);
+    assert.equal(u24(b, 24) + 1, 600, `${c.id}/${f} is 600 wide`); assert.equal(u24(b, 27) + 1, 600, `${c.id}/${f} is 600 tall (square, never squashed)`);
+    if (f === 'clip.webp') { assert.ok(b[20] & 0x02, `${c.id}/clip.webp is animated`); assert.ok(b.includes('ANMF'), `${c.id}/clip.webp has frames`); }
+  }
+  assert.ok(!fs.existsSync(`${root}assets/cfos/${c.id}/clip.mp4`), `${c.id}: the old opaque clip is gone`);
+}
 const license = fs.readFileSync(`${root}assets/cfos/LICENSE.md`, 'utf8'); assert.match(license, /CC BY-SA 4\.0/);
 const app = fs.readFileSync(`${root}js/app.js`, 'utf8'); assert.match(app, /CrossFitOS/, 'credited in the app');
 console.log(`CROSSFITOS TESTS PASSED (${Object.keys(CFOS).length} pictures, ${Object.values(EX).filter(e => CFOS[e.img]).length} of ${Object.keys(EX).length} exercises)`);

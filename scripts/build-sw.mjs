@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 const walk = d => readdirSync(d).flatMap(f => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? walk(p) : [p]; });
-const files = ['index.html', 'manifest.webmanifest', 'css/app.css', ...walk('js'), ...walk('assets/ex'), ...walk('assets/cfos').filter(f => f.endsWith('.webp')), ...walk('assets/muscles'), ...walk('assets/replay').filter(f => f.endsWith('.bin')), ...(statSync('assets/voice', { throwIfNoEntry: false }) ? walk('assets/voice') : []), ...walk('icons'), ...walk('assets/fonts').filter(f => f.endsWith('.woff2'))].map(f => f.replace(/^\.\//, ''));
+const files = ['index.html', 'manifest.webmanifest', 'css/app.css', ...walk('js'), ...walk('assets/ex'), ...walk('assets/cfos').filter(f => f.endsWith('.webp') && !f.endsWith('/clip.webp')), ...walk('assets/muscles'), ...walk('assets/replay').filter(f => f.endsWith('.bin')), ...(statSync('assets/voice', { throwIfNoEntry: false }) ? walk('assets/voice') : []), ...walk('icons'), ...walk('assets/fonts').filter(f => f.endsWith('.woff2'))].map(f => f.replace(/^\.\//, ''));
 const h = createHash('sha1'); for (const f of files) h.update(readFileSync(f));
 const version = h.digest('hex').slice(0, 10);
 files[0] = './'; // the start page is cached under the site root (hosts redirect /index.html to /)
@@ -19,7 +19,6 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (u.origin !== location.origin) return;
-  if (u.pathname.endsWith('.mp4')) return;   // exercise clips: the browser streams them (range requests); offline, the pictures show instead
   if (e.request.mode === 'navigate') {
     e.respondWith(fetch(e.request).then(r => { const c = r.clone(); caches.open(VERSION).then(k => k.put('./', c)); return r; }).catch(() => caches.match('./')));
     return;
@@ -27,6 +26,8 @@ self.addEventListener('fetch', e => {
   // big pose-tracker files are cached the first time the camera is used, then work offline
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).then(r => {
     if (r.ok && (u.pathname.includes('/vendor/') || u.pathname.endsWith('/wake-lever.json'))) { const c = r.clone(); caches.open('lever-runtime').then(k => k.put(e.request, c)); }
+    // exercise clips aren't precached (they're the biggest files); each one is kept once watched, until the next update
+    if (r.ok && u.pathname.endsWith('/clip.webp')) { const c = r.clone(); caches.open(VERSION).then(k => k.put(e.request, c)); }
     return r;
   })));
 });

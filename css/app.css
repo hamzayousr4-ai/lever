@@ -71,10 +71,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 /* demo illustrations */
 .demo{position:relative;aspect-ratio:1;background:var(--stage);border-radius:var(--r2);overflow:hidden}
 .demo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.demo img.pk{animation:flip var(--cyc,3.2s) step-end infinite}
-@keyframes flip{0%{opacity:0}45%{opacity:1}100%{opacity:1}}
 .demo .tag{position:absolute;left:10px;bottom:10px;background:rgba(14,26,43,.82);color:#fff;font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px}
-@media (prefers-reduced-motion:reduce){.demo img.pk{animation:none;opacity:0}}
 
 /* page head */
 .pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:24px}
@@ -864,10 +861,16 @@ h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
 /* illustrations are transparent cut-outs: they sit on whatever surface they're on */
 :root{--stage:transparent}
 .demo{background:transparent}
-/* the two poses are transparent cut-outs: a cross-fade shows both at half strength (a dark ghost), so they flip */
-.demo img.st{animation:flipst var(--cyc,3.2s) step-end infinite}
-@keyframes flipst{0%{opacity:1}45%{opacity:0}100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.demo img.st{animation:none;opacity:1}}
+/* the two poses are transparent cut-outs: a cross-fade shows both at half strength (a dark ghost), so they flip.
+   One animation on the wrapper drives both pictures through --pk, so they can't drift out of step (two separate
+   animations did whenever one restarted, and then both were hidden at once) */
+@property --pk{syntax:'<number>';inherits:true;initial-value:0}
+.demo .pose{position:absolute;inset:0}
+.demo .pose.two{animation:pose var(--cyc,3.2s) step-end infinite}
+@keyframes pose{0%{--pk:0}45%{--pk:1}100%{--pk:1}}
+.demo .pose.two img.st{opacity:calc(1 - var(--pk))}
+.demo .pose.two img.pk{opacity:var(--pk)}
+@media (prefers-reduced-motion:reduce){.demo .pose.two{animation:none}}
 .session-art{background:transparent}
 .session-art .demo img{filter:drop-shadow(0 10px 24px #0007)}
 .pl .demo img{filter:drop-shadow(0 8px 18px #0006)}
@@ -1159,13 +1162,11 @@ html.rp-open{overflow:hidden}
   .wu-side{gap:22px}
 }
 
-/* CrossFitOS 3D demonstrations: dark studio backdrop, the clip fades in over the pictures once it's playing */
-.demo.cf{background:#110807}
-.demo.cf img{object-fit:cover}
-.demo video.cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s ease;pointer-events:none}
-.demo.vid video.cv{opacity:1}
-.demo.vid img.pk{animation:none;opacity:0}
-.session-art .demo.cf img{object-fit:cover;padding:0}
+/* CrossFitOS 3D demonstrations are transparent cut-outs like the illustrations. The moving clip (an animated image
+   with transparency) replaces the two poses only once its first frame is decoded, so a demo is never blank */
+.demo img.cv{pointer-events:none}
+.demo:not(.vid) img.cv{visibility:hidden}
+.demo.vid .pose{visibility:hidden}
 
 /* hands-free voice control: a small mic in the player bar, and a one-line caption under it */
 .vcb{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--mut);background:transparent;border:0;position:relative;transition:color .2s}

@@ -118,16 +118,15 @@ function weekCard({ fresh = [], readOnly = false, st = H.streak(S), ch = H.chall
 function demo(imgOrEx, opts = {}) {
   const img = EX[imgOrEx] ? EX[imgOrEx].img : imgOrEx;
   const cf = CFOS[img], alt = esc(opts.alt || (EX[imgOrEx]?.name || img) + ' demonstration'), tag = opts.tag ? `<span class="tag">${esc(opts.tag)}</span>` : '';
+  const cyc = EX[imgOrEx]?.tempo ? 4.6 : 3.2;
+  // start and peak sit in one .pose wrapper whose single animation decides which shows, so the two can never drift apart
+  const pose = (a, b) => `<span class="pose${b ? ' two' : ''}"><img class="st" src="${a}" alt="${alt}" decoding="async">${b ? `<img class="pk" src="${b}" alt="" decoding="async">` : ''}</span>`;
   if (cf) {
-    const b = `assets/cfos/${cf.id}/`, pk = cf.peak ? `<img class="pk" src="${b}peak.webp" alt="" decoding="async">` : '';
-    return `<div class="demo cf"${cf.clip ? ` data-clip="${b}clip.mp4"` : ''} style="--cyc:${EX[imgOrEx]?.tempo ? 4.6 : 3.2}s"><img${pk ? ' class="st"' : ''} src="${b}start.webp" alt="${alt}" loading="lazy" decoding="async">${pk}${tag}</div>`;
+    const b = `assets/cfos/${cf.id}/`;
+    return `<div class="demo cf"${cf.clip ? ` data-clip="${b}clip.webp"` : ''} style="--cyc:${cyc}s">${pose(b + 'start.webp', cf.peak && b + 'peak.webp')}${tag}</div>`;
   }
   const frames = REPDB[img]?.frames || ['main'];
-  const tempo = EX[imgOrEx]?.tempo;
-  const cyc = tempo ? 4.6 : 3.2;
-  const a = frames.includes('start') ? 'start' : 'main';
-  const pk = frames.includes('peak') ? `<img class="pk" src="${imgSrc(img, 'peak')}" alt="" decoding="async">` : '';
-  return `<div class="demo" style="--cyc:${cyc}s"><img${pk ? ' class="st"' : ''} src="${imgSrc(img, a)}" alt="${alt}" loading="lazy">${pk}${opts.tag ? `<span class="tag">${esc(opts.tag)}</span>` : ''}</div>`;
+  return `<div class="demo" style="--cyc:${cyc}s">${pose(imgSrc(img, frames.includes('start') ? 'start' : 'main'), frames.includes('peak') && imgSrc(img, 'peak'))}${tag}</div>`;
 }
 
 // ---------------- boot & routing ----------------
