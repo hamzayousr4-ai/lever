@@ -1185,3 +1185,68 @@ html.rp-open{overflow:hidden}
 .vcap{margin:0;min-height:0;max-height:0;overflow:hidden;text-align:center;font-size:13px;color:var(--mut);transition:max-height .25s,margin .25s,opacity .25s;opacity:0}
 .vcap.on{max-height:3.2em;margin:2px 0 6px;opacity:1}
 @media (prefers-reduced-motion:reduce){.vcb::after{animation:none!important}}
+
+/* ---------- check-in: live readiness gauge, sleep dial, fill meters, tap-where-it-hurts body ---------- */
+.ck-h{margin:2px 0 0}
+.ck-gauge{--tone:var(--good);display:grid;grid-template-columns:92px 1fr;align-items:center;column-gap:18px;padding:18px;border-radius:24px;
+  background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--tone) 22%,transparent),transparent 60%),#111d2e;border:1px solid color-mix(in srgb,var(--tone) 30%,#243245);transition:border-color .4s}
+.ck-gauge[data-tone=mid]{--tone:var(--warn)}.ck-gauge[data-tone=low]{--tone:var(--acc)}
+.ck-ring{width:92px;height:92px;transform:rotate(-90deg)}
+.ck-ring circle{fill:none;stroke-width:9}.ck-ring .tr{stroke:#223146}
+.ck-ring .fg{stroke:var(--tone);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1),stroke .4s;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--tone) 55%,transparent))}
+.ck-gt b{display:block;font-family:var(--fd);font-size:40px;line-height:.95;color:var(--tone);transition:color .4s}
+.ck-gt span{display:block;margin-top:6px;font-weight:700;color:#e8eef6}
+.ck-msg{grid-column:1/-1;margin:14px 0 0;font-size:14px;line-height:1.45;color:#a9b6c7}
+.ck-row{padding:16px 18px;border-radius:20px;background:#111d2e;border:1px solid #1d2b3f}
+.ck-rh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+.ck-rh>span,.ck-ptext>span{font-weight:700;color:#e8eef6}
+.ck-val{font-family:var(--fd);font-size:28px;line-height:1;color:#fff;text-align:right}
+.ck-val small{display:block;font-family:Figtree,system-ui,sans-serif;font-size:12px;font-weight:600;color:#8d9bb0;margin-top:4px}
+/* sleep: a dial of half-hour ticks; the real range input sits on top so dragging and keyboard work natively */
+.ck-dial{position:relative;height:52px}
+.ck-ticks{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none}
+.ck-ticks i{width:6px;height:60%;border-radius:3px;background:#243245;transition:background .2s,height .2s}
+.ck-ticks i.half{height:38%}
+.ck-ticks i.on{background:linear-gradient(#ff8a5f,var(--acc))}
+.ck-ticks i.on:has(+ i:not(.on)),.ck-ticks i.on:last-child{height:100%;box-shadow:0 0 12px color-mix(in srgb,var(--acc) 70%,transparent)}
+.ck-dial input[type=range]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:grab;touch-action:pan-y}
+.ck-scale{display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:#6f7f95;font-weight:600}
+/* soreness and energy: tap a cell, everything up to it fills */
+.ck-meter{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.ck-meter button{display:grid;gap:8px;justify-items:stretch;padding:0;border:0;background:none;color:#8d9bb0;font-weight:700;font-size:13px;min-height:44px}
+.ck-meter button i{height:30px;border-radius:9px;background:#1c2a3e;transition:background .25s,transform .15s}
+.ck-meter button:active i{transform:scaleY(.9)}
+.ck-meter button[aria-checked=true]{color:#fff}
+.ck-sore .ck-meter button:nth-child(1).on i{background:#3a5a78}.ck-sore .ck-meter button:nth-child(2).on i{background:#c9902f}
+.ck-sore .ck-meter button:nth-child(3).on i{background:#e8692f}.ck-sore .ck-meter button:nth-child(4).on i{background:#e2412b}
+.ck-energy .ck-meter button:nth-child(1).on i{background:#2a6e57}.ck-energy .ck-meter button:nth-child(2).on i{background:#2f8c63}
+.ck-energy .ck-meter button:nth-child(3).on i{background:#36ad72}.ck-energy .ck-meter button:nth-child(4).on i{background:#45c48c}
+.ck-meter button[aria-checked=true] i{box-shadow:0 0 0 2px #0b1422,0 0 0 4px currentColor}
+/* pain: tap the body */
+.ck-pain{display:grid;grid-template-columns:110px 1fr;gap:16px;align-items:center;transition:border-color .3s}
+.ck-pain.hurt{border-color:color-mix(in srgb,var(--acc) 45%,#1d2b3f)}
+.ck-body{width:110px;height:auto;display:block;overflow:visible}
+.ck-limb path{fill:none;stroke:#2a3b53;stroke-width:12;stroke-linecap:round;stroke-linejoin:round}
+.ck-torso,.ck-head{fill:#2a3b53}
+.ck-spot{cursor:pointer}
+.ck-spot .ck-dot{fill:#4d6382;stroke:#111d2e;stroke-width:2;transition:fill .2s}
+.ck-spot .ck-pulse{fill:transparent;stroke:none}
+.ck-spot.on .ck-dot{fill:var(--acc)}
+.ck-spot.on .ck-pulse{fill:color-mix(in srgb,var(--acc) 35%,transparent);transform-box:fill-box;transform-origin:center;animation:ckpulse 1.6s ease-out infinite}
+@keyframes ckpulse{0%{transform:scale(.5);opacity:1}100%{transform:scale(1.5);opacity:0}}
+@media (prefers-reduced-motion:reduce){.ck-spot.on .ck-pulse{animation:none}}
+.ck-ptext p{margin:4px 0 12px;color:#8d9bb0}
+.ck-areas{display:flex;flex-wrap:wrap;gap:6px}
+.ck-area{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid #2a3b53;background:transparent;color:#a9b6c7;font-weight:700;font-size:13px}
+.ck-area.on{background:var(--acc);border-color:var(--acc);color:#fff}
+/* session choice */
+.ck-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ck-mode{position:relative;display:grid;align-content:start;gap:3px;text-align:left;padding:14px 12px 12px;border-radius:16px;border:1px solid #1d2b3f;background:#111d2e;color:#e8eef6;min-height:76px}
+.ck-mode b{font-size:14px;line-height:1.15}.ck-mode span{font-size:12px;color:#8d9bb0;line-height:1.3}
+.ck-mode em{display:none;position:absolute;top:-8px;right:8px;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;background:var(--warn);color:#1a1205;padding:2px 7px;border-radius:999px}
+.ck-mode.sug em{display:block}
+.ck-mode[aria-checked=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,#111d2e);box-shadow:inset 0 0 0 1px var(--acc)}
+.ck-mins{display:flex;gap:8px}.ck-mins[hidden]{display:none}
+.ck-mins .chip{background:#111d2e;border-color:#1d2b3f;color:#e8eef6}
+.ck-mins .chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+@media(max-width:380px){.ck-modes{grid-template-columns:1fr}.ck-mode{min-height:0}.ck-pain{grid-template-columns:90px 1fr}.ck-body{width:90px}}

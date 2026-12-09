@@ -572,25 +572,70 @@ function renderPlayer() {
   ({ check: pCheck, warm: pWarm, intro: pIntro, set: pSet, rest: pRest, rate: pRate, fin: pFin, cool: pCool, sum: pSum, swap: pSwap, trialrate: pTrialRate }[a.phase] || pIntro)();
 }
 
+// Check-in: a live readiness gauge on top, answered by touch: a sleep dial, two tap-to-fill meters and a body to tap
+// where it hurts. Every answer updates the gauge and the plan in place (no redraw, no jump to the top).
+const CK_SORE = ['None', 'A little', 'Sore', 'Very sore'], CK_ENERGY = ['Flat', 'Okay', 'Good', 'Great'];
+const CK_PAIN = [['shoulders', 'Shoulders', [[40, 50], [80, 50]]], ['wrists', 'Wrists', [[22, 118], [98, 118]]], ['back', 'Lower back', [[60, 96]]], ['knees', 'Knees', [[47, 150], [73, 150]]]];
+function ckVerdict(r, rd) {
+  if (r.pain) return ['Protect it', 'low'];
+  return rd.level === 'good' ? ['Ready', 'good'] : rd.level === 'moderate' ? ['Steady', 'mid'] : ['Go easier', 'low'];
+}
+function ckSleepHint(h) { return h >= 9 ? 'Fully charged' : h >= 8 ? 'Enough to recover' : h >= 7 ? 'A little short' : 'Running on empty'; }
 function pCheck() {
-  const r = A().r;
-  const rd = E.readiness(r);
-  const scale = (k, labels) => `<div class="scale" data-k="${k}">${labels.map((l, i) => `<button data-v="${i + 1}" aria-pressed="${r[k] === i + 1}">${l}</button>`).join('')}</div>`;
-  shell(`<p class="eyebrow">Check-in</p><h2>How are you today?</h2>
-    <label class="field">Sleep last night: <span class="num" id="sl-v" style="font-size:24px">${r.sleep} h</span><input type="range" id="sl" min="4" max="11" step="0.5" value="${r.sleep}"></label>
-    <div class="field">Muscle soreness ${scale('soreness', ['None', 'A little', 'Sore', 'Very sore'].concat([]).slice(0, 4))}</div>
-    <div class="field">Energy ${scale('energy', ['Flat', 'Okay', 'Good', 'Great'])}</div>
-    <div class="field">Any pain (sharp, or in a joint)? <div class="chips" id="painc">${[['wrists', 'Wrists'], ['shoulders', 'Shoulders'], ['knees', 'Knees'], ['back', 'Lower back']].map(([k, l]) => `<button class="chip" data-a="${k}" aria-pressed="${!!r.areas[k]}">${l}</button>`).join('')}</div></div>
-    <div class="dec"><b>${rd.level === 'good' ? 'Ready' : rd.level === 'moderate' ? 'Moderate' : 'Take it easier'}</b><span class="small">${esc(rd.msg)}</span></div>
-    <div class="modes">${[['full', 'Full'], ['time', 'Short on time'], ['recovery', 'Recovery-aware']].map(([m, l]) => `<button class="mode" data-mode="${m}" aria-pressed="${A().mode === m}"><b>${l}${rd.level === 'low' && m === 'recovery' ? ' · suggested' : ''}</b></button>`).join('')}</div>
-    ${A().mode === 'time' ? `<div class="chips">${[20, 30, 40].map(m => `<button class="chip" data-min="${m}" aria-pressed="${A().minutes === m}">${m} min</button>`).join('')}</div>` : ''}`,
+  const a = A(), r = a.r;
+  const ticks = []; for (let h = 4; h <= 11; h += 0.5) ticks.push(h);
+  const meter = (k, labels, kind) => `<div class="ck-row ck-${kind}"><div class="ck-rh"><span>${kind === 'sore' ? 'Muscle soreness' : 'Energy'}</span><b class="ck-val" id="ck-${k}-v"></b></div>
+      <div class="ck-meter" role="radiogroup" aria-label="${kind === 'sore' ? 'Muscle soreness' : 'Energy'}" data-k="${k}">${labels.map((l, i) => `<button role="radio" data-v="${i + 1}" aria-label="${l}"><i></i><span>${l}</span></button>`).join('')}</div></div>`;
+  const body = `<svg class="ck-body" viewBox="0 0 120 200" aria-hidden="true">
+      <g class="ck-limb"><path d="M40 50 L29 86 L22 118"/><path d="M80 50 L91 86 L98 118"/><path d="M51 108 L47 150 L45 188"/><path d="M69 108 L73 150 L75 188"/></g>
+      <path class="ck-torso" d="M39 44 Q60 38 81 44 L77 104 Q60 112 43 104 Z"/><circle class="ck-head" cx="60" cy="20" r="12"/>
+      ${CK_PAIN.map(([k, , pts]) => pts.map(([x, y]) => `<g class="ck-spot" data-a="${k}"><circle class="ck-pulse" cx="${x}" cy="${y}" r="12"/><circle class="ck-dot" cx="${x}" cy="${y}" r="5"/></g>`).join('')).join('')}
+    </svg>`;
+  shell(`<p class="eyebrow">Check-in</p><h2 class="ck-h">How's the body today?</h2>
+    <section class="ck-gauge" id="ck-g" aria-live="polite">
+      <svg viewBox="0 0 100 100" class="ck-ring" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="42"/><circle class="fg" id="ck-arc" cx="50" cy="50" r="42" pathLength="100"/></svg>
+      <div class="ck-gt"><b id="ck-word"></b><span id="ck-plan"></span></div>
+      <p class="ck-msg" id="ck-msg"></p>
+    </section>
+    <div class="ck-row ck-sleep"><div class="ck-rh"><span>Sleep last night</span><b class="ck-val"><span id="ck-sl-v"></span><small id="ck-sl-h"></small></b></div>
+      <div class="ck-dial"><div class="ck-ticks">${ticks.map(h => `<i data-h="${h}" class="${h % 1 ? 'half' : ''}"></i>`).join('')}</div>
+        <input type="range" id="sl" min="4" max="11" step="0.5" value="${r.sleep}" aria-label="Hours of sleep"></div>
+      <div class="ck-scale"><span>4 h</span><span>8 h</span><span>11 h</span></div></div>
+    ${meter('soreness', CK_SORE, 'sore')}
+    ${meter('energy', CK_ENERGY, 'energy')}
+    <div class="ck-row ck-pain"><div class="ck-figure" id="painc" role="group" aria-label="Where it hurts">${body}</div>
+      <div class="ck-ptext"><span>Anything hurting?</span><p class="small">Tap where. Sharp pain, or in a joint.</p>
+        <div class="ck-areas">${CK_PAIN.map(([k, l]) => `<button class="ck-area" data-a="${k}" aria-pressed="false">${l}</button>`).join('')}</div></div></div>
+    <div class="ck-modes" role="radiogroup" aria-label="Session">${[['full', 'Full', 'Everything planned'], ['time', 'Short on time', 'The essentials'], ['recovery', 'Recovery-aware', 'Lighter, joint-friendly']].map(([m, l, d]) => `<button class="ck-mode" role="radio" data-mode="${m}"><b>${l}</b><span>${d}</span><em>Suggested</em></button>`).join('')}</div>
+    <div class="ck-mins" id="ck-mins">${[20, 30, 40].map(m => `<button class="chip" data-min="${m}">${m} min</button>`).join('')}</div>`,
     `<button class="btn pri wide" id="go" style="min-height:56px">Start warm-up</button>`);
-  $('#sl').oninput = e => { r.sleep = +e.target.value; $('#sl-v').textContent = r.sleep + ' h'; };
-  $('#sl').onchange = () => { save(); pCheck(); };
-  player.querySelectorAll('.scale').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b) return; r[g.dataset.k] = +b.dataset.v; save(); pCheck(); });
-  $('#painc').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; r.areas[b.dataset.a] = !r.areas[b.dataset.a]; r.pain = Object.values(r.areas).some(Boolean); if (r.pain) A().mode = 'recovery'; save(); pCheck(); };
-  player.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { A().mode = b.dataset.mode; save(); pCheck(); });
-  player.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { A().minutes = +b.dataset.min; save(); pCheck(); });
+  const paint = () => {
+    const rd = E.readiness(r), [word, tone] = ckVerdict(r, rd);
+    const g = $('#ck-g'); g.dataset.tone = tone;
+    $('#ck-arc').style.strokeDashoffset = 100 - Math.max(6, r.pain ? 12 : (rd.score + 2) / 8 * 100);
+    $('#ck-word').textContent = word;
+    $('#ck-plan').textContent = a.mode === 'recovery' ? 'Recovery-aware session' : a.mode === 'time' ? `${a.minutes || 30}-minute session` : 'Full session';
+    $('#ck-msg').textContent = rd.msg;
+    $('#ck-sl-v').textContent = `${r.sleep} h`; $('#ck-sl-h').textContent = ckSleepHint(r.sleep);
+    player.querySelectorAll('.ck-ticks i').forEach(t => t.classList.toggle('on', +t.dataset.h <= r.sleep));
+    for (const [k, labels] of [['soreness', CK_SORE], ['energy', CK_ENERGY]]) {
+      $(`#ck-${k}-v`).textContent = labels[r[k] - 1] || '';
+      player.querySelectorAll(`.ck-meter[data-k=${k}] button`).forEach(b => { b.classList.toggle('on', +b.dataset.v <= r[k]); b.setAttribute('aria-checked', +b.dataset.v === r[k]); });
+    }
+    player.querySelectorAll('[data-a]').forEach(el => { const on = !!r.areas[el.dataset.a]; el.classList.toggle('on', on); if (el.tagName === 'BUTTON') el.setAttribute('aria-pressed', on); });
+    $('.ck-pain').classList.toggle('hurt', !!r.pain);
+    player.querySelectorAll('.ck-mode').forEach(b => { b.setAttribute('aria-checked', a.mode === b.dataset.mode); b.classList.toggle('sug', b.dataset.mode === 'recovery' && rd.level === 'low'); });
+    $('#ck-mins').hidden = a.mode !== 'time';
+    player.querySelectorAll('[data-min]').forEach(b => b.setAttribute('aria-pressed', (a.minutes || 30) === +b.dataset.min));
+  };
+  paint();
+  $('#sl').oninput = e => { r.sleep = +e.target.value; paint(); };
+  $('#sl').onchange = () => save();
+  player.querySelectorAll('.ck-meter').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b) return; r[g.dataset.k] = +b.dataset.v; save(); paint(); });
+  const togglePain = k => { r.areas[k] = !r.areas[k]; r.pain = Object.values(r.areas).some(Boolean); if (r.pain) a.mode = 'recovery'; save(); paint(); };
+  player.querySelectorAll('.ck-spot, .ck-area').forEach(el => el.onclick = () => togglePain(el.dataset.a));
+  player.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { a.mode = b.dataset.mode; if (a.mode === 'time' && !a.minutes) a.minutes = 30; save(); paint(); });
+  player.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { a.minutes = +b.dataset.min; save(); paint(); });
   $('#go').onclick = () => {
     voice.unlock();
     const a = A();

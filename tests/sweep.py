@@ -80,7 +80,7 @@ async def main():
                             seen.add('pause'); await pg.click('#pl-x'); await pg.wait_for_timeout(300); await shot('player-pause'); await pg.click('#q-res'); await pg.wait_for_timeout(300)
                     if ph in ('none', 'sum') and step > 2: break
                     # answer anything that has to be answered before the main button works (effort/form ratings)
-                    await pg.evaluate("document.querySelectorAll('#player .scale').forEach(g => { const b = g.querySelectorAll('button'); if (b.length && !g.querySelector('.on, [aria-pressed=true]')) b[Math.min(3, b.length - 1)].click(); })")
+                    await pg.evaluate("document.querySelectorAll('#player .ck-meter').forEach(g => { const b = g.querySelectorAll('button'); if (b.length && !g.querySelector('.on, [aria-pressed=true]')) b[Math.min(3, b.length - 1)].click(); })")
                     await pg.wait_for_timeout(100)
                     btn = await pg.query_selector('#player .btn.pri:visible:not([disabled])')
                     if not btn: break
