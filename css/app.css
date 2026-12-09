@@ -873,6 +873,7 @@ h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
 @media (prefers-reduced-motion:reduce){.demo .pose.two{animation:none}}
 .session-art{background:transparent}
 .session-art .demo img{filter:drop-shadow(0 10px 24px #0007)}
+.session-art .demo.cf img{filter:none}   /* the 3D figures carry their own shading; a dark shadow on the navy card reads as a smudge */
 .pl .demo img{filter:drop-shadow(0 8px 18px #0006)}
 .demo img{object-fit:contain;padding:5%}
 .pcard .demo img,.tile .demo img{padding:6% 6% 2%}
@@ -883,10 +884,10 @@ h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
 .tgrid .rankchip{margin:0}
 @media(min-width:1000px){.tgrid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}}
 @media(max-width:999px){
-  .session-art{aspect-ratio:auto;height:clamp(214px,59vw,270px)}
+  .session-art{aspect-ratio:auto;height:clamp(300px,88vw,390px)}
   .session h2{font-size:clamp(40px,11vw,52px)}
   .pagehead{margin-bottom:16px}
-  .session-art .demo img{padding:46px 8px 10px}
+  .session-art .demo img{padding:38px 0 0}
   .art-cap{top:14px;bottom:auto;left:14px}
   .pagehead h1{font-size:clamp(38px,10.4vw,48px)}
   .pagehead .lede{font-size:16px;margin-top:6px}

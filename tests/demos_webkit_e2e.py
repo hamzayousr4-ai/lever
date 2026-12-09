@@ -8,6 +8,7 @@ import asyncio, sys
 from playwright.async_api import async_playwright
 URL = 'http://localhost:8791/'
 ONE = """() => [...document.querySelectorAll('.demo')].filter(d => { const r = d.getBoundingClientRect(); return d.offsetParent && r.width > 20 && r.bottom > 0 && r.top < innerHeight; })
+  .filter(d => [...d.querySelectorAll('.pose img')].every(i => i.complete))   // a picture still downloading is loading, not blank
   .map(d => [...d.querySelectorAll('img')].filter(i => i.complete && i.naturalWidth && +getComputedStyle(i).opacity > 0.5 && getComputedStyle(i).visibility === 'visible').length)"""
 problems = []
 

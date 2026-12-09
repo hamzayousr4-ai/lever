@@ -27,6 +27,16 @@ for (const c of new Map(Object.values(CFOS).map(c => [c.id, c])).values()) {
   }
   assert.ok(!fs.existsSync(`${root}assets/cfos/${c.id}/clip.mp4`), `${c.id}: the old opaque clip is gone`);
 }
+// tempo clips: same frames, retimed, with the pause held on one frame
+const { TEMPO_CLIPS } = await import('../js/cfos-tempo.js');
+assert.ok(TEMPO_CLIPS.has('push-up 3-1-1'), 'tempo push-up has its paused clip');
+for (const k of TEMPO_CLIPS) {
+  const [id, t] = k.split(' '), b = fs.readFileSync(`${root}assets/cfos/${id}/clip-${t}.webp`), d = [];
+  for (let i = 12; i < b.length; ) { const n = b.readUInt32LE(i + 4); if (b.toString('ascii', i, i + 4) === 'ANMF') d.push(b[i + 20] | b[i + 21] << 8 | b[i + 22] << 16); i += 8 + n + (n & 1); }
+  const [, hold] = t.split('-').map(Number);
+  if (hold) assert.ok(Math.max(...d) >= hold * 1000, `${k}: the bottom is held for the pause`);
+  assert.equal(d.length, 40, `${k}: every frame kept`);
+}
 const license = fs.readFileSync(`${root}assets/cfos/LICENSE.md`, 'utf8'); assert.match(license, /CC BY-SA 4\.0/);
 const app = fs.readFileSync(`${root}js/app.js`, 'utf8'); assert.match(app, /CrossFitOS/, 'credited in the app');
 console.log(`CROSSFITOS TESTS PASSED (${Object.keys(CFOS).length} pictures, ${Object.values(EX).filter(e => CFOS[e.img]).length} of ${Object.keys(EX).length} exercises)`);

@@ -3,6 +3,7 @@ import { NOTES } from './biomech.js';
 import { EX, PATHS, COOLDOWN, mobilityFor, ladderFor, alternatives, imgSrc } from './exercises.js';
 import { REPDB } from './repdb-data.js';
 import { CFOS } from './cfos-map.js';
+import { TEMPO_CLIPS } from './cfos-tempo.js';
 import { initDemoVideos } from './demo-video.js';
 import { createVoiceControl } from './voicectl.js';
 import * as E from './engine.js';
@@ -122,8 +123,10 @@ function demo(imgOrEx, opts = {}) {
   // start and peak sit in one .pose wrapper whose single animation decides which shows, so the two can never drift apart
   const pose = (a, b) => `<span class="pose${b ? ' two' : ''}"><img class="st" src="${a}" alt="${alt}" decoding="async">${b ? `<img class="pk" src="${b}" alt="" decoding="async">` : ''}</span>`;
   if (cf) {
-    const b = `assets/cfos/${cf.id}/`;
-    return `<div class="demo cf"${cf.clip ? ` data-clip="${b}clip.webp"` : ''} style="--cyc:${cyc}s">${pose(b + 'start.webp', cf.peak && b + 'peak.webp')}${tag}</div>`;
+    const b = `assets/cfos/${cf.id}/`, t = EX[imgOrEx]?.tempo;
+    // a tempo exercise plays its clip retimed to the tempo: slow lowering, the pause held at the bottom
+    const clip = t && TEMPO_CLIPS.has(cf.id + ' ' + t) ? `clip-${t}.webp` : 'clip.webp';
+    return `<div class="demo cf"${cf.clip ? ` data-clip="${b}${clip}"` : ''} style="--cyc:${cyc}s">${pose(b + 'start.webp', cf.peak && b + 'peak.webp')}${tag}</div>`;
   }
   const frames = REPDB[img]?.frames || ['main'];
   return `<div class="demo" style="--cyc:${cyc}s">${pose(imgSrc(img, frames.includes('start') ? 'start' : 'main'), frames.includes('peak') && imgSrc(img, 'peak'))}${tag}</div>`;
