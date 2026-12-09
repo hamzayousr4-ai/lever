@@ -1250,3 +1250,17 @@ html.rp-open{overflow:hidden}
 .ck-mins .chip{background:#111d2e;border-color:#1d2b3f;color:#e8eef6}
 .ck-mins .chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 @media(max-width:380px){.ck-modes{grid-template-columns:1fr}.ck-mode{min-height:0}.ck-pain{grid-template-columns:90px 1fr}.ck-body{width:90px}}
+/* the 3D figure in the pain card: a tall little stage with tap targets on its joints */
+.ck-figure{position:relative}
+.ck-figure.gl .ck-body{display:none}
+.ck-3d{display:block;width:130px;height:210px;border-radius:14px}
+.ck-figure.gl{width:130px}
+.ck-pain:has(.ck-figure.gl){grid-template-columns:130px 1fr}
+.ck-hot{position:absolute;inset:0;pointer-events:none}
+.ck-tap{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:1.5px solid #ffffff55;background:#ffffff14;pointer-events:auto;padding:0;
+  box-shadow:0 0 0 0 transparent;transition:background .2s,border-color .2s}
+.ck-tap::after{content:'';position:absolute;inset:9px;border-radius:50%;background:#ffffffcc}
+.ck-tap.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 30%,transparent);animation:cktap 1.6s ease-out infinite}
+.ck-tap.on::after{background:var(--acc)}
+@keyframes cktap{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 60%,transparent)}100%{box-shadow:0 0 0 12px transparent}}
+@media (prefers-reduced-motion:reduce){.ck-tap.on{animation:none}}

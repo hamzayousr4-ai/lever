@@ -581,8 +581,9 @@ function ckVerdict(r, rd) {
   return rd.level === 'good' ? ['Ready', 'good'] : rd.level === 'moderate' ? ['Steady', 'mid'] : ['Go easier', 'low'];
 }
 function ckSleepHint(h) { return h >= 9 ? 'Fully charged' : h >= 8 ? 'Enough to recover' : h >= 7 ? 'A little short' : 'Running on empty'; }
+let figPain = null;
 function pCheck() {
-  const a = A(), r = a.r;
+  const a = A(), r = a.r; figPain = null;
   const ticks = []; for (let h = 4; h <= 11; h += 0.5) ticks.push(h);
   const meter = (k, labels, kind) => `<div class="ck-row ck-${kind}"><div class="ck-rh"><span>${kind === 'sore' ? 'Muscle soreness' : 'Energy'}</span><b class="ck-val" id="ck-${k}-v"></b></div>
       <div class="ck-meter" role="radiogroup" aria-label="${kind === 'sore' ? 'Muscle soreness' : 'Energy'}" data-k="${k}">${labels.map((l, i) => `<button role="radio" data-v="${i + 1}" aria-label="${l}"><i></i><span>${l}</span></button>`).join('')}</div></div>`;
@@ -603,15 +604,16 @@ function pCheck() {
       <div class="ck-scale"><span>4 h</span><span>8 h</span><span>11 h</span></div></div>
     ${meter('soreness', CK_SORE, 'sore')}
     ${meter('energy', CK_ENERGY, 'energy')}
-    <div class="ck-row ck-pain"><div class="ck-figure" id="painc" role="group" aria-label="Where it hurts">${body}</div>
+    <div class="ck-row ck-pain"><div class="ck-figure" id="painc" role="group" aria-label="Where it hurts">${body}<canvas class="ck-3d" hidden></canvas><div class="ck-hot"></div></div>
       <div class="ck-ptext"><span>Anything hurting?</span><p class="small">Tap where. Sharp pain, or in a joint.</p>
         <div class="ck-areas">${CK_PAIN.map(([k, l]) => `<button class="ck-area" data-a="${k}" aria-pressed="false">${l}</button>`).join('')}</div></div></div>
     <div class="ck-modes" role="radiogroup" aria-label="Session">${[['full', 'Full', 'Everything planned'], ['time', 'Short on time', 'The essentials'], ['recovery', 'Recovery-aware', 'Lighter, joint-friendly']].map(([m, l, d]) => `<button class="ck-mode" role="radio" data-mode="${m}"><b>${l}</b><span>${d}</span><em>Suggested</em></button>`).join('')}</div>
     <div class="ck-mins" id="ck-mins">${[20, 30, 40].map(m => `<button class="chip" data-min="${m}">${m} min</button>`).join('')}</div>`,
     `<button class="btn pri wide" id="go" style="min-height:56px">Start warm-up</button>`);
   const paint = () => {
+    const g = $('#ck-g'); if (!g) return;   // the check-in has been left
     const rd = E.readiness(r), [word, tone] = ckVerdict(r, rd);
-    const g = $('#ck-g'); g.dataset.tone = tone;
+    g.dataset.tone = tone;
     $('#ck-arc').style.strokeDashoffset = 100 - Math.max(6, r.pain ? 12 : (rd.score + 2) / 8 * 100);
     $('#ck-word').textContent = word;
     $('#ck-plan').textContent = a.mode === 'recovery' ? 'Recovery-aware session' : a.mode === 'time' ? `${a.minutes || 30}-minute session` : 'Full session';
@@ -623,7 +625,7 @@ function pCheck() {
       player.querySelectorAll(`.ck-meter[data-k=${k}] button`).forEach(b => { b.classList.toggle('on', +b.dataset.v <= r[k]); b.setAttribute('aria-checked', +b.dataset.v === r[k]); });
     }
     player.querySelectorAll('[data-a]').forEach(el => { const on = !!r.areas[el.dataset.a]; el.classList.toggle('on', on); if (el.tagName === 'BUTTON') el.setAttribute('aria-pressed', on); });
-    $('.ck-pain').classList.toggle('hurt', !!r.pain);
+    $('.ck-pain').classList.toggle('hurt', !!r.pain); figPain?.set(r.areas);
     player.querySelectorAll('.ck-mode').forEach(b => { b.setAttribute('aria-checked', a.mode === b.dataset.mode); b.classList.toggle('sug', b.dataset.mode === 'recovery' && rd.level === 'low'); });
     $('#ck-mins').hidden = a.mode !== 'time';
     player.querySelectorAll('[data-min]').forEach(b => b.setAttribute('aria-pressed', (a.minutes || 30) === +b.dataset.min));
@@ -634,6 +636,22 @@ function pCheck() {
   player.querySelectorAll('.ck-meter').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b) return; r[g.dataset.k] = +b.dataset.v; save(); paint(); });
   const togglePain = k => { r.areas[k] = !r.areas[k]; r.pain = Object.values(r.areas).some(Boolean); if (r.pain) a.mode = 'recovery'; save(); paint(); };
   player.querySelectorAll('.ck-spot, .ck-area').forEach(el => el.onclick = () => togglePain(el.dataset.a));
+  // the replay's 3D figure replaces the drawing when WebGL is there: tap targets sit on its joints, sore areas glow
+  const cv = player.querySelector('.ck-3d');
+  import('./warm3d.js').then(m => m.mountPainFigure(cv)).then(fig => {
+    if (!fig || !cv.isConnected) return;
+    cv.hidden = false; player.querySelector('.ck-figure').classList.add('gl');
+    const hot = player.querySelector('.ck-hot'), ro = new ResizeObserver(() => place()), place = () => {
+      if (!cv.isConnected) return ro.disconnect();
+      hot.innerHTML = '';
+      for (const [k, pts] of Object.entries(fig.spots())) for (const [x, y] of pts) {
+        const b = document.createElement('button'); b.className = 'ck-tap'; b.dataset.a = k; b.style.left = x + 'px'; b.style.top = y + 'px';
+        b.setAttribute('aria-label', CK_PAIN.find(p => p[0] === k)[1]); b.onclick = () => togglePain(k); hot.append(b);
+      }
+      paint();
+    };
+    figPain = fig; place(); requestAnimationFrame(place); ro.observe(cv);
+  }).catch(() => {});
   player.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { a.mode = b.dataset.mode; if (a.mode === 'time' && !a.minutes) a.minutes = 30; save(); paint(); });
   player.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { a.minutes = +b.dataset.min; save(); paint(); });
   $('#go').onclick = () => {

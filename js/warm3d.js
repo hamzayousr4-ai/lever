@@ -82,3 +82,47 @@ export async function mountWarmFigure(canvas, { onFail } = {}) {
     destroy,
   };
 }
+
+// The check-in's "anything hurting?" body: the same figure, standing still and breathing, seen from a fixed angle so
+// tap targets can sit on its joints. A flagged area glows warm on the body and pulses gently.
+const PAIN_BONES = { shoulders: [5, 6, 2], wrists: [7, 8, 9, 10], back: [0, 1], knees: [11, 12, 13, 14] };
+export async function mountPainFigure(canvas, { onFail } = {}) {
+  if (!webgl2Ok()) { onFail?.(); return null; }
+  let body; try { body = await loadBody(); } catch { onFail?.(); return null; }
+  if (!canvas.isConnected) return null;
+  let R; try { R = new ReplayRenderer(canvas, { body, scale: 0.9, maxScale: 1, reflections: true }); } catch { onFail?.(); return null; }
+  const rest = body.meta.joints, base = standingPose(rest), J = new Float32Array(base);
+  R.cool = 1; R.heatBones = new Float32Array(17); R.scan = -0.05;
+  const eye = [Math.sin(0.32) * 3.3, 1.1, Math.cos(0.32) * 3.3], tgt = [0, 0.92, 0];
+  R.setCamera(eye, tgt, 30);
+  const P = n => { const i = IDX[n]; return [base[i * 3], base[i * 3 + 1], base[i * 3 + 2]]; };
+  const mid = (a, b, t) => a.map((x, k) => x + (b[k] - x) * t);
+  const SPOTS = { shoulders: [P('lsh'), P('rsh')], wrists: [P('lwr'), P('rwr')], back: [mid(P('pelvis'), P('neck'), 0.22)], knees: [P('lknee'), P('rknee')] };
+  const st = { alive: true, areas: {}, prev: 0 };
+  const t0 = performance.now(); let last = 0, raf = 0;
+  const breathers = ['head', 'neck', 'lsh', 'rsh', 'lel', 'rel', 'lwr', 'rwr', 'lhand', 'rhand', 'nose'].map(n => IDX[n]);
+  function frame(now) {
+    if (!st.alive) return;
+    if (!canvas.isConnected) return destroy();
+    raf = requestAnimationFrame(frame);
+    if (st.prev) R.adapt(now - st.prev); st.prev = now;
+    if (now - last < 32) return; last = now;
+    const t = (now - t0) / 1000;
+    if (R.scan !== 9) { R.scan = -0.05 + t * 1.8; if (R.scan > 2.2) R.scan = 9; }
+    const br = 0.5 + 0.5 * Math.sin(t * 2 * Math.PI / 4.8);
+    J.set(base); for (const k of breathers) J[k * 3 + 1] += br * 0.008;
+    R.setPose(J, 1);
+    const pulse = 0.75 + 0.25 * Math.sin(t * 3.4);
+    R.heatBones.fill(0);
+    for (const [a, bones] of Object.entries(PAIN_BONES)) if (st.areas[a]) for (const b of bones) R.heatBones[b] = Math.max(R.heatBones[b], (b === 2 ? 0.45 : 1.05) * pulse);
+    R.render(t);
+  }
+  raf = requestAnimationFrame(frame);
+  function destroy() { if (!st.alive) return; st.alive = false; cancelAnimationFrame(raf); R.destroy(); }
+  return {
+    set(areas) { st.areas = { ...areas }; },
+    // where each area's tap targets go, in CSS pixels on the canvas
+    spots() { R.resize?.(); return Object.fromEntries(Object.entries(SPOTS).map(([k, ps]) => [k, ps.map(p => R.project(p)).filter(Boolean)])); },
+    destroy,
+  };
+}

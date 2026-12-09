@@ -64,7 +64,7 @@ async def main():
         # week 2: recovery mode with pain
         await pg.evaluate('window.__lever.setDayOffset(7)')
         await pg.click('[data-mode="recovery"]'); await pg.screenshot(path=f'{shots}/07-train-recovery.png', full_page=True)
-        await pg.click('#start'); await pg.click('#painc [data-a="wrists"]')
+        await pg.click('#start'); await pg.click('.ck-area[data-a="wrists"]')
         await pg.screenshot(path=f'{shots}/08-checkin-pain.png')
         await run_session(pg, shots, 's3')
         # week 4: time mode
