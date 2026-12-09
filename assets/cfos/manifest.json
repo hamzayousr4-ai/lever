@@ -1,0 +1,1221 @@
+{
+ "archer-push-ups": {
+  "name": "Archer Push Ups",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/archer-push-ups",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "bear-crawl": {
+  "name": "Bear Crawl",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/bear-crawl",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "bear-plank-hold": {
+  "name": "Bear Plank Hold",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/bear-plank-hold",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "bird-dog": {
+  "name": "Bird-Dog",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/bird-dog",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "bird-dog-hold": {
+  "name": "Bird Dog Hold",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/bird-dog-hold",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "boat-pose": {
+  "name": "Boat Pose",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/boat-pose",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "bodyweight-good-morning": {
+  "name": "Bodyweight Good Morning",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/bodyweight-good-morning",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "bodyweight-reverse-lunge": {
+  "name": "Bodyweight Reverse Lunge",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/bodyweight-reverse-lunge",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "bodyweight-squat": {
+  "name": "Bodyweight Squat",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/bodyweight-squat",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "cat-cow": {
+  "name": "Cat-Cow",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/cat-cow",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "childs-pose": {
+  "name": "Child's Pose",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/childs-pose",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "close-grip-push-ups": {
+  "name": "Close Grip Push Ups",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/close-grip-push-ups",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "cossack-squat": {
+  "name": "Cossack Squat",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/cossack-squat",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "dead-bug": {
+  "name": "Dead Bug",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/dead-bug",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "decline-push-up": {
+  "name": "Decline Push-Up",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/decline-push-up",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "deep-squat-hold": {
+  "name": "Deep Squat Hold",
+  "motion": "still",
+  "aspect": 0.875,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/deep-squat-hold",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "diamond-push-ups": {
+  "name": "Diamond Push Ups",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/diamond-push-ups",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "dolphin-pose": {
+  "name": "Dolphin Pose",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/dolphin-pose",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "doorway-chest-stretch": {
+  "name": "Doorway Chest Stretch",
+  "motion": "still",
+  "aspect": 0.875,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/doorway-chest-stretch",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "downward-dog-to-plank": {
+  "name": "Downward Dog to Plank",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/downward-dog-to-plank",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "glute-bridge": {
+  "name": "Glute Bridge",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/glute-bridge",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "high-knees": {
+  "name": "High Knees",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "f3",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/high-knees",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "hollow-body-hold": {
+  "name": "Hollow Body Hold",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/hollow-body-hold",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "inchworm": {
+  "name": "Inchworm",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "f3",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/inchworm",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "incline-push-ups": {
+  "name": "Incline Push-Up",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/incline-push-ups",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "jump-squat": {
+  "name": "Jump Squat",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/jump-squat",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "jumping-jacks": {
+  "name": "Jumping Jacks",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/jumping-jacks",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "kneeling-hip-flexor-stretch": {
+  "name": "Kneeling Hip Flexor Stretch",
+  "motion": "still",
+  "aspect": 0.875,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/kneeling-hip-flexor-stretch",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "kneeling-wrist-stretch": {
+  "name": "Kneeling Wrist Stretch",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/kneeling-wrist-stretch",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "leg-swing-front-to-back": {
+  "name": "Front-to-Back Leg Swing",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "f3",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/leg-swing-front-to-back",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "locust-pose": {
+  "name": "Locust Pose",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/locust-pose",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "low-lunge-to-half-split": {
+  "name": "Low Lunge to Half Split",
+  "motion": "rep",
+  "aspect": 1.286,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/low-lunge-to-half-split",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "lying-leg-raise": {
+  "name": "Lying Leg Raise",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/lying-leg-raise",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "mountain-climbers": {
+  "name": "Mountain Climbers",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "f3",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/mountain-climbers",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "pigeon-stretch": {
+  "name": "Pigeon Stretch",
+  "motion": "still",
+  "aspect": 1.286,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/pigeon-stretch",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "pike-push-ups": {
+  "name": "Pike Push Ups",
+  "motion": "rep",
+  "aspect": 1.286,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/pike-push-ups",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "pistol-squat": {
+  "name": "Pistol Squat",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/pistol-squat",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "plyo-lunge": {
+  "name": "Plyo Lunge",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "f3",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/plyo-lunge",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "plyo-push-up": {
+  "name": "Plyo Push-Up",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "f3",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/plyo-push-up",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "pseudo-planche-push-ups": {
+  "name": "Pseudo Planche Push Ups",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/pseudo-planche-push-ups",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "push-up": {
+  "name": "Push-Up",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/push-up",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "reverse-plank": {
+  "name": "Reverse Plank",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/reverse-plank",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "reverse-tabletop-hold": {
+  "name": "Reverse Tabletop Hold",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/reverse-tabletop-hold",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "single-leg-glute-bridge": {
+  "name": "Single Leg Glute Bridge",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/single-leg-glute-bridge",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "single-leg-glute-bridge-hold": {
+  "name": "Single-Leg Glute Bridge Hold",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/single-leg-glute-bridge-hold",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "single-leg-rdl-hold": {
+  "name": "Single Leg RDL Hold",
+  "motion": "still",
+  "aspect": 0.875,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/single-leg-rdl-hold",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "spiderman-push-up": {
+  "name": "Spiderman Push-Up",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "f3",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/spiderman-push-up",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "split-squat": {
+  "name": "Split Squat",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/split-squat",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "standing-quad-stretch": {
+  "name": "Standing Quad Stretch",
+  "motion": "still",
+  "aspect": 0.875,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/standing-quad-stretch",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "superman": {
+  "name": "Superman",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/superman",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "thoracic-bridge": {
+  "name": "Thoracic Bridge",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/thoracic-bridge",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "thread-the-needle": {
+  "name": "Thread the Needle",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/thread-the-needle",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "v-sit": {
+  "name": "V-Sit",
+  "motion": "still",
+  "aspect": 1.5,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/v-sit",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "v-ups": {
+  "name": "V Ups",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/v-ups",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "wall-sit": {
+  "name": "Wall Sit",
+  "motion": "still",
+  "aspect": 0.875,
+  "frames": [
+   "left",
+   "start",
+   "right"
+  ],
+  "page": "https://crossfitos.com/exercises/wall-sit",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start"
+  ]
+ },
+ "wide-grip-push-ups": {
+  "name": "Wide Grip Push Ups",
+  "motion": "rep",
+  "aspect": 1.5,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/wide-grip-push-ups",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ },
+ "bulgarian-split-squat": {
+  "name": "Bulgarian Split Squat",
+  "motion": "rep",
+  "aspect": 0.875,
+  "frames": [
+   "start",
+   "f1",
+   "f2",
+   "peak"
+  ],
+  "page": "https://crossfitos.com/exercises/bulgarian-split-squat",
+  "attribution": "3D exercise animation by CrossFitOS (crossfitos.com), CC BY-SA 4.0. 3D anatomy: Z-Anatomy (CC BY-SA 4.0), based on BodyParts3D (CC BY 4.0); body: MakeHuman (CC0).",
+  "clip": {
+   "fps": 15,
+   "frames": 40,
+   "dur": 2.67
+  },
+  "show": [
+   "start",
+   "peak"
+  ]
+ }
+}

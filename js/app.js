@@ -2,6 +2,8 @@ import { VARIANTS } from './repcount.js';
 import { NOTES } from './biomech.js';
 import { EX, PATHS, COOLDOWN, mobilityFor, ladderFor, alternatives, imgSrc } from './exercises.js';
 import { REPDB } from './repdb-data.js';
+import { CFOS } from './cfos-map.js';
+import { initDemoVideos } from './demo-video.js';
 import * as E from './engine.js';
 import * as store from './store.js';
 import * as voice from './voice.js';
@@ -109,8 +111,16 @@ function weekCard({ fresh = [], readOnly = false, st = H.streak(S), ch = H.chall
   </section>`;
 }
 
+// An exercise demonstration: the CrossFitOS 3D animation where one matches the movement (its clip plays in viewers
+// big enough to watch, see demo-video.js; small ones flip between the start and peak frames), otherwise the RepDB
+// illustration.
 function demo(imgOrEx, opts = {}) {
   const img = EX[imgOrEx] ? EX[imgOrEx].img : imgOrEx;
+  const cf = CFOS[img], alt = esc(opts.alt || (EX[imgOrEx]?.name || img) + ' demonstration'), tag = opts.tag ? `<span class="tag">${esc(opts.tag)}</span>` : '';
+  if (cf) {
+    const b = `assets/cfos/${cf.id}/`, pk = cf.peak ? `<img class="pk" src="${b}peak.webp" alt="" decoding="async">` : '';
+    return `<div class="demo cf"${cf.clip ? ` data-clip="${b}clip.mp4"` : ''} style="--cyc:${EX[imgOrEx]?.tempo ? 4.6 : 3.2}s"><img${pk ? ' class="st"' : ''} src="${b}start.webp" alt="${alt}" loading="lazy" decoding="async">${pk}${tag}</div>`;
+  }
   const frames = REPDB[img]?.frames || ['main'];
   const tempo = EX[imgOrEx]?.tempo;
   const cyc = tempo ? 4.6 : 3.2;
@@ -125,6 +135,7 @@ async function boot() {
   if (S && !S.v) S = null;
   if (S) E.migrate(S);
   voice.init();
+  initDemoVideos();
   if (S) voice.configure(S.settings);
   else voice.loadPack('coach').catch(() => {}); // setup and the placement test speak in the Lever voice too
   route();
@@ -879,7 +890,7 @@ function viewExplore(sub = exSub) {
       <p class="small mut" style="margin:10px 0 14px">${list.length} shown</p>
       <div class="grid">${(lad ? [...list].sort((a, b) => (lad.indexOf(a.id) + 1 || 99) - (lad.indexOf(b.id) + 1 || 99)) : list).map(tile).join('') || '<p class="mut">No exercises match. Try fewer filters.</p>'}</div>`;
   }
-  app.innerHTML = `<div class="wrap wide">${html}<p class="credit">Illustrations and exercise data: <a href="https://repdb.co" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a>.</p></div>`;
+  app.innerHTML = `<div class="wrap wide">${html}<p class="credit">Illustrations and exercise data: <a href="https://repdb.co" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a>. 3D exercise animations by <a href="https://crossfitos.com/exercises" target="_blank" rel="noopener">CrossFitOS</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> (3D anatomy: Z-Anatomy, CC BY-SA 4.0, based on BodyParts3D, CC BY 4.0; body: MakeHuman, CC0).</p></div>`;
   const q = $('#q'); q.oninput = () => { ex.q = q.value; const pos = q.selectionStart; viewExplore(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
   $('#qx')?.addEventListener('click', () => { ex.q = ''; viewExplore(); $('#q').focus(); });
   $('#exback')?.addEventListener('click', () => { ex.q = ''; ex.lvl = 'all'; });
@@ -918,7 +929,7 @@ function openExercise(id) {
         <div class="ladder">${lad.map((l, k) => `<button class="${l === cur ? 'cur' : ''} ${l === base && l !== cur ? 'base' : ''} ${l === id ? 'this' : ''}" data-alt="${l}"><span class="num">${k + 1}</span><span class="grow">${esc(EX[l].name)}</span>${l === cur ? '<em>You</em>' : l === base ? '<em>Start</em>' : ''}</button>`).join('')}</div>` : ''}
       ${alts.length ? `<h3>Alternatives</h3>${alts.map(o => `<button class="altrow" data-alt="${o.id}">${demo(o.id)}<div><b>${esc(EX[o.id].name)}</b><span>${esc(o.why[0].toUpperCase() + o.why.slice(1))}</span></div></button>`).join('')}` : ''}
     </div></div>
-    <p class="credit">Illustration and steps: Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener">RepDB (repdb.co)</a>.</p>`);
+    <p class="credit">${CFOS[e.img] ? `3D animation: <a href="https://crossfitos.com/exercises/${CFOS[e.img].id}" target="_blank" rel="noopener">${esc(e.name)}</a> by <a href="https://crossfitos.com" target="_blank" rel="noopener">CrossFitOS</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Steps` : 'Illustration and steps'}: Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener">RepDB (repdb.co)</a>.</p>`);
   sheet.querySelectorAll('[data-alt]').forEach(r => r.onclick = () => openExercise(r.dataset.alt));
 }
 
@@ -1470,7 +1481,7 @@ function progScreen(k, { week, adj }) {
   }
   if (k === 'safety') return `<div class="callout" style="margin-top:0"><b>Training safely at ${p.age}</b><p>Strength training is safe and effective for teens when technique comes first and difficulty climbs gradually. Lever never prescribes sets to failure or max tests, spaces hard sessions with rest days, and swaps out anything that hurts.</p></div>
     <div class="callout quiet"><b>When to stop</b><p>Sharp pain, joint pain, or pain that lingers: stop, tell a parent, and see a physio or doctor. Use the "Something hurt" button after any set and Lever will swap that movement out.</p></div>
-    <p class="credit">Illustrations and exercise data: <a href="https://repdb.co" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a>, free tier, used in-app with attribution.</p>`;
+    <p class="credit">Illustrations and exercise data: <a href="https://repdb.co" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a>, free tier, used in-app with attribution. 3D exercise animations by <a href="https://crossfitos.com/exercises" target="_blank" rel="noopener">CrossFitOS</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> (3D anatomy: Z-Anatomy, CC BY-SA 4.0, based on BodyParts3D, CC BY 4.0; body: MakeHuman, CC0).</p>`;
   return '';
 }
 
