@@ -47,6 +47,7 @@ function loadVosk() {
 }
 
 export function createVoiceControl({ speaking, chime, stopSpeech, onState, handle, debug, audioSession }) {
+  const stats = { level: -120, prob: 0, gated: true, wakes: 0, rejected: 0, verified: 0, heard: '', blockedBySpeech: 0 };
   let state = 'off', detail = '', ctx = null, stream = null, src = null, tap = null, worker = null, rs = null, acc = [], accN = 0;
   let model = null, rec = null, ring = [], ringN = 0, listen = null, wanted = false, modelReady = false, verifying = null;
   const set = (s, d = '') => { state = s; detail = d; onState?.(s, d); };
@@ -57,10 +58,11 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
       const pcm = new Float32Array(HOP); let o = 0;
       while (o < HOP) { const a = acc[0], n = Math.min(a.length, HOP - o); pcm.set(a.subarray(0, n), o); o += n; if (n === a.length) acc.shift(); else acc[0] = a.subarray(n); }
       accN -= HOP;
-      if (state === 'dormant' && !speaking()) worker?.postMessage({ type: 'audio', pcm, debug }, [pcm.buffer]);
+      if (state === 'dormant') { if (speaking()) stats.blockedBySpeech++; else worker?.postMessage({ type: 'audio', pcm, debug }, [pcm.buffer]); }
     }
   }
   function onAudio(x) {
+    { let e = 0; for (let i = 0; i < x.length; i++) e += x[i] * x[i]; const db = 10 * Math.log10(e / x.length + 1e-12); stats.level = Math.max(db, stats.level - 1.5); }
     // keep the last ~0.8 s, so a command said straight after "Lever" isn't clipped
     ring.push(x); ringN += x.length; while (ringN - ring[0].length > ctx.sampleRate * 1.3) ringN -= ring.shift().length;
     if (verifying) { try { rec?.acceptWaveformFloat(x, ctx.sampleRate); } catch {} if (performance.now() > verifying.until) rejectWake(); return; }
@@ -117,7 +119,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
   function newRec() {
     try { rec?.remove(); } catch {}
     const me = rec = new model.KaldiRecognizer(ctx.sampleRate, JSON.stringify([...VOCAB, '[unk]']));
-    me.on('result', m => { if (me !== rec) return; const t = m.result?.text || ''; if (verifying) { if (saysLever(t)) confirmWake(t); else rejectWake(); return; } if (listen) heard(t); });
+    me.on('result', m => { if (me !== rec) return; const t = m.result?.text || ''; if (t) stats.heard = t; if (verifying) { if (saysLever(t)) confirmWake(t); else rejectWake(); return; } if (listen) heard(t); });
     me.on('partialresult', m => { if (me !== rec) return; const t = m.result?.partial || ''; if (verifying && saysLever(t)) return confirmWake(''); if (listen && t) listen.until = Math.max(listen.until, performance.now() + 1500); });
   }
   function onWake() {
@@ -127,13 +129,13 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
     for (const x of ring) { try { rec.acceptWaveformFloat(x, ctx.sampleRate); } catch {} }
   }
   function confirmWake(text) {
-    if (!verifying) return; verifying = null;
+    if (!verifying) return; verifying = null; stats.verified++;
     stopSpeech(); chime(true);
     listen = { text: '', until: performance.now() + 4500, hard: performance.now() + 8000, confirm: null, after: true };
     set('listening');
     if (text) heard(text);           // the whole command may already be in that result
   }
-  function rejectWake() { if (!verifying) return; verifying = null; reset(); }
+  function rejectWake() { if (!verifying) return; verifying = null; stats.rejected++; reset(); }
   const reset = () => { if (model) newRec(); };
 
   async function start() {
@@ -143,6 +145,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
     set('loading');
     let step = 'audio context';
     try {
+      audioSession?.(true);   // before the audio context exists: switching afterwards can leave it hearing silence on iOS
       ctx = ctx || new AudioContext(); workletLoaded = workletLoaded && ctxOf === ctx; ctxOf = ctx;
       if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
       step = 'microphone';
@@ -164,7 +167,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
       step = 'wake word';
       if (!worker) {
         worker = new Worker(new URL('./wake-worker.js', import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }) => { if (data.type === 'score' && data.triggered) onWake(); if (data.type === 'score') handle.debug?.(data); };
+        worker.onmessage = ({ data }) => { if (data.type === 'score') { stats.prob = data.prob || 0; stats.gated = !!data.gated; if (data.triggered) stats.wakes++; } if (data.type === 'score' && data.triggered) onWake(); if (data.type === 'score') handle.debug?.(data); };
         await new Promise((ok, no) => { const f = ({ data }) => { if (data.type === 'ready') { worker.removeEventListener('message', f); ok(); } else if (data.type === 'error') no(new Error(data.error)); }; worker.addEventListener('message', f); worker.addEventListener('error', ev => no(new Error(ev.message || 'the wake-word worker could not start')), { once: true }); setTimeout(() => no(new Error('the wake-word worker did not answer')), 15000); worker.postMessage({ type: 'load', url: new URL(WAKE_URL, location.href).href }); });
       } else worker.postMessage({ type: 'reset' });
       if (ctx.state !== 'running') { set('paused', 'Tap to start listening.'); return; }
@@ -193,7 +196,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
   const onVis = () => { if (!wanted) return; if (document.hidden) { if (stream) stop(true); } else if (state === 'paused') start(); };
   document.addEventListener('visibilitychange', onVis);
 
-  return { start, stop: () => stop(false), get state() { return state; }, get detail() { return detail; }, get on() { return wanted; }, _wake: onWake, _heard: t => heard(t) };
+  return { start, stop: () => stop(false), get state() { return state; }, get detail() { return detail; }, get on() { return wanted; }, get stats() { return { ...stats, state, speaking: speaking(), modelReady, sampleRate: ctx?.sampleRate || 0 }; }, _wake: onWake, _heard: t => heard(t) };
 }
 
 // Download and unpack everything voice control needs, ahead of the first workout, reporting progress:

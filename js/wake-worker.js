@@ -7,6 +7,6 @@ self.onmessage = async ({ data }) => {
     catch (e) { self.postMessage({ type: 'error', error: String(e) }); }
   } else if (data.type === 'audio' && det) {
     const r = det.push(data.pcm);
-    if (r.triggered || data.debug) self.postMessage({ type: 'score', ...r });
+    self.postMessage({ type: 'score', ...r });   // every 100 ms: the score drives the live voice test at #diag
   } else if (data.type === 'reset' && det) det.reset();
 };

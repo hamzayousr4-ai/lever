@@ -1542,7 +1542,11 @@ async function viewDiag() {
   const sideBlock = (sd, label) => !sd ? '' : `<p class="small">${label}<b>${sd.analysed} of ${sd.reps}</b> reps measured${sd.why ? ` (${esc(sd.why)})` : ''} · range ${v(sd.rom)}° (±${v(sd.romVar)}%) · lowering ${v(sd.lower)} s · lifting ${v(sd.lift)} s · left-right ${v(sd.lr)}° · source ${sd.src === 'seen' ? 'measured from the picture' : sd.src ? '3D estimate' : '–'}</p>
     ${sd.repsList?.length ? `<div class="dtab"><table><tr><th>#</th><th>range</th><th>from</th><th>down s</th><th>up s</th><th>L−R</th><th>line/lean</th><th>sway</th><th>in view</th></tr>${repRows(sd)}</table></div>` : ''}`;
   let vcErr = ''; try { vcErr = localStorage.getItem('lever.vc.err') || ''; } catch {}
-  app.innerHTML = `<div class="wrap diag"><p class="eyebrow">Diagnostics</p>${vcErr ? `<p class="small"><b>Last voice-control error:</b> ${esc(vcErr)}</p>` : ''}<h1>Camera coach</h1>
+  app.innerHTML = `<div class="wrap diag"><p class="eyebrow">Diagnostics</p>${vcErr ? `<p class="small"><b>Last voice-control error:</b> ${esc(vcErr)}</p>` : ''}<h1>Voice control test</h1>
+    <div class="panel stack" id="dg-vc"><p class="small">Tap Start, allow the microphone, then say “Lever” a few times at normal volume from where you train. Screenshot this while you do.</p>
+      <div class="row"><button class="btn sm pri" id="dg-vc-go">Start</button><button class="btn sm" id="dg-vc-stop">Stop</button></div>
+      <pre class="small" id="dg-vc-out" style="white-space:pre-wrap;margin:0"></pre></div>
+    <h1>Camera coach</h1>
     <div class="panel stack"><p class="small">Camera ${camOk() ? 'available' : 'not available'} in this browser. Numbers below are from this device's last ${sets.length} camera set${sets.length === 1 ? '' : 's'}; nothing here is sent anywhere.</p>
       <label class="small"><input type="checkbox" id="dg-dbg"${dbg ? ' checked' : ''}> Show live numbers on the camera screen</label>
       <div class="row"><button class="btn sm" id="dg-clear">Clear</button><a class="btn sm" href="#">Back to the app</a></div></div>
@@ -1552,6 +1556,22 @@ async function viewDiag() {
       ${d.sides.length > 1 ? sideBlock(d.sides[0], 'Left side: ') + sideBlock(d.sides[1], 'Right side: ') : sideBlock(d.sides[0], '')}
       <p class="small">Notes: ${d.notes.length ? d.notes.map((n, i) => `${i === 0 ? '<b>spoken</b> ' : ''}“${esc(NOTES[n.id] || n.id)}” (confidence ${n.conf})`).join(' · ') : 'none (no clear pattern, or too few measured reps)'}</p></div>`).join('')
       : '<div class="panel"><p class="small mut">No camera sets on this device yet. Count a set with the camera, then come back.</p></div>'}</div>`;
+  let dvc = null, dvcT = 0;
+  const bar = (v, lo, hi, n = 20) => { const k = Math.max(0, Math.min(n, Math.round((v - lo) / (hi - lo) * n))); return '█'.repeat(k) + '░'.repeat(n - k); };
+  const show = () => {
+    if (!document.getElementById('dg-vc-out')) { clearInterval(dvcT); dvc?.stop(); return; }
+    const st = dvc?.stats; if (!st) return;
+    $('#dg-vc-out').textContent = [`state: ${st.state}${dvc.detail ? ' (' + dvc.detail + ')' : ''}`, `mic level:  ${bar(st.level, -80, -10)} ${st.level.toFixed(0)} dB`,
+      `wake score: ${bar(st.prob, 0, 1)} ${st.prob.toFixed(2)} (fires at 0.40)${st.gated ? ' · quiet' : ''}`, `coach speaking: ${st.speaking ? 'YES (mic ignored)' : 'no'} · blocked ${st.blockedBySpeech}`,
+      `command recogniser ready: ${st.modelReady ? 'yes' : 'no'} · audio ${st.sampleRate} Hz`, `wakes ${st.wakes} · confirmed ${st.verified} · rejected by 2nd check ${st.rejected}`, `last heard: “${st.heard}”`].join('\n');
+  };
+  $('#dg-vc-go').onclick = () => {
+    voice.unlock();
+    dvc ||= createVoiceControl({ speaking: voice.speaking, chime: voice.chime, stopSpeech: () => voice.stop(), onState: show, audioSession: voice.setRecording,
+      handle: { say: () => {}, command: () => {} } });
+    dvc.start(); clearInterval(dvcT); dvcT = setInterval(show, 150);
+  };
+  $('#dg-vc-stop').onclick = () => { dvc?.stop(); clearInterval(dvcT); show(); };
   $('#dg-dbg').onchange = e => { try { localStorage.setItem('lever.debug', e.target.checked ? '1' : '0'); } catch {} };
   $('#dg-clear').onclick = () => { try { localStorage.removeItem('lever.diag'); } catch {} viewDiag(); };
 }

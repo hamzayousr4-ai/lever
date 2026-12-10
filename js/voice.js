@@ -72,9 +72,13 @@ let optional = new Set();
 export function setOptional(list) { optional = new Set(list.map(norm)); }
 // Is the coach talking right now? (voice control ignores the microphone while it is, so Lever never hears itself)
 let speakingUntil = 0, ttsBusy = 0, lastLine = '';
-export const speaking = () => Date.now() < speakingUntil || ttsBusy > 0 || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking);
+// is the coach talking? (voice control ignores the mic meanwhile). iOS can leave speechSynthesis.speaking stuck on,
+// and a device voice can fail to report its end, so those only count within 20 s of the last line starting
+let sayAt = 0;
+export const speaking = () => Date.now() < speakingUntil || (Date.now() - sayAt < 20000 && (ttsBusy > 0 || (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking)));
 export const last = () => lastLine;
 export async function say(text, force = false) {
+  sayAt = Date.now();
   if ((!settings.voice && !force) || !text) return;
   lastLine = text;
   if (pack && !covers(text)) {
