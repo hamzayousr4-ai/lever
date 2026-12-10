@@ -38,6 +38,41 @@ export const CAM_LINES = ['Get into position — counting starts when you move',
   'Camera permission was declined. Allow it in your browser settings to count reps.', 'Camera permission was declined. Allow it in your browser settings to prove this hold.',
   'The pose tracker could not load. Check your connection once, then it works offline.', 'Thanks. Sent to the coach.', "Couldn't send right now. Your number is still saved."];
 const ROT_BTN = '<button class="cam-rot" aria-label="Rotate picture" title="Rotate picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>';
+const ZOOM_BTN = '<button class="cam-zoom" hidden aria-label="Wide lens">1×</button>';
+// Back camera 0.5× (ultra-wide). iPhone Safari lists each back lens as its own camera ("Back Ultra Wide Camera");
+// Android may instead offer a zoom below 1. Front cameras have no wider lens.
+const WIDE_KEY = 'lever.camWide';
+export const wantWide = () => { try { return localStorage.getItem(WIDE_KEY) !== '0'; } catch { return true; } };
+const setWide = on => { try { localStorage.setItem(WIDE_KEY, on ? '1' : '0'); } catch {} };
+export const isUltraWide = label => /ultra[\s-]?wide/i.test(label || '') && !/front/i.test(label || '');
+let wideId; // undefined = not looked yet, null = none
+async function findWide() {
+  if (wideId !== undefined) return wideId;
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    if (!cams.some(d => d.label)) return null; // names stay hidden until camera permission is given; look again later
+    wideId = cams.find(d => isUltraWide(d.label))?.deviceId || null;
+  } catch { wideId = null; }
+  return wideId;
+}
+// Opens the camera. Returns { stream, wide (0.5× in use), canWide (a 0.5× lens exists for this side) }.
+export async function openCam(facing, wide) {
+  const size = { width: { ideal: 960 }, height: { ideal: 720 } };
+  if (facing === 'environment') {
+    const id = await findWide();
+    if (id && wide) { try { return { stream: await navigator.mediaDevices.getUserMedia({ video: { ...size, deviceId: { exact: id } }, audio: false }), wide: true, canWide: true }; } catch {} }
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: facing }, audio: false });
+    if (await findWide()) return { stream, wide: false, canWide: true };
+    const t = stream.getVideoTracks()[0], z = t?.getCapabilities?.().zoom;
+    if (z && z.min < 1) {
+      if (wide) { try { await t.applyConstraints({ advanced: [{ zoom: z.min }] }); return { stream, wide: true, canWide: true }; } catch {} }
+      return { stream, wide: false, canWide: true };
+    }
+    return { stream, wide: false, canWide: false };
+  }
+  return { stream: await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: facing }, audio: false }), wide: false, canWide: false };
+}
+const showZoom = (wrap, cam) => { const b = wrap.querySelector('.cam-zoom'); if (!b) return; b.hidden = !cam.canWide; b.textContent = cam.wide ? '0.5×' : '1×'; b.setAttribute('aria-pressed', String(cam.wide)); b.title = cam.wide ? 'Wide lens on (0.5×). Tap for 1×' : 'Tap for the wide lens (0.5×)'; };
 import { HOLDS, geom } from './holds.js';
 
 let landmarker = null, loading = null;
@@ -115,7 +150,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     const wrap = document.createElement('div');
     wrap.className = 'cam';
     wrap.innerHTML = `<div class="cam-stage"><video playsinline muted></video><canvas></canvas>
-      <div class="cam-top"><span class="cam-name"></span><span class="cam-btns">${ROT_BTN}<button class="cam-flip" aria-label="Switch camera">Flip</button></span></div>
+      <div class="cam-top"><span class="cam-name"></span><span class="cam-btns">${ROT_BTN}${ZOOM_BTN}<button class="cam-flip" aria-label="Switch camera">Flip</button></span></div>
       <div class="cam-count"><b class="num">0</b><span class="cam-of"></span></div>
       <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div></div>
       <div class="cam-bar"><p class="cam-tip">${VARIANTS[exId]?.metric === 'gap' ? 'Prop your phone on the floor 2–3 m away, angled toward your front (halfway between front and side) so it can see your hands.' : 'Prop your phone on the floor 2–3 m away, side-on, with your whole body in frame.'} If the picture is sideways, tap ↻. The video never leaves your phone.</p>
@@ -151,7 +186,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     async function start() {
       stop(true);
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 720 } }, audio: false });
+        const cam = await openCam(facing, wantWide()); stream = cam.stream; showZoom(wrap, cam);
       } catch (e) { cue(e && e.name === 'NotAllowedError' ? 'Camera permission was declined. Allow it in your browser settings to count reps.' : 'No camera available on this device.', true); return; }
       video.srcObject = stream; await video.play().catch(() => {});
       rotate(0);
@@ -241,6 +276,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     wrap.addEventListener('click', async e => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (e.target.closest('.cam-flip')) { facing = facing === 'user' ? 'environment' : 'user'; start(); return; }
+      if (e.target.closest('.cam-zoom')) { setWide(!wantWide()); start(); return; }
       if (e.target.closest('.cam-rot')) { rotate(90); cue('Picture turned. Tap again until you\'re upright.', true); return; }
       if (act === 'cancel') { stop(); resolve(null); }
       if (act === 'side') {
@@ -286,7 +322,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     const H = HOLDS[exId];
     const wrap = document.createElement('div'); wrap.className = 'cam';
     wrap.innerHTML = `<div class="cam-stage"><video playsinline muted></video><canvas></canvas>
-      <div class="cam-top"><span class="cam-name"></span><span class="cam-btns">${ROT_BTN}<button class="cam-flip" aria-label="Switch camera">Flip</button></span></div>
+      <div class="cam-top"><span class="cam-name"></span><span class="cam-btns">${ROT_BTN}${ZOOM_BTN}<button class="cam-flip" aria-label="Switch camera">Flip</button></span></div>
       <div class="cam-count"><b class="num">0</b><span class="cam-of">${train && calib ? 'seconds' : `of ${seconds} s`}</span></div>
       <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div></div>
       <div class="cam-bar"><p class="cam-tip">${H.tip} Prop your phone 2–3 m away with your whole body in frame. The video never leaves your phone.</p>
@@ -312,7 +348,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     setup = setupCheck(stage, speak, exId, holdView(H));
     async function start() {
       stop(true);
-      try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 960 }, height: { ideal: 720 } }, audio: false }); }
+      try { const cam = await openCam(facing, wantWide()); stream = cam.stream; showZoom(wrap, cam); }
       catch (e) { cue(e && e.name === 'NotAllowedError' ? 'Camera permission was declined. Allow it in your browser settings to prove this hold.' : 'No camera available on this device.'); return; }
       video.srcObject = stream; await video.play().catch(() => {});
       placeRotated(stage, [video, canvas], rot, facing === 'user');
@@ -363,6 +399,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     wrap.addEventListener('click', e => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (e.target.closest('.cam-flip')) { facing = facing === 'user' ? 'environment' : 'user'; start(); return; }
+      if (e.target.closest('.cam-zoom')) { setWide(!wantWide()); start(); return; }
       if (e.target.closest('.cam-rot')) { rot = (rot + 90) % 360; setRot(rot); onResize(); cue('Picture turned. Tap again until you\'re upright.'); return; }
       if (act === 'cancel') { stop(); resolve(null); }
       if (act === 'fail') { if (train) finish(held, true); else { const sec = Math.max(best, held); stop(); resolve({ seconds: Math.floor(sec), passed: false, rid: keep(sec) }); } }

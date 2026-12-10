@@ -362,6 +362,8 @@ input[type=time]{min-height:48px;padding:10px 14px;border:1.5px solid var(--line
 .cam .mirror{transform:scaleX(-1)}
 .cam-top{position:absolute;top:max(14px,env(safe-area-inset-top));left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .cam-name{background:rgba(5,8,13,.7);padding:8px 14px;border-radius:999px;font-weight:800;font-size:15px}
+.cam-zoom{background:rgba(5,8,13,.7);border:0;color:#fff;font-weight:800;font-size:14px;border-radius:999px;min-width:48px;min-height:40px;padding:0 10px;font-variant-numeric:tabular-nums}
+.cam-zoom[aria-pressed=true]{color:#ffd60a}
 .cam-flip{background:rgba(5,8,13,.7);border:0;color:#fff;font-weight:700;border-radius:999px;padding:0 16px;min-height:40px}
 .cam-count{position:absolute;right:14px;top:66px;text-align:center;line-height:.85;background:rgba(5,8,13,.72);border-radius:22px;padding:12px 18px 14px;min-width:120px}
 .cam-count b{font-size:clamp(84px,24vw,150px);display:block}
