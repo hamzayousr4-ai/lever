@@ -35,7 +35,7 @@ async def main():
         r = await cmd('resume'); await pg.wait_for_timeout(300); check('resume the warm-up', await pg.locator('.wu.paused').count() == 0)
         r = await cmd('skip exercise'); check('skip asks first', 'Yes or no' in (r or {}).get('ask', ''), r)
         await yes(); await pg.wait_for_timeout(500); check('yes → warm-up skipped', (await st())['ph'] == 'intro')
-        r = await cmd('whats next'); check('what’s next on an exercise', 'sets of' in (r or {}).get('say', ''), r)
+        r = await cmd('whats next'); check('what’s next on an exercise', ' sets.' in (r or {}).get('say', ''), r)
         r = await cmd('what muscles does this work'); check('muscles', 'works the' in (r or {}).get('say', ''), r)
         r = await cmd('move on'); await pg.wait_for_timeout(500); s = await st(); check('move on → set starts', s['ph'] == 'set')
         is_hold = await pg.locator('#hgo').count() > 0

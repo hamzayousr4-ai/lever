@@ -3,7 +3,7 @@ import { Script } from 'node:vm';
 import { readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 const walk = d => readdirSync(d).flatMap(f => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? walk(p) : [p]; });
-const files = ['index.html', 'manifest.webmanifest', 'css/app.css', ...walk('js'), ...walk('assets/ex'), ...walk('assets/cfos').filter(f => f.endsWith('.webp') && !/\/clip(-[\d-]+)?\.webp$/.test(f)), ...walk('assets/muscles'), ...walk('assets/replay').filter(f => f.endsWith('.bin')), ...(statSync('assets/voice', { throwIfNoEntry: false }) ? walk('assets/voice') : []), ...walk('icons'), ...walk('assets/fonts').filter(f => f.endsWith('.woff2'))].map(f => f.replace(/^\.\//, ''));
+const files = ['index.html', 'manifest.webmanifest', 'css/app.css', ...walk('js'), ...walk('assets/ex'), ...walk('assets/cfos').filter(f => f.endsWith('.webp') && !/\/clip(-[\d-]+)?\.webp$/.test(f)), ...walk('assets/muscles'), ...walk('assets/replay').filter(f => f.endsWith('.bin')), ...(statSync('assets/voice', { throwIfNoEntry: false }) ? walk('assets/voice').filter(f => !f.includes('/coach-vc/')) : []), ...walk('icons'), ...walk('assets/fonts').filter(f => f.endsWith('.woff2'))].map(f => f.replace(/^\.\//, ''));
 const h = createHash('sha1'); for (const f of files) h.update(readFileSync(f));
 const version = h.digest('hex').slice(0, 10);
 files[0] = './'; // the start page is cached under the site root (hosts redirect /index.html to /)
@@ -26,7 +26,7 @@ self.addEventListener('fetch', e => {
   }
   // big pose-tracker files are cached the first time the camera is used, then work offline
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).then(r => {
-    if (r.ok && (u.pathname.includes('/vendor/') || u.pathname.endsWith('/wake-lever.json') || u.pathname.includes('/assets/voicectl/command-model.'))) { const c = r.clone(); caches.open('lever-runtime').then(k => k.put(e.request, c)); }
+    if (r.ok && (u.pathname.includes('/vendor/') || u.pathname.endsWith('/wake-lever.json') || u.pathname.includes('/assets/voicectl/command-model.') || u.pathname.includes('/assets/voice/coach-vc/'))) { const c = r.clone(); caches.open('lever-runtime').then(k => k.put(e.request, c)); }
     // exercise clips aren't precached (they're the biggest files); each one is kept once watched, until the next update
     if (r.ok && /\\/clip(-[\\d-]+)?\\.webp$/.test(u.pathname)) { const c = r.clone(); caches.open(VERSION).then(k => k.put(e.request, c)); }
     return r;

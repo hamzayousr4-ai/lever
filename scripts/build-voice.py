@@ -1,10 +1,10 @@
 """Pre-records every coach sentence (js/lines.js) with the Kokoro open-source voice model (Apache-2.0).
 Output: assets/voice/<id>/clips.mp3 (concatenated MP3 clips) + index.json {normalised sentence: [offset, length]}.
-Usage: python3 scripts/build-voice.py /path/to/script.json /path/to/kokoro-v1.0.onnx /path/to/voices-v1.0.bin"""
+Usage: python3 scripts/build-voice.py /path/to/script.json /path/to/kokoro-v1.0.onnx /path/to/voices-v1.0.bin [pack id]"""
 import json, re, sys, os, subprocess, tempfile, numpy as np, soundfile as sf
 from kokoro_onnx import Kokoro
 script, model, voices = sys.argv[1:4]
-VOICE_ID = 'coach'
+VOICE_ID = sys.argv[4] if len(sys.argv) > 4 else 'coach'   # 'coach-vc': the voice-control answers (vcSentences in js/lines.js), loaded with hands-free
 data = json.load(open(script))
 k = Kokoro(model, voices)
 style = k.get_voice_style('am_puck') * 0.5 + k.get_voice_style('am_michael') * 0.5   # the "blend" coach voice

@@ -36,6 +36,25 @@ export async function loadPack(id) {
     pack = idx; // { map: { normText: [offset, length] } }
   })();
   try { await packing; } catch { pack = null; } finally { packing = null; }
+  for (const id of extras.keys()) loadExtra(id).catch(() => {});
+}
+// An extra pack recorded in the same voice (the voice-control answers, 'coach-vc'): merged into the coach pack, so
+// sentences from both play as one voice. Loaded only when hands-free is on; merged again if the coach pack reloads.
+const extras = new Map();
+export async function loadExtra(id) {
+  if (!extras.has(id)) extras.set(id, (async () => {
+    const base = new URL(`../assets/voice/${id}/`, import.meta.url).href;
+    const r = await fetch(base + 'index.json'); if (!r.ok) throw new Error('no pack');
+    const b = await fetch(base + 'clips.mp3'); if (!b.ok) throw new Error('no pack');
+    return { map: (await r.json()).map, bytes: await b.arrayBuffer() };
+  })().catch(e => { extras.delete(id); throw e; }));
+  const x = await extras.get(id);
+  if (packing) await packing.catch?.(() => {});
+  if (!pack || pack.merged?.includes(id)) return;
+  const off = packBytes.byteLength, all = new Uint8Array(off + x.bytes.byteLength);
+  all.set(new Uint8Array(packBytes), 0); all.set(new Uint8Array(x.bytes), off);
+  const map = { ...pack.map }; for (const [k, [o, n]] of Object.entries(x.map)) if (!map[k]) map[k] = [o + off, n];
+  packBytes = all.buffer; pack = { ...pack, map, merged: [...(pack.merged || []), id] };
 }
 export const hasPack = () => !!pack;
 export const engineName = () => pack ? 'the Lever coach voice (pre-recorded, works offline)' : settings.coach === 'coach' ? 'the Lever coach voice (loading…)' : tts ? 'the Claude voice' : ('speechSynthesis' in window ? 'your phone\u2019s built-in voice' : 'no voice — not supported here');

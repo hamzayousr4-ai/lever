@@ -65,6 +65,42 @@ export const name = id => end(spokenName(id));
 let lastEnc = -1;
 export function encourage(n) { if (n && Math.random() < 0.2) return proud(n); let i; do { i = Math.floor(Math.random() * ENCOURAGE.length); } while (i === lastEnc); lastEnc = i; return ENCOURAGE[i]; }
 
+export const MUSCLE_WORDS = { pectoralis_major: 'chest', triceps_brachii: 'triceps', anterior_deltoid: 'front shoulders', lateral_deltoid: 'side shoulders', posterior_deltoid: 'rear shoulders', quadriceps: 'quads', gluteus_maximus: 'glutes', gluteus_medius: 'side glutes', hamstrings: 'hamstrings', gastrocnemius: 'calves', soleus: 'calves', rectus_abdominis: 'abs', transverse_abdominis: 'deep core', obliques: 'obliques', erector_spinae: 'lower back', latissimus_dorsi: 'lats', trapezius: 'upper back', serratus_anterior: 'serratus', hip_flexors: 'hip flexors', adductors: 'inner thighs', abductors: 'outer hips', forearm_flexors: 'forearms' };
+const listWords = xs => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+// Voice-control answers, built only from sentences in the recorded coach voice (all listed by vcSentences below), so
+// an answer never switches to the phone's own voice halfway through.
+const setsW = k => `${k} ${k === 1 ? 'set' : 'sets'}.`;
+export const plan = (id, sets, t) => `${name(id)} ${setsW(sets)} ${unit(id, t)}`;
+export const setOf = (k, n) => `Set ${k} of ${n}.`;
+export const stopWith = n => `Stop with ${n} left.`;
+export const soFar = n => `${n} so far.`;
+export const setsDone = n => `${n} ${n === 1 ? 'set' : 'sets'} done.`;
+export const num = n => `${n}.`;
+export const eachSide = n => `${n} each side.`;
+export const secs = n => `${n <= 120 ? n : Math.round(n / 5) * 5} seconds.`;        // past two minutes, to the nearest 5
+export const explain = id => { const e = EX[id]; return e.steps?.length ? e.steps.slice(0, 3).join(' ') : e.cues.map(cue).join(' '); };
+export const muscles = id => { const e = EX[id]; const m = [...new Set([...e.primary, ...e.secondary].map(x => MUSCLE_WORDS[x]).filter(Boolean))].slice(0, 4); return m.length ? `It works the ${listWords(m)}.` : 'No muscle details for this one.'; };
+export const VC_FIXED = ['Start a workout first.', 'Sorry, I didn’t catch that.', 'First up.', 'Next up.', 'Each set.', 'Added.', 'Taken off.',
+  'Then the finisher, and the cool-down.', 'That’s the last one. Then the cool-down.', 'Calibration set. As many clean reps as you can, with about two in reserve.',
+  'No target right now.', 'No sets logged yet on this exercise.', 'You’re not resting right now.', 'There’s no rest running.', 'You’re resting.',
+  'Log the set first. Say log, then how many you did.', 'Rest starts after each set.', 'Paused.', 'Already paused.', 'Paused. Say Lever, resume, when you’re ready.',
+  'Resuming.', 'We’re still going.', 'End the workout here? Yes or no.', 'Okay, workout closed.', 'Done. Workout saved.', 'We’re already training.',
+  'Skip the warm-up? Yes or no.', 'Skip this exercise? Yes or no.', 'There’s nothing to skip right now.', 'Rate the exercise first.', 'Nothing to move on to yet.', 'Already going.',
+  'Lever can’t go back to a finished exercise mid-session.', 'No exercise right now.', 'Adjust reps during a set.', 'Say Lever, complete set, to use the camera’s count.',
+  'Log reps during a set.', 'This one is counted in reps.', 'The camera is still starting.', 'There’s no set running.', 'Start the hold first. Say Lever, start.',
+  'Repeat a set while you’re on one.', 'There’s no set to repeat yet.', 'Nothing to repeat yet.', 'The camera is already on.', 'The camera coach isn’t available for this exercise.',
+  'The camera coach works during a set.', 'Camera off.', 'The camera isn’t on.', 'No muscle details for this one.', 'Okay.', 'Okay, carrying on.', 'Sorry, that didn’t work.'];
+export function vcSentences() {
+  const s = new Set(), add = t => t.split(/(?<=[.!?])\s+/).forEach(x => x.trim() && s.add(x.trim()));
+  VC_FIXED.forEach(add);
+  for (let k = 1; k <= 8; k++) { add(setsW(k)); add(setsDone(k)); for (let n = k; n <= 8; n++) add(setOf(k, n)); }
+  for (let n = 0; n <= 6; n++) add(stopWith(n));
+  for (let n = 0; n <= 150; n++) { add(num(n)); add(soFar(n)); add(eachSide(n)); }
+  for (let n = 0; n <= 600; n++) add(secs(n));
+  for (const id of Object.keys(EX)) { add(name(id)); add(explain(id)); add(muscles(id)); for (let n = 0; n <= 150; n++) add(unit(id, n)); }
+  return [...s];
+}
+
 // The full script, for pre-recording.
 export function allSentences(names = ['Hamza']) {
   const s = new Set();

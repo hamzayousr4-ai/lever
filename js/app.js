@@ -141,6 +141,7 @@ async function boot() {
   initDemoVideos();
   voice.setOptional(Object.keys(EX).flatMap(id => [L.name(id), ...EX[id].cues.map(c => L.cue(c))]));
   if (S) voice.configure(S.settings);
+  if (S?.settings.handsFree) voice.loadExtra('coach-vc').catch(() => {});
   else voice.loadPack('coach').catch(() => {}); // setup and the placement test speak in the Lever voice too
   route();
   window.addEventListener('hashchange', route);
@@ -362,6 +363,7 @@ const vcReady = () => { try { return localStorage.getItem(VC_READY_KEY) === '1';
 const vcReadyLine = () => vcReady() ? '✓ Ready. Works offline.' : vcPrep ? vcPrep : '';
 let vcPrep = '', vcPrepping = null;
 function prepVC() {
+  voice.loadExtra('coach-vc').catch(() => {});   // the answers, in the coach voice
   const show = t => { vcPrep = t; const el = document.getElementById('s-hands-st'); if (el) { el.textContent = t; el.classList.toggle('ok', t.startsWith('✓')); } };
   if (vcReady()) return show('✓ Ready. Works offline.');
   if (vcPrepping) return vcPrepping;
@@ -398,9 +400,6 @@ function showCap(t, ms) {
   cap.textContent = t; cap.classList.add('on'); clearTimeout(vcCapT);
   vcCapT = setTimeout(() => { vcCapT = 0; const c = player.querySelector('#pl-vcap'); c?.classList.remove('on'); }, ms);
 }
-const MUSCLE_WORDS = { pectoralis_major: 'chest', triceps_brachii: 'triceps', anterior_deltoid: 'front shoulders', lateral_deltoid: 'side shoulders', posterior_deltoid: 'rear shoulders', quadriceps: 'quads', gluteus_maximus: 'glutes', gluteus_medius: 'side glutes', hamstrings: 'hamstrings', gastrocnemius: 'calves', soleus: 'calves', rectus_abdominis: 'abs', transverse_abdominis: 'deep core', obliques: 'obliques', erector_spinae: 'lower back', latissimus_dorsi: 'lats', trapezius: 'upper back', serratus_anterior: 'serratus', hip_flexors: 'hip flexors', adductors: 'inner thighs', abductors: 'outer hips', forearm_flexors: 'forearms' };
-const listWords = xs => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
-const spokenTarget = (id, n) => EX[id].type === 'hold' ? `${n} seconds` : `${n} ${EX[id].uni ? 'each side' : n === 1 ? 'rep' : 'reps'}`;
 // Runs a recognised intent through the player's own buttons and state. Returns what to say (or a yes/no question).
 async function voiceCommand(cmd) {
   const a = A(); if (!a || player.hidden) return { say: 'Start a workout first.' };
@@ -413,28 +412,28 @@ async function voiceCommand(cmd) {
     case 'none': case 'yes': case 'no': return null;
     case 'unknown': return { say: 'Sorry, I didn’t catch that.', show: `Didn’t catch that${cmd.text ? `: “${cmd.text}”` : ''}` };
     case 'whatsNext': {
-      if (['check', 'warm'].includes(ph)) { const f = (a.sess || E.buildSession(S, a.mode || trainMode, { minutes: a.minutes || trainMinutes, template: tplOf(a.tpl) })).items[0]; return { say: `First up, ${L.spokenName(f.id)}. ${f.sets} sets of ${spokenTarget(f.id, f.target)}.` }; }
-      if (ph === 'intro' && it) return { say: `${L.spokenName(it.id)}. ${it.sets} sets of ${spokenTarget(it.id, it.target)}.` };
-      if ((ph === 'set' || ph === 'rest') && it && it.log.length < it.sets) { const n = upcoming()[0]; return { say: `Set ${it.log.length + 1} of ${it.sets} of ${L.spokenName(it.id)}${n ? `, then ${L.spokenName(n.id)}` : ''}.` }; }
+      if (['check', 'warm'].includes(ph)) { const f = (a.sess || E.buildSession(S, a.mode || trainMode, { minutes: a.minutes || trainMinutes, template: tplOf(a.tpl) })).items[0]; return { say: `First up. ${L.plan(f.id, f.sets, f.target)}` }; }
+      if (ph === 'intro' && it) return { say: L.plan(it.id, it.sets, it.target) };
+      if ((ph === 'set' || ph === 'rest') && it && it.log.length < it.sets) { const n = upcoming()[0]; return { say: `${L.setOf(it.log.length + 1, it.sets)} ${L.name(it.id)}${n ? ` Next up. ${L.name(n.id)}` : ''}` }; }
       const n = upcoming()[0];
-      if (n) return { say: `Next, ${L.spokenName(n.id)}. ${n.sets} sets of ${spokenTarget(n.id, n.target)}.` };
+      if (n) return { say: `Next up. ${L.plan(n.id, n.sets, n.target)}` };
       return { say: a.sess?.finisher && !['fin', 'cool', 'sum'].includes(ph) ? 'Then the finisher, and the cool-down.' : 'That’s the last one. Then the cool-down.' };
     }
     case 'target': {
-      if (ph === 'set' && it) { const info = curSetInfo(); return { say: info.kind === 'calib' ? 'Calibration set. As many clean reps as you can, with about two in reserve.' : `${spokenTarget(info.id, info.target)}. Stop with ${it.rir} left.` }; }
-      if (it) return { say: `${spokenTarget(it.id, it.target)} a set.` };
+      if (ph === 'set' && it) { const info = curSetInfo(); return { say: info.kind === 'calib' ? 'Calibration set. As many clean reps as you can, with about two in reserve.' : `${L.target(info.id, info.target)} ${L.stopWith(it.rir)}` }; }
+      if (it) return { say: `${L.target(it.id, it.target)} Each set.` };
       return { say: 'No target right now.' };
     }
     case 'repsDone': {
-      if (cam) return { say: `${cam.querySelector('.cam-count b')?.textContent || 0} so far.` };
+      if (cam) return { say: L.soFar(+(cam.querySelector('.cam-count b')?.textContent || 0)) };
       if (!it || !it.log.length) return { say: 'No sets logged yet on this exercise.' };
-      return { say: `${it.log.length} ${it.log.length === 1 ? 'set' : 'sets'} done: ${it.log.map(l => l.v).join(', ')}.` };
+      return { say: `${L.setsDone(it.log.length)} ${it.log.map(l => L.num(l.v)).join(' ')}` };
     }
-    case 'restLeft': if (ph !== 'rest') return { say: 'You’re not resting right now.' }; return { say: `${Math.max(0, Math.ceil((a.restEnd - (pausedAt ?? Date.now())) / 1000))} seconds.` };
+    case 'restLeft': if (ph !== 'rest') return { say: 'You’re not resting right now.' }; return { say: L.secs(Math.max(0, Math.ceil((a.restEnd - (pausedAt ?? Date.now())) / 1000))) };
     case 'restAdd': {
       if (ph !== 'rest') return { say: 'There’s no rest running.' };
       a.restEnd = Math.max((pausedAt ?? Date.now()) + 3000, a.restEnd + cmd.sec * 1000); save(); if (!paused) renderPlayer();
-      return { say: `${Math.abs(cmd.sec)} seconds ${cmd.sec > 0 ? 'added' : 'off'}.` };
+      return { say: `${L.secs(Math.abs(cmd.sec))} ${cmd.sec > 0 ? 'Added.' : 'Taken off.'}` };
     }
     case 'skipRest': if (ph !== 'rest') return { say: 'There’s no rest running.' }; if (paused) resumePlayer(); endRest(); return null;
     case 'startRest': return ph === 'rest' ? { say: 'You’re resting.' } : ph === 'set' ? { say: 'Log the set first. Say log, then how many you did.' } : { say: 'Rest starts after each set.' };
@@ -452,7 +451,7 @@ async function voiceCommand(cmd) {
     case 'skipEx':
       if (ph === 'warm') return { confirm: { ask: 'Skip the warm-up? Yes or no.', yes: () => { endWarm(); return null; } } };
       if (!it || !['intro', 'set', 'rest', 'swap'].includes(ph)) return { say: 'There’s nothing to skip right now.' };
-      return { confirm: { ask: `Skip ${L.spokenName(it.id)}? Yes or no.`, yes: () => { if (pausedAt != null) unpause(); nextItem(); return null; } } };
+      return { confirm: { ask: 'Skip this exercise? Yes or no.', yes: () => { if (pausedAt != null) unpause(); nextItem(); return null; } } };
     case 'moveOn':
       if (paused) { resumePlayer(); return { say: 'Resuming.' }; }
       if (ph === 'rest') { endRest(); return null; }
@@ -473,8 +472,8 @@ async function voiceCommand(cmd) {
     case 'repsAdd': {
       if (ph !== 'set' || !it || EX[curSetInfo().id].type === 'hold') return { say: 'Adjust reps during a set.' };
       const e = EX[curSetInfo().id];
-      if (e.uni && curSetInfo().kind !== 'trial') { a.vl = Math.max(0, Math.min(99, a.vl + cmd.n)); a.vr = Math.max(0, Math.min(99, a.vr + cmd.n)); save(); pSet(); return { say: `${a.vl} each side.` }; }
-      a.val = Math.max(0, Math.min(99, a.val + cmd.n)); save(); pSet(); return { say: `${a.val}.` };
+      if (e.uni && curSetInfo().kind !== 'trial') { a.vl = Math.max(0, Math.min(99, a.vl + cmd.n)); a.vr = Math.max(0, Math.min(99, a.vr + cmd.n)); save(); pSet(); return { say: L.eachSide(a.vl) }; }
+      a.val = Math.max(0, Math.min(99, a.val + cmd.n)); save(); pSet(); return { say: L.num(a.val) };
     }
     case 'logReps': {
       if (cam) return { say: 'Say Lever, complete set, to use the camera’s count.' };
@@ -499,8 +498,8 @@ async function voiceCommand(cmd) {
       const l = it.log[it.log.length - 1]; if (!l) return { say: 'There’s no set to repeat yet.' };
       tick(); logSet(l.v, l.l, l.r); return { show: `Logged ${l.v} again` };
     }
-    case 'explain': { const e = it ? EX[(ph === 'set' ? curSetInfo() : it).id] : null; if (!e) return { say: 'No exercise right now.' }; return { say: e.steps.length ? e.steps.slice(0, 3).join(' ') : e.cues.join('. ') + '.' }; }
-    case 'muscles': { const e = it ? EX[it.id] : null; if (!e) return { say: 'No exercise right now.' }; const m = [...new Set([...e.primary, ...e.secondary].map(x => MUSCLE_WORDS[x]).filter(Boolean))].slice(0, 4); return { say: m.length ? `It works the ${listWords(m)}.` : 'No muscle details for this one.' }; }
+    case 'explain': { const e = it ? EX[(ph === 'set' ? curSetInfo() : it).id] : null; if (!e) return { say: 'No exercise right now.' }; return { say: L.explain(e.id) }; }
+    case 'muscles': { const e = it ? EX[it.id] : null; if (!e) return { say: 'No exercise right now.' }; return { say: L.muscles(e.id) }; }
     case 'instructions': { const e = it ? EX[it.id] : null; if (!e) return { say: 'No exercise right now.' }; return { say: e.cues.map(c => L.cue(c)).join(' ') }; }
     case 'repeatLast': { const l = voice.last(); return l ? { say: l } : { say: 'Nothing to repeat yet.' }; }
     case 'camOn': if (cam) return { say: 'The camera is already on.' }; if (click('#cam') || click('#hcam')) return null; return { say: ph === 'set' ? 'The camera coach isn’t available for this exercise.' : 'The camera coach works during a set.' };
