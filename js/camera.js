@@ -45,30 +45,40 @@ const WIDE_KEY = 'lever.camWide';
 export const wantWide = () => { try { return localStorage.getItem(WIDE_KEY) !== '0'; } catch { return true; } };
 const setWide = on => { try { localStorage.setItem(WIDE_KEY, on ? '1' : '0'); } catch {} };
 export const isUltraWide = label => /ultra[\s-]?wide/i.test(label || '') && !/front/i.test(label || '');
-let wideId; // undefined = not looked yet, null = none
-async function findWide() {
-  if (wideId !== undefined) return wideId;
+// iOS gives facingMode 'environment' a virtual multi-lens camera that swaps lenses and crops on its own (looks like a
+// random zoom), so each mode opens one physical lens by id: "Back Ultra Wide Camera" for 0.5×, "Back Camera" for 1×.
+let lens; // undefined = not looked yet; else { wide, main } device ids (null when absent)
+async function findLenses() {
+  if (lens) return lens;
   try {
     const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
-    if (!cams.some(d => d.label)) return null; // names stay hidden until camera permission is given; look again later
-    wideId = cams.find(d => isUltraWide(d.label))?.deviceId || null;
-  } catch { wideId = null; }
-  return wideId;
+    if (!cams.some(d => d.label)) return { wide: null, main: null }; // names stay hidden until camera permission is given; look again later
+    const back = cams.filter(d => /back|rear/i.test(d.label) && !/front/i.test(d.label));
+    lens = { wide: back.find(d => isUltraWide(d.label))?.deviceId || null,
+      main: back.find(d => /^back camera$/i.test(d.label.trim()))?.deviceId || back.find(d => !/ultra|wide|dual|triple|tele|desk/i.test(d.label))?.deviceId || null };
+  } catch { lens = { wide: null, main: null }; }
+  return lens;
 }
+const byId = (id, size) => navigator.mediaDevices.getUserMedia({ video: { ...size, deviceId: { exact: id } }, audio: false });
 // Opens the camera. Returns { stream, wide (0.5× in use), canWide (a 0.5× lens exists for this side) }.
 export async function openCam(facing, wide) {
   const size = { width: { ideal: 960 }, height: { ideal: 720 } };
   if (facing === 'environment') {
-    const id = await findWide();
-    if (id && wide) { try { return { stream: await navigator.mediaDevices.getUserMedia({ video: { ...size, deviceId: { exact: id } }, audio: false }), wide: true, canWide: true }; } catch {} }
+    const L = await findLenses();
+    if (L.wide && wide) { try { return { stream: await byId(L.wide, size), wide: true, canWide: true }; } catch {} }
+    if (L.main) { try { return { stream: await byId(L.main, size), wide: false, canWide: !!L.wide }; } catch {} }
     const stream = await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: facing }, audio: false });
-    if (await findWide()) return { stream, wide: false, canWide: true };
+    const L2 = await findLenses();
+    if (L2.wide || L2.main) { // first look happened only now: reopen on the fixed lens
+      const id = (wide && L2.wide) || L2.main;
+      if (id) { try { const s2 = await byId(id, size); stream.getTracks().forEach(t => t.stop()); return { stream: s2, wide: id === L2.wide, canWide: !!L2.wide }; } catch {} }
+    }
     const t = stream.getVideoTracks()[0], z = t?.getCapabilities?.().zoom;
     if (z && z.min < 1) {
       if (wide) { try { await t.applyConstraints({ advanced: [{ zoom: z.min }] }); return { stream, wide: true, canWide: true }; } catch {} }
       return { stream, wide: false, canWide: true };
     }
-    return { stream, wide: false, canWide: false };
+    return { stream, wide: false, canWide: !!L2.wide };
   }
   return { stream: await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: facing }, audio: false }), wide: false, canWide: false };
 }
@@ -182,6 +192,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     const stage = wrap.querySelector('.cam-stage');
     const rotate = d => { rot = (rot + d) % 360; setRot(rot); placeRotated(stage, [video, canvas], rot, facing === 'user'); if (counter) { counter.baseAspect && (counter.aspect = counter.baseAspect); counter.baseAspect = null; counter.rot = rot; } if (an) an.rot = rot; };
     const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
+    video.addEventListener('resize', () => { onResize(); const a = video.videoWidth / video.videoHeight; if (!a) return; if (counter) { counter.aspect = a; counter.baseAspect = null; } if (an) an.aspect = a; });
 
     async function start() {
       stop(true);
