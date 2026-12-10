@@ -90,6 +90,28 @@ export const VC_FIXED = ['Start a workout first.', 'Sorry, I didn’t catch that
   'Log reps during a set.', 'This one is counted in reps.', 'The camera is still starting.', 'There’s no set running.', 'Start the hold first. Say Lever, start.',
   'Repeat a set while you’re on one.', 'There’s no set to repeat yet.', 'Nothing to repeat yet.', 'The camera is already on.', 'The camera coach isn’t available for this exercise.',
   'The camera coach works during a set.', 'Camera off.', 'The camera isn’t on.', 'No muscle details for this one.', 'Okay.', 'Okay, carrying on.', 'Sorry, that didn’t work.'];
+// workout questions (minutes, counts, rank, week, session)
+export const aboutMins = n => n < 1 ? 'Under a minute.' : `About ${n} ${n === 1 ? 'minute' : 'minutes'}.`;
+export const minsToGo = n => n < 1 ? 'Less than a minute to go.' : `About ${n} ${n === 1 ? 'minute' : 'minutes'} to go.`;
+export const exToGo = n => n === 0 ? 'This is the last exercise.' : `${n} ${n === 1 ? 'exercise' : 'exercises'} to go after this one.`;
+export const exToday = n => `${n} ${n === 1 ? 'exercise' : 'exercises'} today.`;
+export const setsToGo = n => n === 0 ? 'This is the last set.' : `${n} ${n === 1 ? 'set' : 'sets'} to go after this one.`;
+export const pctTo = n => `${n} percent of the way to the next rank.`;
+export const pctThrough = n => `You're ${n} percent through today's session.`;
+export const weekOf = n => `Week ${n} of 6.`;
+export const sessionName = n => `${n.replace(/&/g, 'and')}.`;
+export const PHASE_NAMES = ['Assessment & calibration', 'Foundation', 'Progressive development', 'Movement progression', 'Consolidation', 'Performance review'];
+export const SESSION_NAMES = ['Full body A', 'Full body B', 'Power, push & legs', 'Skill, back & hamstrings', 'Full body strength', 'Skill & endurance'];
+export const RANK_SAY = ['Beginner one', 'Beginner two', 'Intermediate one', 'Intermediate two', 'Intermediate three', 'Advanced one', 'Advanced two', 'Advanced three', 'Elite'];
+VC_FIXED.push('You’re welcome.', 'Let’s keep going.',
+  'You can ask: what’s next, how much rest is left, how many sets are left, or how long is left. Say: add thirty seconds, log twelve, pause, resume, skip rest, or end workout. Ask me to explain this exercise, or what muscles it works.',
+  'Paused. If it’s a sharp pain, or in a joint, stop this exercise. Say Lever, skip exercise, to move on. Or say Lever, resume, if it settles.',
+  'Voice control off. Tap the mic to turn it back on.', 'Coach voice off. I’ll still answer when you ask.', 'Coach voice on.',
+  'Use your phone’s volume buttons.', 'Lever doesn’t count calories. Clean reps and steady progress are what count here.',
+  'Paused. Grab some water, and take a breath. Say Lever, resume, when you’re ready.',
+  'You can swap it now. Pick an easier or harder option.', 'You can swap an exercise on its intro screen, before the first set.',
+  'Warm-up.', 'Your rank.', 'That’s the top rank.', 'Today’s session.', 'Rest.', 'Each rest.', 'Cool-down.', 'Finisher.', 'Check-in.',
+  'You’ve got this. One rep at a time.', 'Breathe. Steady reps, good form.', 'Strong work. Keep it going.', 'Almost there. Finish strong.');
 export function vcSentences() {
   const s = new Set(), add = t => t.split(/(?<=[.!?])\s+/).forEach(x => x.trim() && s.add(x.trim()));
   VC_FIXED.forEach(add);
@@ -98,6 +120,11 @@ export function vcSentences() {
   for (let n = 0; n <= 150; n++) { add(num(n)); add(soFar(n)); add(eachSide(n)); }
   for (let n = 0; n <= 600; n++) add(secs(n));
   for (const id of Object.keys(EX)) { add(name(id)); add(explain(id)); add(muscles(id)); for (let n = 0; n <= 150; n++) add(unit(id, n)); }
+  for (let n = 0; n <= 150; n++) { add(aboutMins(n)); add(minsToGo(n)); }
+  for (let n = 0; n <= 15; n++) { add(exToGo(n)); add(setsToGo(n)); add(exToday(n)); }
+  for (let n = 0; n <= 100; n++) { add(pctTo(n)); add(pctThrough(n)); }
+  for (let n = 1; n <= 6; n++) add(weekOf(n));
+  PHASE_NAMES.forEach(n => add(sessionName(n))); SESSION_NAMES.forEach(n => add(sessionName(n))); RANK_SAY.forEach(n => add(`${n}.`));
   return [...s];
 }
 

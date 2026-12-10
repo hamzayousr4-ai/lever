@@ -16,6 +16,7 @@ const a = src.indexOf('async function voiceCommand'), b = src.indexOf('// ------
 const body = src.slice(a, b);
 for (const m of body.matchAll(/(?:say|ask): '([^']+)'/g)) check(m[1].replace(/\\'/g, "'"));
 for (const m of body.matchAll(/\? '([^']+)' : '([^']+)'/g)) { check(m[1]); check(m[2]); }
+for (const m of body.matchAll(/\[('[^\]]+')\]\[Math/g)) for (const x of m[1].matchAll(/'([^']+)'/g)) check(x[1]);   // random picks
 for (const m of vc.matchAll(/say\('([^']+)'\)/g)) check(m[1]);
 // 2. every generated answer, for every exercise and value
 for (const id of Object.keys(EX)) {
@@ -26,5 +27,10 @@ for (const id of Object.keys(EX)) {
 for (let k = 1; k <= 8; k++) { check(L.setsDone(k)); for (let n = k; n <= 8; n++) check(L.setOf(k, n)); }
 for (let n = 0; n <= 99; n++) { check(L.num(n)); check(L.soFar(n)); check(L.eachSide(n)); check(L.stopWith(Math.min(n, 6))); }
 for (let n = 0; n <= 600; n++) check(L.secs(n) + ' Added.');
+for (let n = 0; n <= 150; n++) { check(L.aboutMins(n)); check(L.minsToGo(n)); }
+for (let n = 0; n <= 15; n++) { check(L.exToGo(n)); check(L.setsToGo(n)); check(L.exToday(n)); }
+for (let n = 0; n <= 100; n++) { check('Your rank. ' + L.pctTo(n)); check(L.pctThrough(n)); }
+for (let n = 1; n <= 6; n++) check(L.weekOf(n) + ' ' + L.sessionName(L.PHASE_NAMES[n - 1]));
+L.SESSION_NAMES.forEach(n => check('Today’s session. ' + L.sessionName(n))); L.RANK_SAY.forEach(n => check(n + '.'));
 assert.deepEqual([...missing], [], 'answers not in the coach voice: ' + [...missing].slice(0, 12).join(' | '));
 console.log('VOICE-CONTROL ANSWERS: ALL IN THE COACH VOICE');

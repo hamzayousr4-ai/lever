@@ -47,6 +47,15 @@ command is parsed locally (`js/voicecmd.js`) and run through the player's own bu
 `js/app.js`); ending the workout or skipping an exercise asks yes/no first. Listening is paused while the coach is
 talking. On iPhone the audio session is switched to play-and-record first (iOS won't open the mic in 'playback').
 The microphone is released when the app is hidden and picked up again when it's back. #diag has a live voice test.
+What it understands (`tests/voicephrases.test.mjs`: 258 phrasings across 46 commands, every word one the recogniser
+can hear): what's next, rest left / add or take off time / skip rest, target, reps done, log reps or a hold, add or
+remove reps, complete or repeat a set, pause, resume, move on, start, skip an exercise (asks), end the workout (asks),
+explain the exercise, its muscles, repeat the cues or the last thing said, camera coach on/off ("check my form",
+"count my reps"); how long you've been going, how long is left, exercises and sets left, rest length, which
+exercise or session this is, the week, your rank and how close the next one is, how you're doing; easier or harder
+(opens the swap), a water break or "it hurts" (pauses, with safety advice), motivation, coach voice on/off, stop
+listening, volume, calories, help, thanks. Every answer is recorded in the coach voice (`assets/voice/coach-vc`,
+loaded with hands-free; `tests/vcvoice.test.mjs` checks every possible answer is covered).
 Measured: 84/84 "Lever"s in 4 unseen voice sets; no false wakes in 20 minutes of real speech or in same-voice
 look-alikes ("level up", "never mind", "that's clever"…). Tests: `tests/voicecmd.test.mjs`,
 `tests/wake.test.mjs`, `tests/voicectl_e2e.py [fake-mic.wav]` (a fake microphone says "Lever, add thirty seconds").

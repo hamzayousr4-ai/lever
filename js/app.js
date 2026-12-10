@@ -504,6 +504,36 @@ async function voiceCommand(cmd) {
     case 'repeatLast': { const l = voice.last(); return l ? { say: l } : { say: 'Nothing to repeat yet.' }; }
     case 'camOn': if (cam) return { say: 'The camera is already on.' }; if (click('#cam') || click('#hcam')) return null; return { say: ph === 'set' ? 'The camera coach isn’t available for this exercise.' : 'The camera coach works during a set.' };
     case 'camOff': if (cam && click('.cam [data-act="cancel"]')) return { say: 'Camera off.' }; return { say: 'The camera isn’t on.' };
+    // conversation, help and safety
+    case 'thanks': return { say: Math.random() < 0.5 ? 'You’re welcome.' : 'Let’s keep going.' };
+    case 'help': return { say: 'You can ask: what’s next, how much rest is left, how many sets are left, or how long is left. Say: add thirty seconds, log twelve, pause, resume, skip rest, or end workout. Ask me to explain this exercise, or what muscles it works.' };
+    case 'pain': if (!paused && ph !== 'warm') exitPrompt(); else if (ph === 'warm' && !player.querySelector('.wu.paused')) click('#wu-pp');
+      return { say: 'Paused. If it’s a sharp pain, or in a joint, stop this exercise. Say Lever, skip exercise, to move on. Or say Lever, resume, if it settles.' };
+    case 'breather': if (!paused && ph !== 'warm') exitPrompt(); else if (ph === 'warm' && !player.querySelector('.wu.paused')) click('#wu-pp');
+      return { say: 'Paused. Grab some water, and take a breath. Say Lever, resume, when you’re ready.' };
+    case 'motivate': return { say: ['You’ve got this. One rep at a time.', 'Breathe. Steady reps, good form.', 'Strong work. Keep it going.', 'Almost there. Finish strong.'][Math.floor(Math.random() * 4)] };
+    case 'vcOff': setTimeout(() => vc?.stop(), 4500); return { say: 'Voice control off. Tap the mic to turn it back on.' };
+    case 'coachOff': S.settings.voice = false; voice.configure(S.settings); save(); { const b = $('#pl-v'); if (b) b.textContent = 'Voice off'; } return { say: 'Coach voice off. I’ll still answer when you ask.' };
+    case 'coachOn': S.settings.voice = true; voice.configure(S.settings); save(); { const b = $('#pl-v'); if (b) b.textContent = 'Voice on'; } return { say: 'Coach voice on.' };
+    case 'volume': return { say: 'Use your phone’s volume buttons.' };
+    case 'calories': return { say: 'Lever doesn’t count calories. Clean reps and steady progress are what count here.' };
+    case 'swap': if (ph === 'intro' && click('#swap')) return { say: 'You can swap it now. Pick an easier or harder option.' }; return { say: 'You can swap an exercise on its intro screen, before the first set.' };
+    // where am I
+    case 'elapsed': return { say: L.aboutMins(Math.round(((pausedAt ?? Date.now()) - (a.started || Date.now())) / 60000)) };
+    case 'workoutLeft': {
+      const est = (a.sess || E.buildSession(S, a.mode || trainMode, { minutes: a.minutes || trainMinutes, template: tplOf(a.tpl) })).est || 30;
+      const left = a.sess ? Math.round(est * (1 - progressPct() / 100)) : est;
+      return { say: L.minsToGo(Math.max(0, left)) };
+    }
+    case 'exercisesLeft': if (!a.sess) return { say: L.exToday(E.buildSession(S, a.mode || trainMode, { minutes: a.minutes || trainMinutes, template: tplOf(a.tpl) }).items.length) };
+      return { say: L.exToGo(upcoming().length) };
+    case 'setsLeft': { if (!it) return { say: 'No exercise right now.' }; const k = Math.min(it.sets, it.log.length + 1); return { say: `${L.setOf(k, it.sets)} ${L.setsToGo(Math.max(0, it.sets - k))}` }; }
+    case 'restLength': return it ? { say: `${L.secs(it.rest)} Each rest.` } : { say: 'No exercise right now.' };
+    case 'currentEx': return ph === 'warm' ? { say: 'Warm-up.' } : ph === 'check' ? { say: 'Check-in.' } : ph === 'fin' ? { say: 'Finisher.' } : ph === 'cool' ? { say: 'Cool-down.' } : it ? { say: L.name(it.id) } : { say: 'No exercise right now.' };
+    case 'workoutName': { const sess = a.sess || E.buildSession(S, a.mode || trainMode, { minutes: a.minutes || trainMinutes, template: tplOf(a.tpl) }); return { say: `Today’s session. ${L.sessionName(sess.templateName)}` }; }
+    case 'week': { const wk = E.weekOf(S); return { say: `${L.weekOf(wk)} ${L.sessionName(E.PHASES[wk - 1].name)}` }; }
+    case 'rank': { const r = E.rank(S); return { say: `Your rank. ${r.tier.say}. ${r.nextTier ? L.pctTo(Math.round(r.toNext * 100)) : 'That’s the top rank.'}` }; }
+    case 'progress': return { say: `${L.pctThrough(Math.round(progressPct()))} ${['Strong work. Keep it going.', 'You’ve got this. One rep at a time.'][Math.floor(Math.random() * 2)]}` };
   }
   return null;
 }
