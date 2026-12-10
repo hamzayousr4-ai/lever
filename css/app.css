@@ -1265,3 +1265,46 @@ html.rp-open{overflow:hidden}
 @keyframes cktap{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 60%,transparent)}100%{box-shadow:0 0 0 12px transparent}}
 @media (prefers-reduced-motion:reduce){.ck-tap.on{animation:none}}
 .vc-dl{margin-top:6px;font-weight:700;color:var(--acc)}.vc-dl.ok{color:var(--good)}.vc-dl:empty{display:none}
+
+/* ---------- Train home: compact header, compact preview, Start pinned above the tab bar on phones ---------- */
+.pagehead{align-items:center}
+.pagehead h1{font-size:clamp(34px,4.4vw,56px)}
+.art-cap{display:grid;gap:2px;border-radius:16px;padding:10px 14px;max-width:min(320px,calc(100% - 32px))}
+.art-cap span{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+.art-cap b{font-size:15px;line-height:1.2}
+.art-cap em{font-style:normal;font-weight:500;font-size:13px;line-height:1.35;color:#c5cfdc}
+.chgbtn{background:none;color:#8f9db0;font-weight:600;padding:0;min-height:44px;border-radius:0}
+.chgbtn:hover{background:none;color:#fff}
+.cta-dock{display:none}
+@media(max-width:999px){
+  /* the one Start button (same element, same handler), pinned in a bar directly above the tab bar */
+  .session #start{position:fixed;z-index:21;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:calc(var(--tabbar,70px) + 10px);
+    margin:0;justify-content:center;min-height:56px;font-size:18px}
+  .cta-dock{display:block;position:fixed;z-index:20;left:0;right:0;bottom:var(--tabbar,70px);height:76px;
+    background:color-mix(in srgb,var(--bg) 94%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+  body:has(.cta-dock) #tabs{border-top-color:transparent}
+  body:has(.cta-dock){padding-bottom:calc(92px + 76px)}
+}
+@media(max-width:860px){
+  .wrap{padding-top:max(16px,calc(env(safe-area-inset-top) + 8px))}
+  .pagehead{margin-bottom:14px;gap:12px}
+  .pagehead .eyebrow{margin-bottom:2px}
+  .pagehead h1{font-size:34px;line-height:1}
+  .wkring{width:50px;height:50px}.wkring b{font-size:18px}.wkring span{font-size:9px}
+  /* preview: a compact strip that gives way to the screen height; name and cue left, the 3D figure right */
+  .session-art{aspect-ratio:auto;height:clamp(150px,calc(100svh - 600px),min(220px,58vw))}
+  .session-art .demo{left:38%}
+  .session-art .demo img{padding:6px 0 0}
+  .art-cap{top:50%;bottom:auto;left:18px;transform:translateY(-50%);background:none;padding:0;max-width:44%}
+  .art-cap b{font-size:17px}
+  .session-txt{gap:12px;padding:6px 18px 18px}
+  .session h2{font-size:clamp(38px,11vw,46px)}
+}
+/* rank emblem: the rank's badge inside a thin ring filling toward the next rank; pairs with the week ring */
+.hdmarks{display:flex;align-items:center;gap:10px;flex:none}
+.rkemb{position:relative;width:76px;height:76px;flex:none;display:grid;place-items:center;text-decoration:none}
+.rkemb>svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.rkemb>svg circle{fill:none;stroke-width:3.5}.rkemb>svg .tr{stroke:var(--line)}.rkemb>svg .fg{stroke:var(--acc);stroke-linecap:round;transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1)}
+.rkemb .rkb{position:relative;width:112%;height:112%;display:grid;place-items:center;pointer-events:none}
+.rkemb .rkb svg{position:static;transform:none;width:100%;height:100%}
+@media(max-width:860px){.rkemb{width:50px;height:50px}.hdmarks{gap:8px}}

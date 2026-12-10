@@ -147,7 +147,12 @@ export function rank(state) {
   const nt = RANKS[ti + 1] || null;
   const reqs = nt ? RANK_AREAS.map((a, i) => { const p = stepIn(a.path), need = nt.std[i], lad = ladderFor(a.path);
     return { area: a.name, path: a.path, need, needId: lad[need - 1], step: p.step, id: p.id, frac: p.frac, met: p.step >= need, left: Math.max(0, need - p.step - p.frac) }; }) : [];
-  return { total: +total.toFixed(3), level, frac: level >= maxLevel ? 1 : total - Math.floor(total), maxLevel, tier: RANKS[ti], tierIdx: ti, nextTier: nt, reqs, met: reqs.filter(r => r.met).length, parts };
+  // how far from this rank's standards to the next rank's (0..1): each area from its current-rank step to its
+  // next-rank step, partial progress within a step included, averaged; 1 at the top rank (there is no next one)
+  const cur = RANKS[ti].std;
+  const toNext = !nt ? 1 : RANK_AREAS.reduce((t, a, i) => { const p = stepIn(a.path), lo = cur[i], hi = nt.std[i];
+    return t + (hi <= lo ? 1 : clamp((p.step + (p.frac || 0) - lo) / (hi - lo), 0, 1)); }, 0) / RANK_AREAS.length;
+  return { total: +total.toFixed(3), level, frac: level >= maxLevel ? 1 : total - Math.floor(total), maxLevel, tier: RANKS[ti], tierIdx: ti, nextTier: nt, reqs, met: reqs.filter(r => r.met).length, parts, toNext: +toNext.toFixed(3) };
 }
 
 // The block focus that best targets the standards still missing for the next rank (null if none needed).

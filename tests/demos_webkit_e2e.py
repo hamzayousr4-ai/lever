@@ -38,7 +38,6 @@ async def main():
         await pg.route('**/*.webp', lambda r: asyncio.ensure_future(slow(r)))
         await onboard(pg)
         # rounded corners from the first frame: reload, and come back from another tab, while recording
-        card = await pg.evaluate("(() => { const r = document.querySelector('.session').getBoundingClientRect(); return [r.left, r.top + scrollY, r.width]; })()")
         await pg.reload(); await pg.wait_for_timeout(1500)
         await pg.click('nav >> text=Explore'); await pg.wait_for_timeout(700); await pg.click('nav >> text=Train'); await pg.wait_for_timeout(1500)
         await one_picture(pg, 'train', 3000)
@@ -60,15 +59,16 @@ async def main():
         v = sorted(glob.glob('/tmp/wk-corner/*.webm'), key=os.path.getmtime)[-1]
         subprocess.run(['rm', '-rf', '/tmp/wk-corner/f']); os.makedirs('/tmp/wk-corner/f')
         subprocess.run(['ffmpeg', '-v', 'error', '-i', v, '-t', '8', '-vf', 'fps=25', '/tmp/wk-corner/f/%04d.png'], check=True)
-        x, y, w = card; sq = 0; seen = 0
+        sq = seen = 0
         for f in sorted(glob.glob('/tmp/wk-corner/f/*.png')):
-            im = Image.open(f).convert('RGB')
-            inside = im.getpixel((int(x + w / 2), int(y + 30)))            # the card itself (navy)
-            corner = im.getpixel((int(x + 2), int(y + 2)))                 # outside the 26 px rounding
-            page = im.getpixel((2, int(y + 2)))                              # the page beside the card
-            if sum(inside) < 200 and sum(page) > 600:                       # the card is on screen (not the splash)
-                seen += 1
-                if sum(corner) < 300: sq += 1
+            im = Image.open(f).convert('RGB'); W, H = im.size
+            if sum(im.getpixel((2, 2))) < 600: continue                        # splash or a dark overlay: no page to judge against
+            top = next((y for y in range(0, H // 2) if sum(im.getpixel((W // 2, y))) < 200), None)   # the card's top edge, in this frame
+            if top is None or sum(im.getpixel((W // 2, top + 40))) > 200: continue
+            left = next((x for x in range(0, W // 2) if sum(im.getpixel((x, top + 40))) < 200), None)
+            if left is None or left > 40 or sum(im.getpixel((max(0, left - 3), top + 40))) < 600: continue   # the full-width Train card, not a dark chip
+            seen += 1
+            if sum(im.getpixel((left + 2, top + 2))) < 300: sq += 1             # dark just inside the corner's curve = square
         print(f'corner frames: {seen} with the card on screen, {sq} with a square corner')
         if sq: problems.append(f'{sq} frames with square corners')
         if errs: problems.append('errors: ' + '; '.join(errs[:5]))

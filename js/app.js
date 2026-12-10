@@ -271,6 +271,15 @@ const ICON = {
   bolt: '<svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6l1-7z"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></svg>'
 };
+// the bottom tab bar's real height (safe area included), so the pinned Start bar sits exactly on top of it
+{ const t = document.getElementById('tabs'); if (t && 'ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--tabbar', t.getBoundingClientRect().height + 'px')).observe(t); }
+// The rank emblem beside the week ring: the rank's own badge (the one on the rank screen), inside a thin ring that
+// fills toward the next rank (E.rank().toNext, from the real rank standards). A full ring at the highest rank.
+function rankEmblem(r) {
+  const C = 2 * Math.PI * 28.5, f = r.nextTier ? r.toNext : 1;
+  const label = r.nextTier ? `Rank ${r.tier.name}, ${Math.round(f * 100)}% of the way to ${r.nextTier.name}` : `Rank ${r.tier.name}, the top rank`;
+  return `<a class="rkemb${r.nextTier ? '' : ' top'}" href="#progress/rank" aria-label="${label}" title="${label}"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28.5" class="tr"/><circle cx="32" cy="32" r="28.5" class="fg" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - f)}"/></svg><span class="rkb">${badge(r.tierIdx, r.level, 56)}</span></a>`;
+}
 function weekRing(week) {
   const C = 2 * Math.PI * 26, f = week / 6;
   return `<div class="wkring" aria-label="Week ${week} of 6"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" class="tr"/><circle cx="32" cy="32" r="26" class="fg" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - f)}"/></svg><div><b class="num">${week}</b><span>of 6</span></div></div>`;
@@ -292,8 +301,6 @@ function viewTrain(sub = trainSub) {
   const progDay = E.programDay(S), weekStart = progDay - (progDay % 7);
   const lastS = S.sessions[S.sessions.length - 1];
   const kicker = S.active ? 'Session in progress' : !S.sessions.length ? 'Your first session' : doneToday ? 'Done today · next up' : isDay ? 'Today' : `Next session · ${DOW[nextDay]}`;
-  const greet = !S.sessions.length ? `Let's start, ${esc(S.profile.name)}.` : doneToday ? `Good work today, ${esc(S.profile.name)}.` : isDay ? `Training day, ${esc(S.profile.name)}.` : `Rest day, ${esc(S.profile.name)}.`;
-  const sub2 = !S.sessions.length ? 'Week 1 calibrates everything — your first set of each main exercise sets your real targets.' : doneToday ? `Recovery is part of the program. Next session ${DOW[nextDay]}.` : isDay ? phase.note : 'Missed a session this week? You can still train today.';
   const flags = it => [it.rankFor && `Rank: ${it.rankFor.rank}`, it.focus && 'Focus', it.calib && 'Calibration set', it.trial && 'Trial set', it.primer && 'Technique primer', it.swapNote && 'Swapped'].filter(Boolean);
   const notes = lastS ? lastS.items.filter(i => i.decision && i.decision.kind !== 'skip') : [];
   const doneWeek = S.sessions.filter(s => s.week === week).length;
@@ -311,7 +318,7 @@ function viewTrain(sub = trainSub) {
   if (trainSub === 'notes') body = (lastS?.rankNotes?.length ? rankNotesHtml(lastS.rankNotes) : '') + (notes.length ? `<p class="small mut tabnote">From your last session, ${fmtD(lastS.date, true)}. Every change Lever makes to your plan is explained here.</p><div class="panel">${notes.map(i => `<div class="cnote k-${i.decision.kind}"><b>${esc(EX[i.id].name)}</b><p>${esc(i.decision.text)}</p></div>`).join('')}</div>` : '<div class="empty">After each session, this is where Lever explains every change it makes to your plan.</div>');
   app.innerHTML = `<div class="wrap wide"><div id="ib"></div>
     ${E.blockDone(S) && !S.active ? `<section class="blockdone"><div><span class="kicker">Six weeks complete</span><h2>Block ${S.block} done. Ready for the next one?</h2><p>The next block starts from the levels you've earned — not from scratch. Week 1 re-calibrates, then the targets climb again. Check Then vs Now in My Progress first.</p></div><div class="row"><button class="btn pri lg" id="nextblock">Start block ${S.block + 1}</button><a class="btn" href="#progress/compare">See my progress</a></div></section>` : ''}
-    <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}${E.focusOf(S) !== 'balanced' ? ` · ${E.FOCI[E.focusOf(S)].name} focus` : ''}</p><h1>${greet}</h1><p class="lede">${sub2}</p></div>${weekRing(week)}</header>
+    <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}${E.focusOf(S) !== 'balanced' ? ` · ${E.FOCI[E.focusOf(S)].name} focus` : ''}</p><h1>Your training</h1></div><div class="hdmarks">${rankEmblem(E.rank(S))}${weekRing(week)}</div></header>
     <section class="session">
       <div class="session-txt">
         <div class="row" style="justify-content:space-between;gap:10px"><span class="kicker">${kicker}</span>${S.active ? '' : `<button class="chgbtn" id="chg">${trainTpl ? 'Your pick · change' : 'Change session'}</button>`}</div>
@@ -320,10 +327,10 @@ function viewTrain(sub = trainSub) {
         <div class="seg" role="group" aria-label="Session mode">${[['full', 'Full'], ['time', 'Short on time'], ['recovery', 'Recovery']].map(([m, l]) => `<button data-mode="${m}" aria-pressed="${trainMode === m}">${l}</button>`).join('')}</div>
         ${trainMode === 'time' ? `<div class="seg sm" role="group" aria-label="Minutes available">${[20, 30, 40].map(m => `<button data-min="${m}" aria-pressed="${trainMinutes === m}">${m} min</button>`).join('')}</div>` : ''}
         ${sess.notes.length ? `<p class="session-note">${esc(sess.notes[0])}${sess.notes.length > 1 ? ` <span>+${sess.notes.length - 1} more change${sess.notes.length > 2 ? 's' : ''}</span>` : ''}</p>` : ''}
-        <button class="btn pri lg" id="start">${ICON.play}${S.active ? 'Resume session' : doneToday ? 'Train again' : 'Start session'}</button>
+        <div class="cta-dock" aria-hidden="true"></div><button class="btn pri lg" id="start">${ICON.play}${S.active ? 'Resume session' : doneToday ? 'Train again' : 'Start session'}</button>
         ${!isDay && trainedYesterday && S.profile.age < 18 && !S.active && S.sessions.length ? `<p class="session-warn">You trained yesterday — a rest day today makes the next session better.</p>` : ''}
       </div>
-      ${first ? `<div class="session-art">${demo(first.id)}<span class="art-cap">First up · ${esc(EX[first.id].name)}</span></div>` : ''}
+      ${first ? `<div class="session-art">${demo(first.id)}<div class="art-cap"><span>First up</span><b>${esc(EX[first.id].name)}</b>${EX[first.id].cues?.[0] ? `<em>${esc(EX[first.id].cues[0])}</em>` : ''}</div></div>` : ''}
     </section>
     <div class="tgrid">${weekCard()}${rankChip(E.rank(S))}</div>
     ${subnav('train', [['plan', 'Exercises', sess.items.length + (sess.finisher ? 1 : 0)], ['week', 'This week', `${doneWeek}/${S.profile.days.length}`], ['notes', 'Coach notes', notes.length || '']], trainSub)}
