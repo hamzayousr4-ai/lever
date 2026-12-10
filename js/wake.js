@@ -103,7 +103,10 @@ export class WakeDetector {
         x = y; C = L.cout;
       }
     }
-    let z = M.fcB; for (let c = 0; c < C; c++) { let mu = 0; for (let t = 0; t < T; t++) mu += x[c * T + t]; z += this.fcW[c] * mu / T; }
+    // the pooled 64-number summary of this second of sound: the classifier's input, and the "voice fingerprint" that
+    // personal wake training (Siri-style setup) compares against
+    const emb = this.emb && this.emb.length === C ? this.emb : (this.emb = new Float32Array(C));
+    let z = M.fcB; for (let c = 0; c < C; c++) { let mu = 0; for (let t = 0; t < T; t++) mu += x[c * T + t]; emb[c] = mu / T; z += this.fcW[c] * emb[c]; }
     return 1 / (1 + Math.exp(-z));
   }
   peakNorm() { const x = this.buf; let p = 0; for (let i = 0; i < x.length; i++) p = Math.max(p, Math.abs(x[i])); if (p < 1e-6) return x; const g = 10 ** (-3 / 20) / p, y = new Float32Array(x.length); for (let i = 0; i < x.length; i++) y[i] = x[i] * g; return y; }

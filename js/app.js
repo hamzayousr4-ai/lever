@@ -1562,8 +1562,8 @@ async function viewDiag() {
     if (!document.getElementById('dg-vc-out')) { clearInterval(dvcT); dvc?.stop(); return; }
     const st = dvc?.stats; if (!st) return;
     $('#dg-vc-out').textContent = [`state: ${st.state}${dvc.detail ? ' (' + dvc.detail + ')' : ''}`, `mic level:  ${bar(st.level, -80, -10)} ${st.level.toFixed(0)} dB`,
-      `wake score: ${bar(st.prob, 0, 1)} ${st.prob.toFixed(2)} (fires at 0.40)${st.gated ? ' · quiet' : ''}`, `coach speaking: ${st.speaking ? 'YES (mic ignored)' : 'no'} · blocked ${st.blockedBySpeech}`,
-      `command recogniser ready: ${st.modelReady ? 'yes' : 'no'} · audio ${st.sampleRate} Hz`, `wakes ${st.wakes} · confirmed ${st.verified} · rejected by 2nd check ${st.rejected}`, `last heard: “${st.heard}”`].join('\n');
+      `wake network: ${bar(st.prob, 0, 1)} ${st.prob.toFixed(2)}${st.gated ? ' · quiet' : ''}`, `coach speaking: ${st.speaking ? 'YES (mic ignored)' : 'no'} · blocked ${st.blockedBySpeech}`,
+      `command recogniser ready: ${st.modelReady ? 'yes' : 'no'} · audio ${st.sampleRate} Hz`, `network fired ${st.wakes} · woke ${st.verified}`, `last heard: “${st.heard}”`, ...(st.spots || []).slice(-3).map(x => 'spotted: ' + x)].join('\n');
   };
   $('#dg-vc-go').onclick = () => {
     voice.unlock();

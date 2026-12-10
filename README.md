@@ -36,15 +36,19 @@ watched.
 
 ## Hands-free voice control ("Lever, …")
 
-Off by default; Settings → Voice → Hands-free voice control. During a workout the microphone feeds a tiny wake-word
-network (`js/wake.js`, in `js/wake-worker.js`, trained with Heed) every 100 ms; nothing is recorded, stored or sent.
-When it fires, an on-device recogniser (Vosk, grammar limited to `VOCAB` in `js/voicecmd.js`, plus look-alike
-decoys) must also hear "lever" in the last 1.3 s, so "never", "clever", "level"… don't wake it. Then the command is
-parsed locally (`js/voicecmd.js`) and run through the player's own buttons and state (`voiceCommand` in
-`js/app.js`); ending the workout or skipping an exercise asks yes/no first. Detection is paused while the coach is
-talking. The microphone is released when the app is hidden and picked up again when it's back.
-Measured: 41/42 "Lever"s in unseen voices (even run straight into a command), 0 false wakes in 39 minutes of real
-speech from 10 unseen speakers and 0/60 look-alike phrases; ~12 ms per 100 ms of audio. Tests: `tests/voicecmd.test.mjs`,
+Off by default; Settings → Voice → Hands-free voice control (switching it on downloads the ~35 MB recogniser there,
+with progress). During a workout, whenever someone is talking, an on-device speech recogniser (Vosk, grammar limited
+to `VOCAB` in `js/voicecmd.js`, plus look-alike decoys) spots "lever" itself, Siri-style: it wakes on a "lever" it's
+sure of (word confidence ≥ 0.8), or a likely one (≥ 0.55) that the small wake-word network (`js/wake.js`, in
+`js/wake-worker.js`, trained with Heed) also scored ≥ 0.3; with that network's help it answers on the partial words,
+without waiting for the phrase to end. (The network alone missed some voices: one test voice scored 0.27–0.6 on
+"Lever" and was caught 0/7 times; the recogniser caught it every time.) Nothing is recorded, stored or sent. Then the
+command is parsed locally (`js/voicecmd.js`) and run through the player's own buttons and state (`voiceCommand` in
+`js/app.js`); ending the workout or skipping an exercise asks yes/no first. Listening is paused while the coach is
+talking. On iPhone the audio session is switched to play-and-record first (iOS won't open the mic in 'playback').
+The microphone is released when the app is hidden and picked up again when it's back. #diag has a live voice test.
+Measured: 84/84 "Lever"s in 4 unseen voice sets; no false wakes in 20 minutes of real speech or in same-voice
+look-alikes ("level up", "never mind", "that's clever"…). Tests: `tests/voicecmd.test.mjs`,
 `tests/wake.test.mjs`, `tests/voicectl_e2e.py [fake-mic.wav]` (a fake microphone says "Lever, add thirty seconds").
 
 ## Guided warm-up

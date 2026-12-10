@@ -50,7 +50,11 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
   const stats = { level: -120, prob: 0, gated: true, wakes: 0, rejected: 0, verified: 0, heard: '', blockedBySpeech: 0 };
   let state = 'off', detail = '', ctx = null, stream = null, src = null, tap = null, worker = null, rs = null, acc = [], accN = 0;
   let model = null, rec = null, ring = [], ringN = 0, listen = null, wanted = false, modelReady = false, verifying = null;
-  const set = (s, d = '') => { state = s; detail = d; onState?.(s, d); };
+  // Siri-style spotting: while someone is talking, the speech recogniser itself listens for "lever" (it caught every
+  // test "Lever", where the small first-stage network misses some voices); the network's score only helps it decide
+  let spotting = false, voiceAt = 0, probHiAt = 0;
+  const SPOT_SURE = 0.8, SPOT_MAYBE = 0.55, PROB_HELP = 0.3;
+  const set = (s, d = '') => { if (s === 'dormant' && state !== 'dormant') { spotting = false; if (model && ctx) newRec(); } state = s; detail = d; onState?.(s, d); };
 
   function feedWake(x16) {
     acc.push(x16); accN += x16.length;
@@ -68,6 +72,11 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
     if (verifying) { try { rec?.acceptWaveformFloat(x, ctx.sampleRate); } catch {} if (performance.now() > verifying.until) rejectWake(); return; }
     if (state === 'listening' || state === 'confirm') { try { rec?.acceptWaveformFloat(x, ctx.sampleRate); } catch {} if (listen && performance.now() > listen.until) endListening(); return; }
     feedWake(rs.push(x));
+    if (state !== 'dormant' || !modelReady) return;
+    const now = performance.now(), talking = now - voiceAt < 1200 && !speaking();
+    if (talking && !spotting) { spotting = true; reset(); for (const y of ring) { try { rec.acceptWaveformFloat(y, ctx.sampleRate); } catch {} } }
+    else if (talking) { try { rec.acceptWaveformFloat(x, ctx.sampleRate); } catch {} }
+    else if (spotting) { spotting = false; try { rec.retrieveFinalResult(); } catch {} }   // the phrase ended: its final words decide
   }
 
   async function loadCommands() {
@@ -94,7 +103,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
     listen.flushing = true; try { rec.retrieveFinalResult(); } catch {}
     setTimeout(() => { if (listen?.flushing) giveUp(); }, 900);
   }
-  function giveUp() { const L = listen; listen = null; if (L?.confirm) { L.confirm.no?.(); return say('Okay, carrying on.'); } chime(false); set('dormant'); }
+  function giveUp() { const L = listen; listen = null; spotting = false; if (L?.confirm) { L.confirm.no?.(); return say('Okay, carrying on.'); } chime(false); set('dormant'); }
   function startListening(confirm) {             // a yes/no answer: no wake word needed
     reset(); listen = { text: '', until: performance.now() + 5000, hard: performance.now() + 8000, confirm };
     set('confirm');
@@ -119,14 +128,30 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
   function newRec() {
     try { rec?.remove(); } catch {}
     const me = rec = new model.KaldiRecognizer(ctx.sampleRate, JSON.stringify([...VOCAB, '[unk]']));
-    me.on('result', m => { if (me !== rec) return; const t = m.result?.text || ''; if (t) stats.heard = t; if (verifying) { if (saysLever(t)) confirmWake(t); else rejectWake(); return; } if (listen) heard(t); });
-    me.on('partialresult', m => { if (me !== rec) return; const t = m.result?.partial || ''; if (verifying && saysLever(t)) return confirmWake(''); if (listen && t) listen.until = Math.max(listen.until, performance.now() + 1500); });
+    try { me.setWords(true); } catch {}
+    me.on('result', m => {
+      if (me !== rec) return; const t = m.result?.text || ''; if (t) stats.heard = t;
+      if (listen) return heard(t);
+      if (state !== 'dormant') return;
+      // spotting: a "lever" the recogniser is sure of, or a likely one the wake network also scored
+      const w = (m.result?.result || []).find(x => x.word === 'lever');
+      if (w) ((stats.spots ||= []).length > 20 && stats.spots.shift(), stats.spots).push(`final ${w.conf.toFixed(2)} prob${(performance.now() - probHiAt < 2500) ? '+' : '-'} “${t}”`);
+      if (w && (w.conf >= SPOT_SURE || (w.conf >= SPOT_MAYBE && performance.now() - probHiAt < 2500))) spotted(t);
+    });
+    me.on('partialresult', m => {
+      if (me !== rec) return; const t = m.result?.partial || '';
+      if (listen && t) { listen.until = Math.max(listen.until, performance.now() + 1500); return; }
+      // the fast path: "lever" in the partial words while the wake network also heard it, so it answers at once
+      if (state === 'dormant' && saysLever(t) && performance.now() - probHiAt < 1500) { ((stats.spots ||= []).length > 20 && stats.spots.shift(), stats.spots).push(`partial “${t}”`); spotted(''); }
+    });
   }
-  function onWake() {
-    if (state !== 'dormant' || speaking() || verifying || !modelReady) return;
-    // second stage: does the recogniser hear "lever" in the last 1.3 s (plus what follows)?
-    reset(); verifying = { until: performance.now() + 900 };
-    for (const x of ring) { try { rec.acceptWaveformFloat(x, ctx.sampleRate); } catch {} }
+  function onWake() { probHiAt = performance.now(); }   // the network fired: the recogniser's "lever" gets the benefit of the doubt
+  function spotted(text) {
+    if (state !== 'dormant' || listen || speaking()) return;
+    stats.verified++; stopSpeech(); chime(true);
+    listen = { text: '', until: performance.now() + 4500, hard: performance.now() + 8000, confirm: null, after: true };
+    set('listening');
+    if (text) heard(text);           // the whole command may already be in that result
   }
   function confirmWake(text) {
     if (!verifying) return; verifying = null; stats.verified++;
@@ -167,7 +192,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
       step = 'wake word';
       if (!worker) {
         worker = new Worker(new URL('./wake-worker.js', import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }) => { if (data.type === 'score') { stats.prob = data.prob || 0; stats.gated = !!data.gated; if (data.triggered) stats.wakes++; } if (data.type === 'score' && data.triggered) onWake(); if (data.type === 'score') handle.debug?.(data); };
+        worker.onmessage = ({ data }) => { if (data.type === 'score') { stats.prob = data.prob || 0; stats.gated = !!data.gated; if (!data.gated) voiceAt = performance.now(); if (data.prob >= PROB_HELP) probHiAt = performance.now(); if (data.triggered) stats.wakes++; } if (data.type === 'score' && data.triggered) onWake(); if (data.type === 'score') handle.debug?.(data); };
         await new Promise((ok, no) => { const f = ({ data }) => { if (data.type === 'ready') { worker.removeEventListener('message', f); ok(); } else if (data.type === 'error') no(new Error(data.error)); }; worker.addEventListener('message', f); worker.addEventListener('error', ev => no(new Error(ev.message || 'the wake-word worker could not start')), { once: true }); setTimeout(() => no(new Error('the wake-word worker did not answer')), 15000); worker.postMessage({ type: 'load', url: new URL(WAKE_URL, location.href).href }); });
       } else worker.postMessage({ type: 'reset' });
       if (ctx.state !== 'running') { set('paused', 'Tap to start listening.'); return; }
