@@ -376,7 +376,7 @@ let vc = null, vcCapT = 0;
 function voiceControl() {
   return vc ||= createVoiceControl({
     speaking: voice.speaking, chime: voice.chime, stopSpeech: () => voice.stop(), onState: paintVC, audioSession: voice.setRecording,
-    handle: { say: t => voice.say(t, true), command: voiceCommand }
+    handle: { say: t => { showCap(t, Math.max(3500, t.length * 70)); return voice.say(t, true); }, command: voiceCommand }
   });
 }
 function paintVC() {
@@ -411,7 +411,7 @@ async function voiceCommand(cmd) {
   const tick = () => voice.beep(990, 40, 0.05);
   switch (cmd.intent) {
     case 'none': case 'yes': case 'no': return null;
-    case 'unknown': voice.chime(false); return { show: `Didn’t catch that${cmd.text ? `: “${cmd.text}”` : ''}` };
+    case 'unknown': return { say: 'Sorry, I didn’t catch that.', show: `Didn’t catch that${cmd.text ? `: “${cmd.text}”` : ''}` };
     case 'whatsNext': {
       if (['check', 'warm'].includes(ph)) { const f = (a.sess || E.buildSession(S, a.mode || trainMode, { minutes: a.minutes || trainMinutes, template: tplOf(a.tpl) })).items[0]; return { say: `First up, ${L.spokenName(f.id)}. ${f.sets} sets of ${spokenTarget(f.id, f.target)}.` }; }
       if (ph === 'intro' && it) return { say: `${L.spokenName(it.id)}. ${it.sets} sets of ${spokenTarget(it.id, it.target)}.` };
@@ -1563,19 +1563,19 @@ async function viewDiag() {
       ${d.sides.length > 1 ? sideBlock(d.sides[0], 'Left side: ') + sideBlock(d.sides[1], 'Right side: ') : sideBlock(d.sides[0], '')}
       <p class="small">Notes: ${d.notes.length ? d.notes.map((n, i) => `${i === 0 ? '<b>spoken</b> ' : ''}“${esc(NOTES[n.id] || n.id)}” (confidence ${n.conf})`).join(' · ') : 'none (no clear pattern, or too few measured reps)'}</p></div>`).join('')
       : '<div class="panel"><p class="small mut">No camera sets on this device yet. Count a set with the camera, then come back.</p></div>'}</div>`;
-  let dvc = null, dvcT = 0;
+  let dvc = null, dvcT = 0, dvcSaid = '';
   const bar = (v, lo, hi, n = 20) => { const k = Math.max(0, Math.min(n, Math.round((v - lo) / (hi - lo) * n))); return '█'.repeat(k) + '░'.repeat(n - k); };
   const show = () => {
     if (!document.getElementById('dg-vc-out')) { clearInterval(dvcT); dvc?.stop(); return; }
     const st = dvc?.stats; if (!st) return;
     $('#dg-vc-out').textContent = [`state: ${st.state}${dvc.detail ? ' (' + dvc.detail + ')' : ''}`, `mic level:  ${bar(st.level, -80, -10)} ${st.level.toFixed(0)} dB`,
       `wake network: ${bar(st.prob, 0, 1)} ${st.prob.toFixed(2)}${st.gated ? ' · quiet' : ''}`, `coach speaking: ${st.speaking ? 'YES (mic ignored)' : 'no'} · blocked ${st.blockedBySpeech}`,
-      `command recogniser ready: ${st.modelReady ? 'yes' : 'no'} · audio ${st.sampleRate} Hz`, `network fired ${st.wakes} · woke ${st.verified}`, `last heard: “${st.heard}”`, ...(st.spots || []).slice(-3).map(x => 'spotted: ' + x)].join('\n');
+      `command recogniser ready: ${st.modelReady ? 'yes' : 'no'} · audio ${st.sampleRate} Hz`, `network fired ${st.wakes} · woke ${st.verified}`, `last heard: “${st.heard}”`, `answered: “${dvcSaid}”`, ...(st.spots || []).slice(-3).map(x => 'spotted: ' + x)].join('\n');
   };
   $('#dg-vc-go').onclick = () => {
     voice.unlock();
     dvc ||= createVoiceControl({ speaking: voice.speaking, chime: voice.chime, stopSpeech: () => voice.stop(), onState: show, audioSession: voice.setRecording,
-      handle: { say: () => {}, command: () => {} } });
+      handle: { say: t => { dvcSaid = t; return voice.say(t, true); }, command: c => ({ say: `I heard: ${c.text || 'lever'}` }) } });
     dvc.start(); clearInterval(dvcT); dvcT = setInterval(show, 150);
   };
   $('#dg-vc-stop').onclick = () => { dvc?.stop(); clearInterval(dvcT); show(); };

@@ -48,7 +48,7 @@ async def main():
         r = await cmd('how much rest is left'); check('rest left', 'seconds' in (r or {}).get('say', ''), r)
         r = await cmd('whats my target'); check('target', bool((r or {}).get('say')), r)
         r = await cmd('skip rest'); await pg.wait_for_timeout(500); check('skip rest → next set', (await st())['ph'] == 'set')
-        r = await cmd('the of a'); s = await st(); check('unclear words do nothing', s['ph'] == 'set' and (r or {}).get('say') is None, r)
+        r = await cmd('the of a'); s = await st(); check('unclear words change nothing, and say so', s['ph'] == 'set' and 'catch' in ((r or {}).get('say') or ''), r)
         r = await cmd('end workout'); check('end asks first', 'Yes or no' in (r or {}).get('ask', ''))
         check('…and nothing ended yet', (await st())['ph'] == 'set')
         r = await cmd('pause workout'); await pg.wait_for_timeout(300); check('pause the workout', await pg.locator('#q-res').count() == 1)

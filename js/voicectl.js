@@ -108,7 +108,28 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
     reset(); listen = { text: '', until: performance.now() + 5000, hard: performance.now() + 8000, confirm };
     set('confirm');
   }
-  async function say(text) { set('responding'); if (text) await handle.say(text); setTimeout(() => state === 'responding' && set('dormant'), 150); }
+  async function say(text) { set('responding'); if (text) await speakOut(text); setTimeout(() => state === 'responding' && set('dormant'), 150); }
+  // Like Siri: stop listening while answering. On iPhone an open microphone keeps the audio in record mode, where
+  // speech can be routed to the quiet earpiece or not play at all; so the mic is let go, the answer plays normally,
+  // and the mic is picked up again straight after (the recogniser, wake network and audio graph all stay loaded).
+  const MIC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  async function speakOut(text) {
+    const had = !!stream;
+    if (had) { try { src?.disconnect(); } catch {} try { stream.getTracks().forEach(t => t.stop()); } catch {} stream = src = null; audioSession?.(false); }
+    try { await handle.say(text); }
+    finally { if (had && wanted) await reopenMic(); }
+  }
+  async function reopenMic() {
+    try {
+      audioSession?.(true);
+      stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
+      if (!wanted) return release();
+      stream.getAudioTracks()[0].addEventListener('ended', () => { if (wanted) { release(); set('paused', 'The microphone was interrupted. Tap to listen again.'); } });
+      src = ctx.createMediaStreamSource(stream); src.connect(tap);
+      if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+      if (ctx.state !== 'running') set('paused', 'Tap the mic to listen again.');
+    } catch { release(); set('paused', 'Tap the mic to listen again.'); }
+  }
 
   async function run(cmd, confirm) {
     set('processing', cmd.text);
@@ -117,7 +138,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
       confirm.no?.(); return say(cmd.intent === 'no' ? 'Okay.' : 'Okay, carrying on.');
     }
     let r; try { r = await handle.command(cmd); } catch { r = { say: "Sorry, that didn't work." }; }
-    if (r?.confirm) { set('responding'); await handle.say(r.confirm.ask); if (!wanted) return; return startListening(r.confirm); }
+    if (r?.confirm) { set('responding'); await speakOut(r.confirm.ask); if (!wanted) return; return startListening(r.confirm); }
     set('done', r?.show || cmd.text);
     if (r?.say) return say(r.say);
     setTimeout(() => state === 'done' && set('dormant'), 900);
@@ -175,7 +196,7 @@ export function createVoiceControl({ speaking, chime, stopSpeech, onState, handl
       if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
       step = 'microphone';
       audioSession?.(true);   // iOS only opens the microphone in a recording-capable audio session
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });   // = MIC
       if (!wanted) return release();
       stream.getAudioTracks()[0].addEventListener('ended', () => { if (wanted) { release(); set('paused', 'The microphone was interrupted. Tap to listen again.'); } });
       step = 'audio';

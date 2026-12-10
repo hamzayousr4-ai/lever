@@ -41,8 +41,12 @@ export const hasPack = () => !!pack;
 export const engineName = () => pack ? 'the Lever coach voice (pre-recorded, works offline)' : settings.coach === 'coach' ? 'the Lever coach voice (loading…)' : tts ? 'the Claude voice' : ('speechSynthesis' in window ? 'your phone\u2019s built-in voice' : 'no voice — not supported here');
 export function voices() { try { return speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); } catch { return []; } }
 
+let primed = false;
 export function unlock() {
   try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); } catch {}
+  // iPhone only lets the speech engine talk later (voice-control answers aren't in the recorded pack) once it has
+  // spoken from a tap: say nothing, silently, from this one
+  if (!primed && typeof speechSynthesis !== 'undefined') { primed = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {} }
 }
 async function clip(key) {
   if (decoded.has(key)) return decoded.get(key);
