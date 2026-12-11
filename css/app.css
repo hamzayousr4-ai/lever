@@ -304,8 +304,8 @@ ul.clean.x li::before{background:var(--mut);border-radius:2px}
 @media(min-width:900px){
   .pl{max-width:1060px}
   .pl-main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:48px;align-items:start;align-content:center}
-  .pl-main>*{grid-column:2}
-  .pl-main>.demo{grid-column:1;grid-row:1 / span 30;width:100%;max-width:none}
+  .pl-main>*,.pl-main>.fitbox>*{grid-column:2}
+  .pl-main>.demo,.pl-main>.fitbox>.demo{grid-column:1;grid-row:1 / span 30;width:100%;max-width:none}
   .pl-main>.grid,.pl-main>.ring{grid-column:1 / -1}
   .pl>.stack{max-width:480px;width:100%;justify-self:end}
 }
