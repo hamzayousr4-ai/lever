@@ -9,11 +9,21 @@ export function load() {
   return state;
 }
 export function get() { return state; }
+// A save must never fail silently: if the browser's storage is full, drop this device's diagnostics caches (camera
+// and voice logs, rebuilt as you go) and try again; if it still fails, say so once (onSaveError).
+export const saveHealth = { ok: true, onError: null };
+function writeSafe() {
+  const json = JSON.stringify(state);
+  try { localStorage.setItem(KEY, json); saveHealth.ok = true; return true; } catch {}
+  try { for (const k of Object.keys(localStorage)) if (k !== KEY && /^lever\.(diag|trace|vcstats|replay)/.test(k)) localStorage.removeItem(k); localStorage.setItem(KEY, json); saveHealth.ok = true; return true; } catch {}
+  if (saveHealth.ok) { saveHealth.ok = false; try { saveHealth.onError?.(); } catch {} }
+  return false;
+}
 export function set(s) { state = s; save(); }
 export function save() {
   if (!state) return;
   state.updatedAt = Date.now();
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+  writeSafe();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(pushRemote, 1200);
   if (state.cloudCode) { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => cloudPush().catch(() => {}), 3000); }
@@ -31,7 +41,7 @@ async function pushRemote() {
 const API = '/api/sync';
 let cloudTimer = 0, onRemoteCb = null;
 export const cloud = { status: 'off', last: null, error: null };
-const writeLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+const writeLocal = () => writeSafe();
 const setCloud = (st, err = null) => { cloud.status = st; cloud.error = err; emit(); };
 export const cloudAvailable = () => !(window.claude && window.claude.use) && (location.protocol === 'https:' || location.hostname === 'localhost');
 async function call(method, body, code) {

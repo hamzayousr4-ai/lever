@@ -209,7 +209,11 @@ if __name__ == '__main__':
             'export const TEMPO_CLIPS = new Set(' + json.dumps(sorted(made)) + ');\n')
         sys.exit()
     report = {}
+    def done(cid):  # already smoothed (more frames than the 40-frame source): skip, so an interrupted run resumes
+        try: return Image.open(f'{ROOT}/assets/cfos/{cid}/clip.webp').n_frames > 40
+        except Exception: return False
     for cid in (args or ids()):
+        if not args and done(cid): continue
         fr, dur = load_src(cid); out, ms, m, _, _ = render(fr, dur)
         save(out, ms, f'{ROOT}/assets/cfos/{cid}/clip.webp')
         report[cid] = {'before': stats(fr), 'after': stats(out), 'kb': os.path.getsize(f'{ROOT}/assets/cfos/{cid}/clip.webp') // 1024}

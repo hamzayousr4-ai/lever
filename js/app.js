@@ -146,6 +146,7 @@ async function boot() {
   S = store.load();
   if (S && !S.v) S = null;
   applyTheme();
+  store.saveHealth.onError = () => toast("This phone's storage is full, so your last change couldn't be saved. Free some space, then Lever saves again.");
   if (S) E.migrate(S);
   voice.init();
   initDemoVideos();
@@ -1500,7 +1501,7 @@ function rankNotesHtml(notes, animate = false) {
   if (!notes?.length) return '';
   const nx = E.RANKS.find(r => r.name === notes[0].next), col = nx ? nx.col : '#cfd8e3';
   return `<div class="rnotes" style="--tc:${col}"><p class="rnotes-h"><b>Toward ${esc(notes[0].next)}</b><span class="small">What today did for your missing standards</span></p>${notes.map(n => `<div class="rnote${n.met ? ' met' : ''}"><span class="rn-top"><b>${esc(n.area)}</b><span class="small">${n.met ? 'Standard met ✓' : `${Math.round(n.before * 100)}% → <b class="num">${Math.round(n.after * 100)}%</b>`}</span></span>
-    <span class="rbar"><i class="rfill${animate ? ' grow' : ''}" style="width:${Math.max(3, (animate ? n.before : n.after) * 100)}%" data-to="${Math.max(3, n.after * 100)}"><b class="rspark"></b></i></span><span class="tiny">${n.met ? `${esc(EX[n.needId].name)} unlocked.` : n.after > n.before ? `Needs ${esc(EX[n.needId].name)}.` : `No change today. Needs ${esc(EX[n.needId].name)}: every set at the top of the range moves it.`}</span></div>`).join('')}</div>`;
+    <span class="rbar"><i class="rfill${animate ? ' grow' : ''}" style="width:${Math.max(3, (animate ? n.before : n.after) * 100)}%" data-to="${Math.max(3, n.after * 100)}"><b class="rspark"></b></i></span><span class="tiny">${n.met ? `${esc(EX[n.needId].name)} unlocked.` : n.after > n.before ? `Needs ${esc(EX[n.needId].name)}.` : n.after < n.before - 0.005 ? `Target reset from today's test set, so the next sets finish hard but clean. Needs ${esc(EX[n.needId].name)}.` : `No change today. Needs ${esc(EX[n.needId].name)}: every set at the top of the range moves it.`}</span></div>`).join('')}</div>`;
 }
 
 // ---------------- Placement test ----------------

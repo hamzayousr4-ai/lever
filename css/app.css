@@ -1337,3 +1337,6 @@ html.rp-open{overflow:hidden}
 /* Dark surfaces separate by a hairline edge instead of a shadow (shadows vanish on a dark page) */
 :root[data-theme=dark]{--sh:0 0 0 1px var(--line),0 12px 28px -18px #000c}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--sh:0 0 0 1px var(--line),0 12px 28px -18px #000c}}
+/* a primary button that isn't ready yet reads as "not yet", not as a faded or broken orange */
+.btn.pri:disabled{opacity:1;background:var(--card2,#131d2c);border-color:var(--line);color:var(--mut)}
+#player .btn.pri:disabled{background:#131d2c;border-color:#243245;color:#7d8a9c}

@@ -39,7 +39,8 @@ export const CAM_LINES = ['Get into position — counting starts when you move',
   'Back in position, clock running', 'Almost there, hold it!', 'Holding, keep the shape', 'Clock paused.', 'Set over', 'Hold broke — get back into position and it restarts',
   'Almost there — hold it!', 'Holding — keep the shape', 'Proven!', 'No camera available on this device.',
   'Camera permission was declined. Allow it in your browser settings to count reps.', 'Camera permission was declined. Allow it in your browser settings to prove this hold.',
-  'The pose tracker could not load. Check your connection once, then it works offline.', 'Thanks. Sent to the coach.', "Couldn't send right now. Your number is still saved."];
+  'The pose tracker could not load. Check your connection once, then it works offline.', 'Thanks. Sent to the coach.', "Couldn't send right now. Your number is still saved.",
+  'Camera paused. Reconnecting…', 'The camera keeps stopping. Close other apps using it, then tap Flip to try again.'];
 const ROT_BTN = '<button class="cam-rot" aria-label="Rotate picture" title="Rotate picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>';
 const ZOOM_BTN = '<button class="cam-zoom" hidden aria-label="Wide lens">1×</button>';
 const showZoom = (wrap, cam) => { const b = wrap.querySelector('.cam-zoom'); if (!b) return; b.hidden = !cam.canWide; b.textContent = cam.wide ? '0.5×' : '1×'; b.setAttribute('aria-pressed', String(cam.wide)); b.title = cam.wide ? 'Wide lens on (0.5×). Tap for 1×' : 'Tap for the wide lens (0.5×)'; };
