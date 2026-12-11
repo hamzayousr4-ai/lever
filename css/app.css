@@ -271,7 +271,7 @@ ul.clean.x li::before{background:var(--mut);border-radius:2px}
 /* player */
 #player{position:fixed;inset:0;z-index:50;background:#0a111c;color:#eef2f7;overflow:auto;--bg:#0a111c;--bg2:#132033;--card:#132033;--ink:#eef2f7;--mut:#9aa6b6;--line:#243245}
 #player[hidden]{display:none}
-.pl{max-width:640px;margin:0 auto;min-height:100%;display:grid;grid-template-rows:auto 1fr auto;padding:max(14px,env(safe-area-inset-top)) max(4vw,16px) max(18px,env(safe-area-inset-bottom))}
+.pl{max-width:640px;margin:0 auto;min-height:100%;display:grid;grid-template-rows:auto auto 1fr auto;padding:max(14px,env(safe-area-inset-top)) max(4vw,16px) max(18px,env(safe-area-inset-bottom))}
 .pl-top{display:flex;align-items:center;gap:12px}
 .pl-prog{flex:1;height:6px;border-radius:3px;background:#243245;overflow:hidden}
 .pl-prog i{display:block;height:100%;background:var(--acc);transition:width .3s}
@@ -1312,3 +1312,18 @@ html.rp-open{overflow:hidden}
 .rkemb .rkb{position:absolute;left:50%;top:50%;width:112%;height:112%;transform:translate(-50%,-50%);display:grid;place-items:center;pointer-events:none}
 .rkemb .rkb svg{position:static;transform:none;width:100%;height:100%}
 @media(max-width:860px){.rkemb{width:50px;height:50px}.hdmarks{gap:8px}}
+/* Set screens on a phone: everything that matters (name, count, stepper, buttons) always fits on screen without
+   scrolling; the demo figure takes whatever height is left, scaled evenly (never squashed), down to a floor. */
+@media (max-width:999px){
+  .pl.fit{height:100dvh;min-height:0;grid-template-rows:auto auto minmax(0,1fr) auto}
+  .pl.fit .pl-main{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;padding:12px 0}
+  .pl.fit .pl-main>*{flex:none}
+  .pl.fit .pl-main>.fitbox{flex:1 1 0;min-height:130px;container-type:size;display:grid;place-items:center}
+  .pl.fit .fitbox>.demo{width:min(100cqw,100cqh,420px);height:auto;max-width:none}
+  .pl.fit .pl-foot{position:static;background:none;padding-top:10px}
+  .pl.fit .big{font-size:clamp(72px,min(24vw,11dvh),132px)}
+  .pl.fit .stepper button{height:min(64px,7.5dvh)}
+}
+.fitbox{display:contents}
+@media (max-width:999px){.pl.fit .pl-main>.fitbox{display:grid}}
+.pl>.pl-top{grid-row:1}.pl>.vcap{grid-row:2}.pl>.pl-main{grid-row:3}.pl>.pl-foot{grid-row:4}

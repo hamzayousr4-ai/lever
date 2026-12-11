@@ -8,7 +8,7 @@ async def shoot(pg, name, full=True):
     await pg.wait_for_timeout(350); await pg.screenshot(path=f'{OUT}/{name}.png', full_page=full)
 async def run(b, tag, vp):
     errs = []
-    ctx = await b.new_context(viewport=vp, device_scale_factor=1)
+    ctx = await b.new_context(viewport=vp, device_scale_factor=1, color_scheme=os.environ.get('SCHEME', 'light'))
     pg = await ctx.new_page()
     pg.on('pageerror', lambda e: errs.append('PAGEERROR ' + str(e)))
     pg.on('console', lambda m: errs.append('CONSOLE ' + m.text) if m.type == 'error' else None)
@@ -55,6 +55,6 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
         await run(b, 'm', {'width': 390, 'height': 844})
-        await run(b, 'd', {'width': 1280, 'height': 820})
+        if os.environ.get('DESKTOP', '1') == '1': await run(b, 'd', {'width': 1280, 'height': 820})
         await b.close()
 asyncio.run(main())

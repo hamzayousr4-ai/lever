@@ -4,3 +4,4 @@ tests/__pycache__
 .wrangler
 .dev.vars
 __pycache__/
+tests/bench/vids

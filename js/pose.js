@@ -17,6 +17,9 @@ export async function loadPose() {
   loading = (async () => {
     vision = vision || await import(base + 'vendor/mediapipe/vision_bundle.mjs');
     files = files || await vision.FilesetResolver.forVisionTasks(base + 'vendor/mediapipe/wasm');
+    // diagnostics: localStorage lever.posecpu = 1 forces the CPU path (to compare devices or rule the GPU out)
+    let cpu = false; try { cpu = localStorage.getItem('lever.posecpu') === '1'; } catch {}
+    if (cpu) return await create('CPU');
     try { return await create('GPU'); } catch { return await create('CPU'); }
   })();
   try { return await loading; } catch (e) { loading = null; throw e; }

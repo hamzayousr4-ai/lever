@@ -12,6 +12,7 @@ async def main():
         pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto('http://localhost:8765/index.html'); await pg.wait_for_timeout(300)
         await pg.evaluate("localStorage.setItem('lever.debug','1')")
+        if '--cpu' in sys.argv: await pg.evaluate("localStorage.setItem('lever.posecpu','1')")
         await pg.evaluate("""(async () => { const m = await import('./js/camera.js'); window.__res = null;
           m.openCounter({ exId: '%s', name: 'Push-up', target: 50, uni: false }).then(r => window.__res = r); })()""" % EX)
         # the clip starts when the camera opens; wait for the tracker to load first

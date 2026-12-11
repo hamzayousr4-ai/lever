@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>web pose extraction</title>
+<video id="v" muted playsinline></video>
+<script type="module">
+// Runs the app's own web pose model (same bundle, model file and options as js/pose.js, CPU path) over a video,
+// frame by frame (seeked, not played, so the result doesn't depend on how fast this machine is).
+const base = new URL('../../', location.href).href;
+const vision = await import(base + 'vendor/mediapipe/vision_bundle.mjs');
+const files = await vision.FilesetResolver.forVisionTasks(base + 'vendor/mediapipe/wasm');
+const mk = () => vision.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: base + 'vendor/models/pose_landmarker_lite.task', delegate: 'CPU' }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+const v = document.getElementById('v'); const r3 = x => Math.round(x * 1e4) / 1e4;
+window.extract = async (url, step = 50) => {
+  const lm = await mk();
+  v.src = url; await new Promise((ok, no) => { v.onloadedmetadata = ok; v.onerror = no; });
+  const frames = [], dur = v.duration * 1000;
+  for (let t = 0; t < dur - 1; t += step) {
+    v.currentTime = t / 1000; await new Promise(ok => { v.onseeked = ok; });
+    const r = lm.detectForVideo(v, Math.round(t) + 1);
+    if (!r.landmarks?.length) { frames.push([Math.round(t)]); continue; }
+    frames.push([Math.round(t), r.landmarks[0].map(p => [r3(p.x), r3(p.y), Math.round((p.visibility ?? 0) * 1000) / 1000]), r.worldLandmarks[0].map(p => [r3(p.x), r3(p.y), r3(p.z)])]);
+  }
+  lm.close();
+  return { aspect: Math.round(v.videoWidth / v.videoHeight * 1e4) / 1e4, frames };
+};
+window.ready = true;
+</script>
