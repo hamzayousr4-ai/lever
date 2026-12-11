@@ -133,9 +133,19 @@ function demo(imgOrEx, opts = {}) {
 }
 
 // ---------------- boot & routing ----------------
+// Appearance: dark by default (the workout player, rank emblems and 3D figures are designed on dark); light, or
+// following the phone, from Training setup.
+function applyTheme() {
+  const t = S?.settings?.theme || 'dark', root = document.documentElement;
+  if (t === 'system') delete root.dataset.theme; else root.dataset.theme = t;
+  const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#070c14' : '#ffffff');
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
 async function boot() {
   S = store.load();
   if (S && !S.v) S = null;
+  applyTheme();
   if (S) E.migrate(S);
   voice.init();
   initDemoVideos();
@@ -1718,7 +1728,8 @@ function progScreen(k, { week, adj }) {
     ${S.blocks.length ? `<div class="callout quiet"><b>Past blocks</b><p>${S.blocks.map(b => `Block ${b.n}: ${b.start} to ${b.end}, ${b.sessions} sessions`).join(' · ')}</p></div>` : ''}`;
   if (k === 'paths') return `<div class="paths">${Object.keys(S.paths).map(path => { const id = E.currentEx(S, path), lad = ladderFor(path), i = lad.indexOf(id); return `<button class="pathcard" data-ex="${id}">${demo(id)}<div class="pbody"><span class="ppath">${PATHS[path].name}</span><b>${esc(EX[id].name)}</b><div class="lad">${lad.map((l, n) => `<i class="${n < i ? 'done' : n === i ? 'cur' : ''}"></i>`).join('')}</div><span class="small mut">Level ${i + 1} of ${lad.length} · target ${tgt(id, S.ex[id].target)}${S.paths[path].ready ? ` · ${S.paths[path].ready} of 3 toward next level` : ''}${p.override?.[path] ? ' · your swap' : ''}</span></div></button>`; }).join('')}</div>`;
   if (k === 'week') { const tpls = E.templates(p); return `<div class="tpls">${tpls.map((t, n) => `<div class="tpl"><span class="kicker">${p.days[n] != null ? DOW[p.days[n]] : 'Extra'}</span><b>${t.name}</b><ul>${t.slots.map(([pa, role]) => `<li><span>${PATHS[pa].name}</span><em>${role === 'main' ? 'main' : role === 'sec' ? 'secondary' : 'accessory'}</em></li>`).join('')}<li><span>Finisher</span><em>EMOM</em></li></ul></div>`).join('')}</div><p class="small mut" style="margin-top:14px">Sessions rotate in this order. Change your days in <a href="#program/training">Training setup</a>.</p>`; }
-  if (k === 'training') return `<div class="panel stack">
+  if (k === 'training') return `<div class="panel stack"><div class="field">Appearance ${chipGroup('theme', [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match phone']], S.settings.theme || 'dark')}</div></div>
+    <div class="panel stack" style="margin-top:16px">
       <label class="field">Name <input type="text" id="s-name" value="${esc(p.name)}" maxlength="30"></label>
       <div class="field">Training days ${chipGroup('days', [1, 2, 3, 4, 5, 6, 0].map(d => [d, DOW[d]]), Object.fromEntries(p.days.map(d => [d, true])), true)}<span class="tiny mut">Pick 2 to 4.</span></div>
       <div class="field">Session length ${chipGroup('minutes', [[30, '30 min'], [45, '45 min'], [60, '60 min']], p.minutes)}</div></div>
@@ -1778,6 +1789,7 @@ function progBind(k) {
     if (gk === 'focus') p.focus = v;
     if (gk === 'limits') p.limits[v] = !p.limits[v];
     if (gk === 'coach') { S.settings.coach = v; voice.configure(S.settings); }
+    if (gk === 'theme') { S.settings.theme = v; applyTheme(); }
     save(); pwa.syncPush(S).catch(() => {}); re();
   });
   app.querySelectorAll('[data-unswap]').forEach(b => b.onclick = () => { delete p.override[b.dataset.unswap]; save(); re(); });

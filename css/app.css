@@ -6,8 +6,8 @@ COLOUR and TYPE: white and soft grey grounds, deep navy ink, sky stage, one sign
 LAYOUT: phone-first single column; ≥1000px a left sidebar and a two-column content grid; the player is a focused dark screen.
 */
 :root{color-scheme:light dark;
---bg:light-dark(#ffffff,#0a111c);--bg2:light-dark(#f3f5f8,#0f1826);--ink:light-dark(#0e1a2b,#edf1f6);--mut:light-dark(#5d6878,#93a0b2);--line:light-dark(#e4e8ee,#1d2838);
---card:light-dark(#ffffff,#111b2a);--navy:#0e1a2b;--navy2:#16263d;--stage:#daf1fd;--acc:#f2552c;--acc2:#ff6b45;--good:light-dark(#127a50,#45c48c);--warn:light-dark(#9a5500,#f0a646);
+--bg:light-dark(#ffffff,#0b121d);--bg2:light-dark(#f3f5f8,#070c14);--ink:light-dark(#0e1a2b,#eef2f7);--mut:light-dark(#5d6878,#97a3b4);--line:light-dark(#e4e8ee,#1a2434);
+--card:light-dark(#ffffff,#0e1622);--card2:light-dark(#f7f9fb,#131d2c);--navy:#0e1a2b;--navy2:#16263d;--stage:#daf1fd;--acc:#f2552c;--acc2:#ff6b45;--good:light-dark(#127a50,#45c48c);--warn:light-dark(#9a5500,#f0a646);
 --r:18px;--r2:12px;--sh:0 1px 2px rgba(14,26,43,.05),0 8px 24px -12px rgba(14,26,43,.18)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -1327,3 +1327,13 @@ html.rp-open{overflow:hidden}
 .fitbox{display:contents}
 @media (max-width:999px){.pl.fit .pl-main>.fitbox{display:grid}}
 .pl>.pl-top{grid-row:1}.pl>.vcap{grid-row:2}.pl>.pl-main{grid-row:3}.pl>.pl-foot{grid-row:4}
+/* Toasts sit above the bottom controls in the app, so they never cover the page title; in the workout player (whose
+   buttons are at the bottom) they stay at the top. */
+#toast{top:auto;bottom:calc(var(--tabbar,72px) + 96px + env(safe-area-inset-bottom));transform:translate(-50%,16px)}
+#toast.on{transform:translate(-50%,0)}
+#player:not([hidden]) ~ #toast,#sheet:not([hidden]) ~ #toast{top:calc(14px + env(safe-area-inset-top));bottom:auto;transform:translate(-50%,-16px)}
+#player:not([hidden]) ~ #toast.on,#sheet:not([hidden]) ~ #toast.on{transform:translate(-50%,0)}
+@media (min-width:1000px){#toast{bottom:32px}}
+/* Dark surfaces separate by a hairline edge instead of a shadow (shadows vanish on a dark page) */
+:root[data-theme=dark]{--sh:0 0 0 1px var(--line),0 12px 28px -18px #000c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--sh:0 0 0 1px var(--line),0 12px 28px -18px #000c}}
