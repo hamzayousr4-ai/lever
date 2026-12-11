@@ -27,14 +27,19 @@ for (const c of new Map(Object.values(CFOS).map(c => [c.id, c])).values()) {
   }
   assert.ok(!fs.existsSync(`${root}assets/cfos/${c.id}/clip.mp4`), `${c.id}: the old opaque clip is gone`);
 }
-// tempo clips: same frames, retimed, with the pause held on one frame
+// tempo clips: rendered at 30 fps with the tempo built into the motion (scripts/cfos-smooth.py --tempo): the loop
+// lasts down + pause + up seconds, and the figure slows into the pause and picks up out of it (checked by motion
+// measurement when the clips are made), instead of one frame held for the pause
 const { TEMPO_CLIPS } = await import('../js/cfos-tempo.js');
 assert.ok(TEMPO_CLIPS.has('push-up 3-1-1'), 'tempo push-up has its paused clip');
 for (const k of TEMPO_CLIPS) {
   const [id, t] = k.split(' '), b = fs.readFileSync(`${root}assets/cfos/${id}/clip-${t}.webp`), d = [];
   for (let i = 12; i < b.length; ) { const n = b.readUInt32LE(i + 4); if (b.toString('ascii', i, i + 4) === 'ANMF') d.push(b[i + 20] | b[i + 21] << 8 | b[i + 22] << 16); i += 8 + n + (n & 1); }
   const [, hold] = t.split('-').map(Number);
-  if (hold) assert.ok(Math.max(...d) >= hold * 1000, `${k}: the bottom is held for the pause`);
+  const sum = t.split('-').map(Number).reduce((x, y) => x + y, 0) * 1000, tot = d.reduce((x, y) => x + y, 0);
+  assert.ok(Math.abs(tot - sum) <= sum * 0.05, `${k}: the loop lasts the tempo (${tot} ms vs ${sum} ms)`);
+  // 30 fps; identical frames at the stillest point of the pause are stored once with their combined time
+  assert.ok(d.every(x => x % 33 === 0 && x <= Math.max(33, hold * 1000)), `${k}: plays at 30 frames a second`);
   assert.equal(d.length, 40, `${k}: every frame kept`);
 }
 const license = fs.readFileSync(`${root}assets/cfos/LICENSE.md`, 'utf8'); assert.match(license, /CC BY-SA 4\.0/);

@@ -187,8 +187,8 @@ def save(frames, ms, path):
     ims[0].save(path, save_all=True, append_images=ims[1:], duration=round(ms), loop=0, quality=58, alpha_quality=70, method=6, minimize_size=True, allow_mixed=False)
 
 def ids():
-    out = subprocess.run(['git', '-C', ROOT, 'ls-tree', '--name-only', f'{SRC_REV}:assets/cfos/'], capture_output=True, text=True, check=True).stdout.split()
-    return [x for x in out if not x.endswith('.md')]
+    out = subprocess.run(['git', '-C', ROOT, 'ls-tree', f'{SRC_REV}:assets/cfos/'], capture_output=True, text=True, check=True).stdout.splitlines()
+    return [l.split('\t')[1] for l in out if l.split()[1] == 'tree']   # exercise folders only
 
 if __name__ == '__main__':
     args = sys.argv[1:]
