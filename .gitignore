@@ -3,3 +3,4 @@ node_modules
 tests/__pycache__
 .wrangler
 .dev.vars
+__pycache__/

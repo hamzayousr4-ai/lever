@@ -395,7 +395,8 @@ export function decide(state, item, recovery = false) {
   }
   // calibration / review sets set targets directly from performance
   if (item.calib && item.log[0]?.calib) {
-    const c = item.log[0].v;
+    // the player lowers the session's remaining targets after the test set; judge against the target it started with
+    const c = item.log[0].v, T = item.log[0].target0 ?? item.target;
     if (item.calibKind === 'review') { ps.review = true; ps.reviewResult = { id: item.id, v: c, date: iso(today(state._dayOffset || 0)) }; }
     else { ps.calibrated = true; ps.baseline = { id: item.id, v: c, date: iso(today(state._dayOffset || 0)) }; }
     if (c >= hi + (e.type === 'hold' ? 20 : 8) && onLadder >= 0 && ladder[onLadder + 1] && item.calibKind !== 'review') {

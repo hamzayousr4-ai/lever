@@ -946,7 +946,7 @@ function logSet(v, l, r) {
   const cam = a.cam; a.cam = null;
   if (info.kind === 'primer') { it.primerDone = true; } else it.log.push({ v, l, r, calib: info.kind === 'calib', t: Date.now(), ...(cam ? { cam } : {}) });
   // calibration adjusts remaining targets in-session
-  if (info.kind === 'calib') { it.log[it.log.length - 1].target0 = it.target; it.target = Math.max(E.range(S, it.id)[0], Math.min(E.range(S, it.id)[1], Math.round(v * 0.8))); toast(`Calibrated: working target ${tgt(it.id, it.target)}`); voice.say(`Calibrated. New working target. ${L.target(it.id, it.target)}`); }
+  if (info.kind === 'calib') { const T0 = it.target, [lo, hi] = E.range(S, it.id); it.log[it.log.length - 1].target0 = T0; it.target = Math.max(lo, Math.min(hi, v >= T0 ? Math.max(T0, Math.round(v * 0.8)) : Math.round(v * 0.8))); toast(`Calibrated: working target ${tgt(it.id, it.target)}`); voice.say(`Calibrated. New working target. ${L.target(it.id, it.target)}`); }
   const doneSets = it.log.length >= it.sets;
   const P = info.kind === 'primer' ? null : partner(it);
   if (P && P.log.length < P.sets && (P.log.length < it.log.length || doneSets)) {

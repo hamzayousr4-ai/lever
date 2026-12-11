@@ -15,7 +15,8 @@ const inWeek = (S, mon) => { const a = iso(mon), b = iso(new Date(mon.getTime() 
 export function plannedIn(S, mon) {
   const start = firstDay(S); let n = 0;
   for (let k = 0; k < 7; k++) { const d = new Date(mon.getTime() + k * DAY + 3600e3); d.setHours(0, 0, 0, 0); if (d >= start && S.profile.days.includes(d.getDay())) n++; }
-  return n;
+  // a week with no planned days left (the program started on a weekend) still counts if you trained in it
+  return n || Math.min(1, new Set(inWeek(S, mon).map(s => s.date)).size);
 }
 // Count distinct training days, so "Train again" on the same day never inflates a week.
 const daysTrained = list => new Set(list.map(s => s.date)).size;
@@ -50,7 +51,7 @@ const cleanSession = s => s.items.length > 0 && s.items.every(i => (i.tech ?? 0)
 const finisherDone = s => s.finisher && s.finisher.log && s.finisher.log.filter(Boolean).length >= s.finisher.rounds;
 
 export const POOL = {
-  full: { name: 'Full week', icon: 'cal', desc: n => `Train on all ${n} planned days.` },
+  full: { name: 'Full week', icon: 'cal', desc: n => n ? `Train on all ${n} planned day${n === 1 ? '' : 's'}.` : 'No planned days left this week. One session counts.' },
   early: { name: 'Strong start', icon: 'bolt', desc: () => 'Train on your first planned day of the week.' },
   clean: { name: 'Clean reps', icon: 'star', desc: () => 'Rate your form Solid or Perfect on every exercise, in 2 sessions.' },
   finish: { name: 'Finisher', icon: 'flame', desc: () => 'Complete every round of the finisher, twice.' },

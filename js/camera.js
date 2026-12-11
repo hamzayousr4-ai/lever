@@ -4,6 +4,9 @@ import { RepCounter, profileFor, VARIANTS, uprightPose, PersonLock } from './rep
 import { SetAnalyzer, compareSides } from './biomech.js';
 import { framing, SetupWatch, SETUP_LINES, AngleWatch, viewFor, holdView } from './framing.js';
 import { ReplayRecorder, setLastReplay } from './replay-data.js';
+import { openCam, wantWide, setWide, watchStream } from './cam-source.js';
+import { loadPose, detectPose, poseInfo, LandmarkSmoother } from './pose.js';
+export { isUltraWide, openCam, wantWide } from './cam-source.js';
 
 // ---------- picture rotation ----------
 // With rotation lock on, a phone propped sideways can deliver a sideways picture, and pose tracking then sees a
@@ -39,66 +42,15 @@ export const CAM_LINES = ['Get into position — counting starts when you move',
   'The pose tracker could not load. Check your connection once, then it works offline.', 'Thanks. Sent to the coach.', "Couldn't send right now. Your number is still saved."];
 const ROT_BTN = '<button class="cam-rot" aria-label="Rotate picture" title="Rotate picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>';
 const ZOOM_BTN = '<button class="cam-zoom" hidden aria-label="Wide lens">1×</button>';
-// Back camera 0.5× (ultra-wide). iPhone Safari lists each back lens as its own camera ("Back Ultra Wide Camera");
-// Android may instead offer a zoom below 1. Front cameras have no wider lens.
-const WIDE_KEY = 'lever.camWide';
-export const wantWide = () => { try { return localStorage.getItem(WIDE_KEY) !== '0'; } catch { return true; } };
-const setWide = on => { try { localStorage.setItem(WIDE_KEY, on ? '1' : '0'); } catch {} };
-export const isUltraWide = label => /ultra[\s-]?wide/i.test(label || '') && !/front/i.test(label || '');
-// iOS gives facingMode 'environment' a virtual multi-lens camera that swaps lenses and crops on its own (looks like a
-// random zoom), so each mode opens one physical lens by id: "Back Ultra Wide Camera" for 0.5×, "Back Camera" for 1×.
-let lens; // undefined = not looked yet; else { wide, main } device ids (null when absent)
-async function findLenses() {
-  if (lens) return lens;
-  try {
-    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
-    if (!cams.some(d => d.label)) return { wide: null, main: null }; // names stay hidden until camera permission is given; look again later
-    const back = cams.filter(d => /back|rear/i.test(d.label) && !/front/i.test(d.label));
-    lens = { wide: back.find(d => isUltraWide(d.label))?.deviceId || null,
-      main: back.find(d => /^back camera$/i.test(d.label.trim()))?.deviceId || back.find(d => !/ultra|wide|dual|triple|tele|desk/i.test(d.label))?.deviceId || null };
-  } catch { lens = { wide: null, main: null }; }
-  return lens;
-}
-const byId = (id, size) => navigator.mediaDevices.getUserMedia({ video: { ...size, deviceId: { exact: id } }, audio: false });
-// Opens the camera. Returns { stream, wide (0.5× in use), canWide (a 0.5× lens exists for this side) }.
-export async function openCam(facing, wide) {
-  const size = { width: { ideal: 960 }, height: { ideal: 720 } };
-  if (facing === 'environment') {
-    const L = await findLenses();
-    if (L.wide && wide) { try { return { stream: await byId(L.wide, size), wide: true, canWide: true }; } catch {} }
-    if (L.main) { try { return { stream: await byId(L.main, size), wide: false, canWide: !!L.wide }; } catch {} }
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: facing }, audio: false });
-    const L2 = await findLenses();
-    if (L2.wide || L2.main) { // first look happened only now: reopen on the fixed lens
-      const id = (wide && L2.wide) || L2.main;
-      if (id) { try { const s2 = await byId(id, size); stream.getTracks().forEach(t => t.stop()); return { stream: s2, wide: id === L2.wide, canWide: !!L2.wide }; } catch {} }
-    }
-    const t = stream.getVideoTracks()[0], z = t?.getCapabilities?.().zoom;
-    if (z && z.min < 1) {
-      if (wide) { try { await t.applyConstraints({ advanced: [{ zoom: z.min }] }); return { stream, wide: true, canWide: true }; } catch {} }
-      return { stream, wide: false, canWide: true };
-    }
-    return { stream, wide: false, canWide: !!L2.wide };
-  }
-  return { stream: await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: facing }, audio: false }), wide: false, canWide: false };
-}
 const showZoom = (wrap, cam) => { const b = wrap.querySelector('.cam-zoom'); if (!b) return; b.hidden = !cam.canWide; b.textContent = cam.wide ? '0.5×' : '1×'; b.setAttribute('aria-pressed', String(cam.wide)); b.title = cam.wide ? 'Wide lens on (0.5×). Tap for 1×' : 'Tap for the wide lens (0.5×)'; };
 import { HOLDS, geom } from './holds.js';
 
-let landmarker = null, loading = null;
-const base = new URL('../', import.meta.url).href;
 
 export function cameraSupported() {
   try { return !!navigator.mediaDevices?.getUserMedia && window.self === window.top && /^https:|^http:\/\/localhost/.test(location.href); } catch { return false; }
 }
 export const canCount = exId => !!profileFor(exId);
 
-// Pose model: lite. Benchmarked against 'full' on 47 real exercise videos with this counter: full was no more
-// accurate (36 vs 37 within one rep) and is a 9 MB download that runs ~2x slower. One person is tracked: asking
-// MediaPipe for two makes it re-detect every frame and the joints get jumpy (one push-up video: 23 of 30 counted
-// vs 7). The tracker already sticks to the person it found; PersonLock stops a passer-by taking over on a dropout.
-const loadedModel = 'lite';
-let delegate = null;
 
 // Diagnostics for the last few camera sets (the #diag page): tracking quality, timing, and what the movement
 // analysis measured. Numbers only, kept on this device.
@@ -136,20 +88,18 @@ function setupCheck(stage, speak, exId, view) {
   };
 }
 const debugOn = () => { try { return localStorage.getItem('lever.debug') === '1'; } catch { return false; } };
-async function load() {
-  if (landmarker) return landmarker;
-  if (loading) return loading;
-  loading = (async () => {
-    const v = await import(base + 'vendor/mediapipe/vision_bundle.mjs');
-    const fs = await v.FilesetResolver.forVisionTasks(base + 'vendor/mediapipe/wasm');
-    const opts = d => ({ baseOptions: { modelAssetPath: base + 'vendor/models/pose_landmarker_lite.task', delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
-    try { landmarker = await v.PoseLandmarker.createFromOptions(fs, opts('GPU')); delegate = 'GPU'; }
-    catch { landmarker = await v.PoseLandmarker.createFromOptions(fs, opts('CPU')); delegate = 'CPU'; }
-    return landmarker;
-  })();
-  try { return await loading; } catch (e) { loading = null; throw e; }
+// Resize the overlay only when its size changes (setting canvas.width every frame reallocates it: a measurable cost on
+// phones at 20 frames a second).
+function fitCanvas(c) { const w = Math.round(c.clientWidth * devicePixelRatio), h = Math.round(c.clientHeight * devicePixelRatio); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return [w, h]; }
+// Restarts after the camera drops out, a few times at most, so a broken camera can't loop forever.
+function recoverer(cue, start) {
+  const hist = [];
+  return why => {
+    const n = performance.now(); while (hist.length && n - hist[0] > 30000) hist.shift();
+    if (hist.length >= 3) { cue('The camera keeps stopping. Close other apps using it, then tap Flip to try again.', true); return; }
+    hist.push(n); if (why !== 'resume') cue('Camera paused. Reconnecting…', true); setTimeout(start, why === 'resume' ? 50 : 400);
+  };
 }
-
 const BONES = [[11, 13], [13, 15], [12, 14], [14, 16], [11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
 
 // Opens a full-screen counter. Resolves with { reps, l, r, summary } or null if cancelled.
@@ -174,6 +124,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     document.body.append(wrap);
     const video = wrap.querySelector('video'), canvas = wrap.querySelector('canvas'), ctx = canvas.getContext('2d');
     const countEl = wrap.querySelector('.cam-count b'), cueEl = wrap.querySelector('.cam-cue'), nameEl = wrap.querySelector('.cam-name'), ofEl = wrap.querySelector('.cam-of'), ncEl = wrap.querySelector('.cam-nc');
+    let unwatch = null, recover = null; const smooth = new LandmarkSmoother();
     let facing = 'user', stream = null, raf = 0, counter = null, sideName = uni ? 'left' : '', first = null, lastCue = 0, stopped = false, lastTs = -1;
     const setLabels = () => { nameEl.textContent = name + (uni ? ` · ${sideName} side` : ''); ofEl.textContent = `of ${target}`; };
     setLabels();
@@ -194,14 +145,16 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
     video.addEventListener('resize', () => { onResize(); const a = video.videoWidth / video.videoHeight; if (!a) return; if (counter) { counter.aspect = a; counter.baseAspect = null; } if (an) an.aspect = a; });
 
+    recover = recoverer((t, f) => cue(t, f), () => start());
     async function start() {
       stop(true);
       try {
         const cam = await openCam(facing, wantWide()); stream = cam.stream; showZoom(wrap, cam);
       } catch (e) { cue(e && e.name === 'NotAllowedError' ? 'Camera permission was declined. Allow it in your browser settings to count reps.' : 'No camera available on this device.', true); return; }
       video.srcObject = stream; await video.play().catch(() => {});
+      unwatch?.(); unwatch = watchStream(stream, video, recover);
       rotate(0);
-      try { await load(); } catch { cue('The pose tracker could not load. Check your connection once, then it works offline.', true); return; }
+      try { await loadPose(); } catch { cue('The pose tracker could not load. Check your connection once, then it works offline.', true); return; }
       counter = counter || new RepCounter(key, { aspect: video.videoWidth / video.videoHeight || 4 / 3, exId, strict });
       counter.aspect = video.videoWidth / video.videoHeight || 4 / 3; counter.baseAspect = null; counter.rot = rot;
       an = an || new SetAnalyzer(exId); an.aspect = counter.aspect; an.rot = rot;
@@ -216,10 +169,10 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       if (ts - lastTs < 45) return; // ~20 fps is plenty
       lastTs = ts;
       let res; const d0 = performance.now();
-      try { res = landmarker.detectForVideo(video, ts); } catch { return; }
+      res = detectPose(video, ts); if (!res) return;
       perf.frames++; if (perf.ms.length < 6000) perf.ms.push(performance.now() - d0);
       const who = lock.pick(res?.landmarks), lm = who >= 0 ? res.landmarks[who] : null, wl = who >= 0 ? res.worldLandmarks?.[who] : null;
-      draw(lm);
+      draw(smooth.apply(lm, ts));
       if (lm) rec(ts, lm, wl);
       if (frozen != null) return;
       replay.frame(ts, lm, wl, rot, video.videoWidth / video.videoHeight || 4 / 3);
@@ -249,7 +202,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     }
     function debugText() {
       const sec = (performance.now() - perf.t0) / 1000, last = an?.reps.at(-1);
-      return `${delegate || '?'} ${loadedModel} · ${(perf.frames / sec).toFixed(0)} fps · pose ${pct(perf.ms, 0.5)}/${pct(perf.ms, 0.95)} ms\nin view ${Math.round(100 * perf.seen / Math.max(1, perf.frames))}% · joints ${perf.vis.length ? (perf.vis.at(-1)).toFixed(2) : '-'}` +
+      return `${poseInfo().delegate || '?'} ${poseInfo().model} · ${(perf.frames / sec).toFixed(0)} fps · pose ${pct(perf.ms, 0.5)}/${pct(perf.ms, 0.95)} ms\nin view ${Math.round(100 * perf.seen / Math.max(1, perf.frames))}% · joints ${perf.vis.length ? (perf.vis.at(-1)).toFixed(2) : '-'}` +
         (last ? `\nrep ${last.i}: ${last.seen ? `range ${last.rom}° (${last.src}) down ${last.lower ?? '-'}s up ${last.lift ?? '-'}s${last.lr != null ? ` L-R ${last.lr}°` : ''}` : last.why}` : '');
     }
     // the set's movement summary (both sides for one-sided exercises) and a diagnostics record
@@ -262,13 +215,13 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       const gap = compareSides(bioA, bio); if (gap) notes.unshift(gap);
       const best = notes.sort((a, b) => b.conf - a.conf).filter((n, i, a) => a.findIndex(m => m.id === n.id) === i).slice(0, 2);
       const sec = (performance.now() - perf.t0) / 1000;
-      saveDiag({ at: Date.now(), ex: exId, model: loadedModel, delegate, rot, aspect: Math.round((video.videoWidth / video.videoHeight || 0) * 100) / 100, sec: Math.round(sec),
+      saveDiag({ at: Date.now(), ex: exId, model: poseInfo().model, delegate: poseInfo().delegate, rot, aspect: Math.round((video.videoWidth / video.videoHeight || 0) * 100) / 100, sec: Math.round(sec),
         fps: Math.round(perf.frames / Math.max(1, sec)), ms50: pct(perf.ms, 0.5), ms95: pct(perf.ms, 0.95), inView: Math.round(100 * perf.seen / Math.max(1, perf.frames)), vis: pct(perf.vis, 0.5), eng95: pct(perf.eng.map(x => x * 1000), 0.95),
         counted, counter: [first?.counter, counter].filter(Boolean).map(c => { const x = c.summary(); return { reps: x.reps, wrong: x.wrong, offPose: x.offPose, partials: x.partials, unseen: x.unseen, variant: x.variant, why: x.why }; }), sides: (bioA ? [[firstAn, bioA], [an, bio]] : [[an, bio]]).map(([z, b]) => b && { ...b, notes: undefined, repsList: z.reps.slice(0, 80) }), notes: best });
       return bio || bioA || rid ? { rom: bio?.rom ?? bioA?.rom, lower: bio?.lower ?? bioA?.lower, lift: bio?.lift ?? bioA?.lift, src: bio?.src ?? bioA?.src, notes: best.map(n => ({ id: n.id, conf: n.conf })), rid } : null;
     }
     function draw(lm) {
-      const w = canvas.width = canvas.clientWidth * devicePixelRatio, h = canvas.height = canvas.clientHeight * devicePixelRatio;
+      const [w, h] = fitCanvas(canvas);
       ctx.clearRect(0, 0, w, h);
       if (!lm) return;
       // map video coords (object-fit: cover) to canvas
@@ -280,7 +233,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { if ((lm[i].visibility ?? 1) < 0.4) continue; const [x, y] = P(lm[i]); ctx.beginPath(); ctx.arc(x, y, 6 * devicePixelRatio, 0, 7); ctx.fill(); }
     }
     function stop(keep) {
-      stopped = true; cancelAnimationFrame(raf);
+      stopped = true; cancelAnimationFrame(raf); unwatch?.(); unwatch = null;
       if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
       if (!keep) { wrap.remove(); removeEventListener('resize', onResize); }
     }
@@ -302,7 +255,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       if (act === 'rsend') {
         const btn = e.target.closest('button'); btn.disabled = true; btn.textContent = 'Sending…';
         const cur = counter ? counter.summary() : { reps: 0 };
-        try { await report({ ex: exId, counted: frozen, actual, model: loadedModel, why: (counter ? counter.summary().why : []), rot, aspect: video.videoWidth / video.videoHeight || 4 / 3, frames: trace }); cue('Thanks. Sent to the coach.', true); }
+        try { await report({ ex: exId, counted: frozen, actual, model: poseInfo().model, why: (counter ? counter.summary().why : []), rot, aspect: video.videoWidth / video.videoHeight || 4 / 3, frames: trace }); cue('Thanks. Sent to the coach.', true); }
         catch { cue('Couldn\'t send right now. Your number is still saved.', true); }
         const bio = finish(frozen);
         setTimeout(() => { stop(); resolve({ reps: actual, l: uni ? actual : undefined, r: undefined, summary: { ...cur, reps: actual, clean: Math.min(cur.clean ?? actual, actual), corrected: true, counted: frozen, bio } }); }, 700);
@@ -342,6 +295,7 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     const video = wrap.querySelector('video'), canvas = wrap.querySelector('canvas'), cx = canvas.getContext('2d');
     const countEl = wrap.querySelector('.cam-count b'), cueEl = wrap.querySelector('.cam-cue');
     wrap.querySelector('.cam-name').textContent = name;
+    let unwatch = null, recover = null; const smooth = new LandmarkSmoother();
     let facing = 'user', stream = null, raf = 0, stopped = false, lastTs = -1, held = 0, lastOk = 0, startedAt = 0, best = 0, done = false, lastSay = 0, breaks = 0, prevTs = 0, wasOk = false, inPos = false;
     // 3D replay of the hold (in memory and on this device only)
     const replay = new ReplayRecorder({ exId, name });
@@ -357,13 +311,15 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     const speak = speaker(say);
     const cue = (t, force) => { if (cueEl.textContent !== t || force) speak(t, force); cueEl.textContent = t; };
     setup = setupCheck(stage, speak, exId, holdView(H));
+    recover = recoverer((t, f) => cue(t, f), () => start());
     async function start() {
       stop(true);
       try { const cam = await openCam(facing, wantWide()); stream = cam.stream; showZoom(wrap, cam); }
       catch (e) { cue(e && e.name === 'NotAllowedError' ? 'Camera permission was declined. Allow it in your browser settings to prove this hold.' : 'No camera available on this device.'); return; }
       video.srcObject = stream; await video.play().catch(() => {});
+      unwatch?.(); unwatch = watchStream(stream, video, recover);
       placeRotated(stage, [video, canvas], rot, facing === 'user');
-      try { await load(); } catch { cue('The pose tracker could not load. Check your connection once, then it works offline.'); return; }
+      try { await loadPose(); } catch { cue('The pose tracker could not load. Check your connection once, then it works offline.'); return; }
       cue(H.cue); stopped = false; loop();
     }
     function loop() {
@@ -371,8 +327,8 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       raf = requestAnimationFrame(loop);
       if (video.readyState < 2) return;
       const ts = performance.now(); if (ts - lastTs < 60) return; lastTs = ts;
-      let res; try { res = landmarker.detectForVideo(video, ts); } catch { return; }
-      const who = lock.pick(res?.landmarks), lm = who >= 0 ? res.landmarks[who] : null, wl = who >= 0 ? res.worldLandmarks?.[who] : null; draw(lm);
+      let res; res = detectPose(video, ts); if (!res) return;
+      const who = lock.pick(res?.landmarks), lm = who >= 0 ? res.landmarks[who] : null, wl = who >= 0 ? res.worldLandmarks?.[who] : null; draw(smooth.apply(lm, ts));
       const asp = video.videoWidth / video.videoHeight || 4 / 3, up = lm && uprightPose(lm, null, asp, rot);
       const g = up && geom(up.lm, up.aspect);
       const ok = !!(g && H.ok(g));
@@ -400,13 +356,13 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
       if (!done && held >= seconds) { done = true; beep && beep(988, 220); cue('Proven!', true); setTimeout(() => { stop(); resolve({ seconds: Math.floor(held), passed: true, rid: keep(held) }); }, 900); }
     }
     function draw(lm) {
-      const w = canvas.width = canvas.clientWidth * devicePixelRatio, h = canvas.height = canvas.clientHeight * devicePixelRatio;
+      const [w, h] = fitCanvas(canvas);
       cx.clearRect(0, 0, w, h); if (!lm) return;
       const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(w / vw, h / vh), ox = (w - vw * s) / 2, oy = (h - vh * s) / 2, P = p => [ox + p.x * vw * s, oy + p.y * vh * s];
       cx.lineWidth = 5 * devicePixelRatio; cx.lineCap = 'round'; cx.strokeStyle = startedAt ? 'rgba(80,220,140,.9)' : 'rgba(255,255,255,.85)';
       for (const [a, b] of BONES) { if ((lm[a].visibility ?? 1) < 0.4 || (lm[b].visibility ?? 1) < 0.4) continue; const [x1, y1] = P(lm[a]), [x2, y2] = P(lm[b]); cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.stroke(); }
     }
-    function stop(keep) { stopped = true; cancelAnimationFrame(raf); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } if (!keep) { wrap.remove(); removeEventListener('resize', onResize); } }
+    function stop(keep) { stopped = true; cancelAnimationFrame(raf); unwatch?.(); unwatch = null; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } if (!keep) { wrap.remove(); removeEventListener('resize', onResize); } }
     wrap.addEventListener('click', e => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (e.target.closest('.cam-flip')) { facing = facing === 'user' ? 'environment' : 'user'; start(); return; }
