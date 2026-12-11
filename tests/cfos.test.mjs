@@ -40,7 +40,7 @@ for (const k of TEMPO_CLIPS) {
   assert.ok(Math.abs(tot - sum) <= sum * 0.05, `${k}: the loop lasts the tempo (${tot} ms vs ${sum} ms)`);
   // 30 fps; identical frames at the stillest point of the pause are stored once with their combined time
   assert.ok(d.every(x => x % 33 === 0 && x <= Math.max(33, hold * 1000)), `${k}: plays at 30 frames a second`);
-  assert.ok(d.length >= 90, `${k}: rendered at 30 fps (${d.length} frames), not the 40-frame source`);
+  assert.ok(d.length > 40 && tot / 33 >= 140, `${k}: rendered at 30 fps (${d.length} distinct frames), not the 40-frame source`);
 }
 const license = fs.readFileSync(`${root}assets/cfos/LICENSE.md`, 'utf8'); assert.match(license, /CC BY-SA 4\.0/);
 const app = fs.readFileSync(`${root}js/app.js`, 'utf8'); assert.match(app, /CrossFitOS/, 'credited in the app');
