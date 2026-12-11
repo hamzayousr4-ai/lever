@@ -870,7 +870,7 @@ h3,.panel h3{font-size:26px;font-weight:780;line-height:1}
 .demo .pose{position:absolute;inset:0}
 .demo .pose.two{animation:pose var(--cyc,3.2s) infinite}
 /* each pose holds, then eases into the other (no hard snap); --pk interpolates because it is a registered number */
-@keyframes pose{0%,34%{--pk:0;animation-timing-function:cubic-bezier(.45,0,.25,1)}50%,84%{--pk:1;animation-timing-function:cubic-bezier(.45,0,.25,1)}100%{--pk:0}}
+@keyframes pose{0%,40%{--pk:0;animation-timing-function:cubic-bezier(.45,0,.25,1)}46%,90%{--pk:1;animation-timing-function:cubic-bezier(.45,0,.25,1)}96%,100%{--pk:0}}
 /* the incoming pose reaches full strength before the outgoing one fades, so the figure never looks see-through */
 .demo .pose.two img.st{opacity:clamp(0,calc(2 - 2 * var(--pk)),1)}
 .demo .pose.two img.pk{opacity:clamp(0,calc(2 * var(--pk)),1)}

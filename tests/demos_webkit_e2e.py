@@ -1,5 +1,6 @@
 # Exercise demos in WebKit (Safari's engine) on an iPhone 13 profile, with pictures arriving slowly (150 ms each):
-#  - every visible demo shows exactly one picture at every moment (never blank, never both poses), on Train, Explore,
+#  - every visible demo always shows a picture (never blank), and two poses overlap only during the brief eased
+#    dissolve between them, on Train, Explore,
 #    a path page, an exercise sheet and in the workout player;
 #  - the clip (animated, transparent) takes over in a big viewer and actually animates;
 #  - the Train session card has rounded corners from its very first frame (no square-corner flash).
@@ -20,11 +21,13 @@ async def onboard(pg):
     await pg.wait_for_timeout(300); await pg.click('#o-next'); await pg.wait_for_timeout(800)
 
 async def one_picture(pg, tag, ms):
-    bad = tot = 0
+    blank = both = tot = 0
     for _ in range(ms // 100):
-        await pg.wait_for_timeout(100); r = await pg.evaluate(ONE); tot += len(r); bad += sum(1 for x in r if x != 1)
-    print(f'{tag}: {tot} samples, {bad} without exactly one picture')
-    if bad: problems.append(f'{tag}: {bad} samples blank or doubled')
+        await pg.wait_for_timeout(100); r = await pg.evaluate(ONE); tot += len(r); blank += sum(1 for x in r if x == 0); both += sum(1 for x in r if x >= 2)
+    print(f'{tag}: {tot} samples, {blank} blank, {both} mid-dissolve')
+    # never blank; two poses overlap only during the short eased dissolve between them (about 2 x 0.2 s per cycle)
+    if blank: problems.append(f'{tag}: {blank} samples blank')
+    if tot and both / tot > 0.16: problems.append(f'{tag}: two poses visible in {both} of {tot} samples (longer than the dissolve)')
 
 async def main():
     async with async_playwright() as p:
