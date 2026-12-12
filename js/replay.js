@@ -376,7 +376,7 @@ export async function openReplay(R = currentReplay(), { title = '', onClose } = 
     x.fillStyle = 'rgba(10,17,28,0.55)'; x.fillRect(0, H - 64, W, 64);
     x.font = '800 30px Archivo, system-ui, sans-serif'; x.fillStyle = '#edf1f6'; x.textBaseline = 'middle'; x.textAlign = 'left';
     x.fillText((title || R.name || 'Lever').toUpperCase(), 22, H - 32);
-    x.textAlign = 'right'; x.fillStyle = '#3a63eb'; x.fillText('LEVER', W - 22, H - 32);
+    x.textAlign = 'right'; x.fillStyle = '#3ddc97'; x.fillText('LEVER', W - 22, H - 32);
     if (D.t >= clip.end || performance.now() - clip.at > 14000) clip.rec.state === 'recording' && clip.rec.stop();
   }
   clipBtn?.addEventListener('click', async () => {

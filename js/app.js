@@ -101,6 +101,11 @@ function medalShelf() {
     <ol class="mweeks">${all.slice(0, 8).map(k => { const got = m[k] || [], ids = k === wkKey ? cur.map(c => c.id) : got.concat(Array(Math.max(0, 3 - got.length)).fill(null));
       return `<li class="${got.length >= 3 ? 'perfect' : ''}"><span>${k === wkKey ? 'This week' : 'Week of ' + fmtD(k)}</span><span class="wkmed">${ids.slice(0, 3).map(id => `<i class="${id && got.includes(id) ? 'on' : ''}" title="${id ? H.POOL[id].name : ''}">${id ? hsvg(H.POOL[id].icon) : ''}</i>`).join('')}</span></li>`; }).join('')}</ol></div>`;
 }
+// One line on Train: streak, this week's days, challenges done. The full card lives in My Progress, Awards.
+function weekStrip() {
+  const st = H.streak(S), ch = H.challenges(S, { camera: camFlag() }), lit = st.weeks > 0 && st.alive, done = ch.filter(c => c.done).length;
+  return `<a class="wkstrip${lit ? ' lit' : ''}" href="#progress/milestones" aria-label="Streak and challenges">${flameBadge(st.weeks, lit)}<span class="ws-t"><b>${st.weeks ? `${st.weeks}-week streak` : 'No streak yet'}</b><span>${done} of ${ch.length} challenges</span></span>${dayStrip(st)}</a>`;
+}
 function weekCard({ fresh = [], readOnly = false, st = H.streak(S), ch = H.challenges(S, { camera: camFlag() }), medals = H.medalCount(S) } = {}) {
   const lit = st.weeks > 0 && st.alive;
   return `<section class="wkcard${lit ? ' lit' : ''}">
@@ -317,8 +322,7 @@ function viewTrain(sub = trainSub) {
   const notes = lastS ? lastS.items.filter(i => i.decision && i.decision.kind !== 'skip') : [];
   const doneWeek = S.sessions.filter(s => s.week === week).length;
   let body = '';
-  if (trainSub === 'plan') body = `<p class="small mut tabnote">Tap any exercise for the demo, cues and muscles.</p>
-    <div class="plan">${sess.items.map((it, k) => `<button class="pcard" data-ex="${it.id}">${demo(it.id)}<span class="pnum num">${String(k + 1).padStart(2, '0')}</span><div class="pbody"><span class="ppath">${PATHS[it.path].name}</span><b>${esc(EX[it.id].name)}</b><div class="row tight"><span class="pill ink">${E.describeTarget(it)}</span>${flags(it).map(f => `<span class="pill acc">${f}</span>`).join('')}</div></div></button>`).join('')}
+  if (trainSub === 'plan') body = `<div class="plan">${sess.items.map((it, k) => `<button class="pcard" data-ex="${it.id}">${demo(it.id)}<span class="pnum num">${String(k + 1).padStart(2, '0')}</span><div class="pbody"><span class="ppath">${PATHS[it.path].name}</span><b>${esc(EX[it.id].name)}</b><div class="row tight"><span class="pill ink">${E.describeTarget(it)}</span>${flags(it).map(f => `<span class="pill acc">${f}</span>`).join('')}</div></div></button>`).join('')}
     ${sess.finisher ? `<div class="pcard fin">${demo(sess.finisher.moves[0].id)}<span class="pnum num">${ICON.bolt}</span><div class="pbody"><span class="ppath">Finisher · every minute on the minute</span><b>${sess.finisher.minutes}-minute EMOM</b><span class="small mut">${sess.finisher.moves.map(m => `${tgt(m.id, m.n)} ${EX[m.id].name.toLowerCase()}`).join(' / ')}</span></div></div>` : ''}</div>`;
   if (trainSub === 'week') {
     const tpls = E.templates(S.profile);
@@ -330,7 +334,7 @@ function viewTrain(sub = trainSub) {
   if (trainSub === 'notes') body = (lastS?.rankNotes?.length ? rankNotesHtml(lastS.rankNotes) : '') + (notes.length ? `<p class="small mut tabnote">From your last session, ${fmtD(lastS.date, true)}. Every change Lever makes to your plan is explained here.</p><div class="panel">${notes.map(i => `<div class="cnote k-${i.decision.kind}"><b>${esc(EX[i.id].name)}</b><p>${esc(i.decision.text)}</p></div>`).join('')}</div>` : '<div class="empty">After each session, this is where Lever explains every change it makes to your plan.</div>');
   app.innerHTML = `<div class="wrap wide"><div id="ib"></div>
     ${E.blockDone(S) && !S.active ? `<section class="blockdone"><div><span class="kicker">Six weeks complete</span><h2>Block ${S.block} done. Ready for the next one?</h2><p>The next block starts from the levels you've earned — not from scratch. Week 1 re-calibrates, then the targets climb again. Check Then vs Now in My Progress first.</p></div><div class="row"><button class="btn pri lg" id="nextblock">Start block ${S.block + 1}</button><a class="btn" href="#progress/compare">See my progress</a></div></section>` : ''}
-    <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}${E.focusOf(S) !== 'balanced' ? ` · ${E.FOCI[E.focusOf(S)].name} focus` : ''}</p><h1>Your training</h1></div><div class="hdmarks">${rankEmblem(E.rank(S))}${weekRing(week)}</div></header>
+    <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}${E.focusOf(S) !== 'balanced' ? ` · ${E.FOCI[E.focusOf(S)].name} focus` : ''}</p><h1>${S.active ? 'In progress' : doneToday ? 'Done today' : isDay || !S.sessions.length ? 'Today' : 'Rest day'}</h1></div><div class="hdmarks">${rankEmblem(E.rank(S))}${weekRing(week)}</div></header>
     <section class="session">
       <div class="session-txt">
         <div class="row" style="justify-content:space-between;gap:10px"><span class="kicker">${kicker}</span>${S.active ? '' : `<button class="chgbtn" id="chg">${trainTpl ? 'Your pick · change' : 'Change session'}</button>`}</div>
@@ -344,7 +348,7 @@ function viewTrain(sub = trainSub) {
       </div>
       ${first ? `<div class="session-art">${demo(first.id)}<div class="art-cap"><span>First up</span><b>${esc(EX[first.id].name)}</b>${EX[first.id].cues?.[0] ? `<em>${esc(EX[first.id].cues[0])}</em>` : ''}</div></div>` : ''}
     </section>
-    <div class="tgrid">${weekCard()}${rankChip(E.rank(S))}</div>
+    ${weekStrip()}
     ${subnav('train', [['plan', 'Exercises', sess.items.length + (sess.finisher ? 1 : 0)], ['week', 'This week', `${doneWeek}/${S.profile.days.length}`], ['notes', 'Coach notes', notes.length || '']], trainSub)}
     <div class="tabbody">${body}</div>
   </div>`;
@@ -653,17 +657,17 @@ function pCheck() {
       ${CK_PAIN.map(([k, , pts]) => pts.map(([x, y]) => `<g class="ck-spot" data-a="${k}"><circle class="ck-pulse" cx="${x}" cy="${y}" r="12"/><circle class="ck-dot" cx="${x}" cy="${y}" r="5"/></g>`).join('')).join('')}
     </svg>`;
   shell(`<p class="eyebrow">Check-in</p><h2 class="ck-h">How's the body today?</h2>
-    <section class="ck-gauge" id="ck-g" aria-live="polite">
+    <section class="ck-panel"><div class="ck-gauge" id="ck-g" aria-live="polite">
       <svg viewBox="0 0 100 100" class="ck-ring" aria-hidden="true"><circle class="tr" cx="50" cy="50" r="42"/><circle class="fg" id="ck-arc" cx="50" cy="50" r="42" pathLength="100"/></svg>
       <div class="ck-gt"><b id="ck-word"></b><span id="ck-plan"></span></div>
       <p class="ck-msg" id="ck-msg"></p>
-    </section>
+    </div>
     <div class="ck-row ck-sleep"><div class="ck-rh"><span>Sleep last night</span><b class="ck-val"><span id="ck-sl-v"></span><small id="ck-sl-h"></small></b></div>
       <div class="ck-dial"><div class="ck-ticks">${ticks.map(h => `<i data-h="${h}" class="${h % 1 ? 'half' : ''}"></i>`).join('')}</div>
         <input type="range" id="sl" min="4" max="11" step="0.5" value="${r.sleep}" aria-label="Hours of sleep"></div>
       <div class="ck-scale"><span>4 h</span><span>8 h</span><span>11 h</span></div></div>
     ${meter('soreness', CK_SORE, 'sore')}
-    ${meter('energy', CK_ENERGY, 'energy')}
+    ${meter('energy', CK_ENERGY, 'energy')}</section>
     <div class="ck-row ck-pain"><div class="ck-figure" id="painc" role="group" aria-label="Where it hurts">${body}<canvas class="ck-3d" hidden></canvas><div class="ck-hot"></div></div>
       <div class="ck-ptext"><span>Anything hurting?</span><p class="small">Tap where. Sharp pain, or in a joint.</p>
         <div class="ck-areas">${CK_PAIN.map(([k, l]) => `<button class="ck-area" data-a="${k}" aria-pressed="false">${l}</button>`).join('')}</div></div></div>
@@ -905,7 +909,7 @@ function pSet() {
   }
   const lrUi = e.uni && info.kind !== 'trial';
   shell(`<p class="eyebrow">${esc(info.label)}${it.pair ? ' · superset' : ''}</p><h2>${esc(e.name)}</h2><div class="fitbox">${demo(info.id)}</div>${dots}
-    <p class="mut" style="text-align:center">${info.kind === 'calib' ? 'Clean reps, stop with about two left. How many did you do?' : `Target ${tgt(info.id, info.target)} · stop with ${it.rir} left`}</p>
+    <p class="setline">${info.kind === 'calib' ? 'Test set: stop with two reps left' : `Target ${tgt(info.id, info.target)}, stop with ${it.rir} left`}</p>
     ${lrUi ? `<div class="lr">${['l', 'r'].map(s => `<div><span>${s === 'l' ? 'Left' : 'Right'}</span><div class="stepper sm"><button id="m${s}" aria-label="One fewer, ${s === 'l' ? 'left' : 'right'}">−</button><div class="num" id="v${s}">${dg(a['v' + s])}</div><button id="p${s}" aria-label="One more, ${s === 'l' ? 'left' : 'right'}">+</button></div></div>`).join('')}</div><p class="tiny mut" style="text-align:center">Start with your weaker side. Targets follow the weaker side.</p>`
     : `<div class="stepper"><button id="m" aria-label="One fewer">−</button><div class="big num" id="rv">${dg(a.val)}</div><button id="p" aria-label="One more">+</button></div>`}
     <p class="cue" style="text-align:center">${esc(cue)}</p>
@@ -1085,8 +1089,16 @@ function pSum() {
     <span class="rs-body"><span class="rs-top"><b class="rs-name">${tb.name}</b><span class="rs-lvtag">Level <b class="rs-lv num">${rb.level}</b></span></span>
     <span class="rbar lg"><i class="rfill rs-fill" style="width:${Math.max(3, (rb.total % 1) * 100)}%"><b class="rspark"></b></i></span>
     <span class="rs-foot"><span class="rs-sub">Level ${rb.level} → ${rb.level + 1}</span><span class="rs-delta"></span><span class="rs-pct num">${Math.round((rb.total % 1) * 100)}%</span></span></span></div>` : '';
-  shell(`<p class="eyebrow">Session complete · ${last.minutes} min</p>${stage}${rankNotesHtml(last.rankNotes, !a.rankShown)}<h2>What changes next time</h2>
-    <div class="row"><div class="grow"><div class="num" style="font-size:44px">${reps}</div><span class="small mut">quality reps</span></div><div class="grow"><div class="num" style="font-size:44px">${secs}s</div><span class="small mut">time under tension in holds</span></div><div class="grow"><div class="num" style="font-size:44px">${last.items.length}</div><span class="small mut">exercises</span></div></div>
+  // personal bests set today: each exercise's best set against every earlier session
+  const prevBest = {}; for (const ss of S.sessions.slice(0, -1)) for (const i of ss.items || []) for (const l of i.log || []) prevBest[i.id] = Math.max(prevBest[i.id] || 0, l.v || 0);
+  const pbsToday = last.items.map(i => ({ id: i.id, v: Math.max(0, ...(i.log || []).map(l => l.v || 0)), was: prevBest[i.id] })).filter(p => p.v > 0 && p.was != null && p.v > p.was);
+  const avgTech = (() => { const t = last.items.map(i => i.tech).filter(Boolean); return t.length ? (t.reduce((x, y) => x + y, 0) / t.length) : null; })();
+  const camReps = last.items.reduce((x, i) => x + (i.log || []).filter(l => l.cam).reduce((y, l) => y + (l.v || 0), 0), 0);
+  const board = `<div class="finale"><p class="eyebrow">${fmtD(last.date)} · ${last.minutes} min</p><h1 class="fin-h">Session done.</h1>
+    <div class="scoreboard"><div><b class="num">${reps}</b><span>reps</span></div>${secs ? `<div><b class="num">${secs}<small>s</small></b><span>held</span></div>` : ''}<div><b class="num">${last.items.length}</b><span>exercises</span></div>${avgTech ? `<div><b class="num">${avgTech.toFixed(1)}</b><span>form, out of 5</span></div>` : ''}</div>
+    ${camReps ? `<p class="small mut">${camReps} of those reps were counted by the camera coach.</p>` : ''}
+    ${pbsToday.length ? `<div class="pbt"><h3>New personal best${pbsToday.length > 1 ? 's' : ''}</h3>${pbsToday.map(p => `<div class="pbt-row">${demo(p.id)}<span><b>${esc(EX[p.id].name)}</b><span class="small mut">was ${p.was}${EX[p.id].type === 'hold' ? ' s' : ''}</span></span><b class="num">${p.v}<small>${EX[p.id].type === 'hold' ? 's' : ''}</small></b></div>`).join('')}</div>` : ''}</div>`;
+  shell(`${board}${stage}${rankNotesHtml(last.rankNotes, !a.rankShown)}<h2>What changes next time</h2>
     ${sumHooks(a.result.hooks)}
     ${a.result.milestones.map(m => { const d = E.MILESTONES.find(x => x[0] === m); return `<div class="dec k-levelup"><b>Milestone: ${d[1]}</b><span class="small">${d[2]}</span></div>`; }).join('')}
     ${last.items.map(i => `<div class="dec k-${i.decision.kind}"><b>${label[i.decision.kind]} · ${esc(EX[i.id].name)}</b><span class="small">${esc(i.decision.text)}</span></div>`).join('')}
@@ -1242,9 +1254,8 @@ function viewProgress(sub = progTab) {
         <div class="rh-row"><span><b class="num">${r.level >= r.maxLevel ? 'Max' : Math.round(r.frac * 100) + '%'}</b> ${r.level >= r.maxLevel ? '' : `to level ${r.level + 1}`}</span><span>A good session ≈ <b class="num">+${Math.round(E.pace(S) * 100)}%</b></span></div></div></section>
       ${nx ? `<section class="rnext" style="--tc:${nx.col}"><div class="rn-head"><div class="rn-badge">${badge(r.tierIdx + 1, r.tierIdx + 2, 96, { locked: true })}<span class="rn-lock"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span></div>
         <div class="rn-body"><p class="rn-k">Next rank</p><h3>${nx.name}</h3><p class="rn-when">${pips(r)}<span><b class="num">${r.met}</b> of ${E.RANK_AREAS.length} standards met</span></p></div></div>
-        <ul class="reqs">${r.reqs.map(q => `<li class="${q.met ? 'met' : ''}"><span class="rq-ic">${q.met ? '✓' : ''}</span><span class="rq-body"><span class="rq-top"><b>${q.area}</b><span>${esc(EX[q.needId].name)}</span></span>${q.met ? '' : `<span class="tiny">You: ${esc(EX[q.id].name)} · ${q.need - q.step} step${q.need - q.step > 1 ? 's' : ''} to go</span>${rankBar(Math.min(1, (q.step - 1 + q.frac) / Math.max(1, q.need - 1)), nx.col)}`}</span></li>`).join('')}</ul></section>
-      <div class="sechead" style="margin-top:26px"><h2>Fastest way there</h2><span class="small mut">What to do next in each area</span></div>
-      <div class="fastlist">${fastest(r)}</div>` : ''}
+        <ul class="reqs">${r.reqs.map(q => `<li class="${q.met ? 'met' : ''}"><span class="rq-ic">${q.met ? '✓' : ''}</span><span class="rq-body"><span class="rq-top"><b>${q.area}</b><span>${esc(EX[q.needId].name)}</span></span>${q.met ? '' : `<span class="tiny">${nextStepText(r, q)}</span>${rankBar(Math.min(1, (q.step - 1 + q.frac) / Math.max(1, q.need - 1)), nx.col)}`}</span></li>`).join('')}</ul></section>
+` : ''}
       <div class="sechead" style="margin-top:28px"><h2>All ranks</h2><span class="small mut">${r.tierIdx + 1} of ${E.RANKS.length} reached</span></div>
       <div class="road">${E.RANKS.map((t, k) => `<div class="rstep ${k < r.tierIdx ? 'got' : k === r.tierIdx ? 'cur' : 'lock'}" style="--tc:${t.col}">${badge(k, k + 1, 78, { locked: k > r.tierIdx })}<b>${t.name}</b><span class="tiny">${t.metal}</span><span class="rs-std">${E.RANK_AREAS.map((a, i) => `<i>${a.name}</i>${esc(EX[ladderFor(a.path)[t.std[i] - 1]].name).replace(/\s*\(.*?\)/g, '')}`).join('<br>')}</span></div>`).join('')}</div>
       <div class="sechead" style="margin-top:28px"><h2>Every movement</h2></div>
@@ -1267,7 +1278,7 @@ function viewProgress(sub = progTab) {
       <div class="tncell now"><span>Now</span><b>${esc(EX[r.now.id].name)}</b><em class="num">${r.now.best}${unitOf(r.now.id) || ' reps'}</em>${r.levelNow > r.levelThen ? `<small>+${r.levelNow - r.levelThen} level${r.levelNow - r.levelThen > 1 ? 's' : ''}</small>` : r.now.best > r.then.best && r.now.id === r.then.id ? `<small>+${r.now.best - r.then.best}${unitOf(r.now.id) || ' reps'}</small>` : ''}</div></div>`).join('')}</div>` : `<div class="empty">Complete your first session and your calibration results become the "then". Week 6 review sets become the final "now".</div>`}
     ${S.blocks.length ? `<div class="sechead" style="margin-top:28px"><h2>Earlier blocks</h2></div><div class="reports">${S.blocks.map(b => `<details class="report"><summary><span class="num rw">B${b.n}</span><span class="grow"><b>Block ${b.n}</b><span class="small mut">${b.start} to ${b.end} · ${b.sessions} sessions</span></span></summary><div class="rtable">${b.thenNow.map(r => `<div><span>${PATHS[r.path]?.name || r.path}</span><span class="mut">${esc(EX[r.then.id]?.name || '')} → ${esc(EX[r.now.id]?.name || '')}</span><span class="num">${r.now.best}</span><span class="mut">${r.then.best} before</span></div>`).join('')}</div></details>`).join('')}</div>` : ''}`;
   if (progTab === 'reports') body = `<p class="small mut tabnote">Each report shapes the following week. Tap one to open it.</p><div class="reports">${[...reports].reverse().map(r => report(r, r.week === week)).join('')}</div>`;
-  if (progTab === 'milestones') body = `${medalShelf()}<h3 class="subh">Milestones</h3><p class="small mut tabnote">${got} of ${E.MILESTONES.length} earned. Earned by doing the work, never handed out.</p><div class="miles">${E.MILESTONES.map(([k, n, d]) => `<div class="mile ${S.milestones[k] ? 'got' : ''}"><i>${S.milestones[k] ? '✓' : ''}</i><b>${n}</b><span>${d}</span>${S.milestones[k] ? `<em>${fmtD(S.milestones[k])}</em>` : ''}</div>`).join('')}</div>`;
+  if (progTab === 'milestones') body = `${weekCard()}${medalShelf()}<h3 class="subh">Milestones</h3><p class="small mut tabnote">${got} of ${E.MILESTONES.length} earned. Earned by doing the work, never handed out.</p><div class="miles">${E.MILESTONES.map(([k, n, d]) => `<div class="mile ${S.milestones[k] ? 'got' : ''}"><i>${S.milestones[k] ? '✓' : ''}</i><b>${n}</b><span>${d}</span>${S.milestones[k] ? `<em>${fmtD(S.milestones[k])}</em>` : ''}</div>`).join('')}</div>`;
   if (progTab === 'history') body = S.sessions.length ? `<p class="small mut tabnote">Tap a session to see every set.</p><div class="history">${[...S.sessions].reverse().map((s, k) => `<button class="hrow" data-s="${S.sessions.length - 1 - k}"><span class="num hd">${s.date.slice(8)}<small>${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+s.date.slice(5, 7) - 1]}</small></span><span class="grow"><b>${esc(s.templateName)}</b><span class="small mut">Week ${s.week} · ${s.mode === 'full' ? 'full' : s.mode === 'time' ? 'short on time' : 'recovery-aware'}${s.minutes ? ` · ${s.minutes} min` : ''}</span></span>${s.items.some(i => i.decision?.kind === 'levelup') ? '<span class="pill acc">Level up</span>' : `<span class="pill">${s.items.length} exercises</span>`}</button>`).join('')}</div>` : '<div class="empty">No sessions yet.</div>';
   app.innerHTML = `<div class="wrap wide"><header class="pagehead"><div><p class="eyebrow">My progress · week ${week} of 6</p><h1>${S.sessions.length ? 'What’s changed.' : 'Session one starts it.'}</h1></div></header>
     ${subnav('progress', [['rank', 'Rank'], ['overview', 'Overview'], ['compare', 'Then vs now'], ['reports', 'Reports', reports.length], ['milestones', 'Awards', `${got + H.medalCount(S).total}`], ['history', 'History', S.sessions.length || '']], progTab)}
@@ -1375,6 +1386,12 @@ function rankChip(r) {
     </span></a>`;
 }
 // The unmet standards for the next rank, closest first, with exactly what to do next on each.
+// what to do next for one rank requirement, in plain words
+function nextStepText(r, q) {
+  const p = r.parts.find(x => x.path === q.path), e = EX[p.id], u = e.type === 'hold' ? ' s' : e.uni ? ' each side' : ' reps', steps = q.need - q.step;
+  const now = p.target < p.hi ? `get to ${p.hi}${u} on every set, then 3 sessions there` : `${3 - p.ready} more session${3 - p.ready === 1 ? '' : 's'} with every set at ${p.hi}${u}`;
+  return `${esc(e.name)} now: ${now}. ${steps} step${steps > 1 ? 's' : ''} to go.`;
+}
 function fastest(r) {
   return r.reqs.filter(q => !q.met).sort((a, b) => a.left - b.left).map(q => {
     const p = r.parts.find(x => x.path === q.path), e = EX[p.id], u = e.type === 'hold' ? 's' : e.uni ? ' each side' : ' reps', steps = q.need - q.step;

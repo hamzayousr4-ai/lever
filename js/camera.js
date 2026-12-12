@@ -230,7 +230,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       const P = p => [ox + p.x * vw * s, oy + p.y * vh * s];
       ctx.lineWidth = 5 * devicePixelRatio; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.85)';
       for (const [a, b] of BONES) { if ((lm[a].visibility ?? 1) < 0.4 || (lm[b].visibility ?? 1) < 0.4) continue; const [x1, y1] = P(lm[a]), [x2, y2] = P(lm[b]); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
-      ctx.fillStyle = '#3a63eb';
+      ctx.fillStyle = '#3ddc97';
       for (const i of [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) { if ((lm[i].visibility ?? 1) < 0.4) continue; const [x, y] = P(lm[i]); ctx.beginPath(); ctx.arc(x, y, 6 * devicePixelRatio, 0, 7); ctx.fill(); }
     }
     function stop(keep) {
