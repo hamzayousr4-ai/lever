@@ -59,11 +59,16 @@ export function watchStream(stream, video, onLost) {
   const onMute = () => { clearTimeout(muteT); muteT = setTimeout(() => track.muted && lost('muted'), 1500); };
   const onVis = () => { if (document.visibilityState === 'visible' && (track.readyState === 'ended' || track.muted)) lost('resume'); };
   track?.addEventListener('ended', onEnd); track?.addEventListener('mute', onMute); document.addEventListener('visibilitychange', onVis);
+  // frames actually shown: requestVideoFrameCallback where it exists (a dead stream's clock can keep running)
+  let shown = 0, rvfc = 0; const onFrame = () => { shown++; if (!done) rvfc = video.requestVideoFrameCallback(onFrame); };
+  if ('requestVideoFrameCallback' in video) rvfc = video.requestVideoFrameCallback(onFrame);
   timer = setInterval(() => {
+    if (track && track.readyState === 'ended') return lost('ended');                // stopped by the system or another app
     if (document.hidden) { lastChange = performance.now(); return; }
-    if (video.currentTime !== lastT) { lastT = video.currentTime; lastChange = performance.now(); }
+    const mark = rvfc ? shown : video.currentTime;
+    if (mark !== lastT) { lastT = mark; lastChange = performance.now(); }
     else if (performance.now() - lastChange > 2500 && video.readyState >= 2) lost('frozen');
   }, 500);
-  function stop() { clearInterval(timer); clearTimeout(muteT); track?.removeEventListener('ended', onEnd); track?.removeEventListener('mute', onMute); document.removeEventListener('visibilitychange', onVis); }
+  function stop() { clearInterval(timer); if (rvfc) try { video.cancelVideoFrameCallback(rvfc); } catch {} clearTimeout(muteT); track?.removeEventListener('ended', onEnd); track?.removeEventListener('mute', onMute); document.removeEventListener('visibilitychange', onVis); }
   return () => { done = true; stop(); };
 }
