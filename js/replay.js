@@ -211,7 +211,7 @@ class Director {
         x.strokeStyle = `rgba(${col},0.95)`; x.lineWidth = 2.5; x.beginPath(); arc.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.stroke();
         const m = arc[arc.length >> 1], dx = m[0] - pb[0], dy = m[1] - pb[1], dl2 = Math.hypot(dx, dy) || 1;
         const lx = m[0] + dx / dl2 * 26, ly = m[1] + dy / dl2 * 26;
-        x.font = '800 26px "Big Shoulders", "Arial Narrow", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = '800 26px Archivo, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
         x.lineWidth = 5; x.strokeStyle = 'rgba(10,17,28,0.85)'; const txt = Math.round(ang * 180 / Math.PI) + '°';
         x.strokeText(txt, lx, ly); x.fillStyle = `rgb(${col})`; x.fillText(txt, lx, ly);
       }
@@ -224,9 +224,9 @@ class Director {
       const a = (this.clock - f.at) / 1.3, [cls, txt] = verdict(f.rep), col = cls === 'ok' ? '69,196,140' : cls === 'warn' ? '240,166,70' : '242,85,44';
       const yy = ph[1] - ease(Math.min(1, a * 1.6)) * 34, al = a < 0.15 ? a / 0.15 : 1 - Math.max(0, (a - 0.6) / 0.4);
       x.globalAlpha = Math.max(0, al); x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.font = '800 40px "Big Shoulders", "Arial Narrow", sans-serif'; x.fillStyle = `rgb(${col})`; x.shadowColor = `rgba(${col},0.7)`; x.shadowBlur = 18;
+      x.font = '800 40px Archivo, system-ui, sans-serif'; x.fillStyle = `rgb(${col})`; x.shadowColor = `rgba(${col},0.7)`; x.shadowBlur = 18;
       x.fillText(f.rep.type === 'rep' ? `${f.rep.n || f.rep.k}` : '✕', ph[0], yy);
-      x.shadowBlur = 0; x.font = '700 13px Figtree, system-ui, sans-serif'; x.fillStyle = 'rgba(237,241,246,0.92)'; x.fillText(txt, ph[0], yy + 24);
+      x.shadowBlur = 0; x.font = '700 13px Archivo, system-ui, sans-serif'; x.fillStyle = 'rgba(237,241,246,0.92)'; x.fillText(txt, ph[0], yy + 24);
       x.globalAlpha = 1;
     }
   }
@@ -374,9 +374,9 @@ export async function openReplay(R = currentReplay(), { title = '', onClose } = 
     const { cv, x, W, H } = clip, g = D.gl.c, hud = $('.rp-hud');
     x.drawImage(g, 0, 0, W, H); x.drawImage(hud, 0, 0, W, H);
     x.fillStyle = 'rgba(10,17,28,0.55)'; x.fillRect(0, H - 64, W, 64);
-    x.font = '800 30px "Big Shoulders", "Arial Narrow", sans-serif'; x.fillStyle = '#edf1f6'; x.textBaseline = 'middle'; x.textAlign = 'left';
+    x.font = '800 30px Archivo, system-ui, sans-serif'; x.fillStyle = '#edf1f6'; x.textBaseline = 'middle'; x.textAlign = 'left';
     x.fillText((title || R.name || 'Lever').toUpperCase(), 22, H - 32);
-    x.textAlign = 'right'; x.fillStyle = '#f2552c'; x.fillText('LEVER', W - 22, H - 32);
+    x.textAlign = 'right'; x.fillStyle = '#3a63eb'; x.fillText('LEVER', W - 22, H - 32);
     if (D.t >= clip.end || performance.now() - clip.at > 14000) clip.rec.state === 'recording' && clip.rec.stop();
   }
   clipBtn?.addEventListener('click', async () => {

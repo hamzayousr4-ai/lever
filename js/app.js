@@ -139,7 +139,7 @@ function applyTheme() {
   const t = S?.settings?.theme || 'dark', root = document.documentElement;
   if (t === 'system') delete root.dataset.theme; else root.dataset.theme = t;
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#070c14' : '#ffffff');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#101216' : '#ffffff');
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
 async function boot() {
@@ -1334,7 +1334,7 @@ const WING = 'M40 56C28 48 16 38 8 23C21 28 33 36 43 46ZM39 69C25 65 11 57 2 44C
 function badge(k, level, size = 64, { locked = false, shine = false, cls = '' } = {}) {
   const t = E.RANKS[k], b = BADGE[k], m = t.m, id = 'bd' + (++BID);
   const grad = `<linearGradient id="${id}m" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${m[0]}"/><stop offset=".34" stop-color="${m[1]}"/><stop offset=".55" stop-color="${m[3]}"/><stop offset=".8" stop-color="${m[2]}"/><stop offset="1" stop-color="${m[1]}"/></linearGradient>
-    <radialGradient id="${id}f" cx="50%" cy="32%" r="75%"><stop offset="0" stop-color="#26354a"/><stop offset="1" stop-color="#0a121e"/></radialGradient>
+    <radialGradient id="${id}f" cx="50%" cy="32%" r="75%"><stop offset="0" stop-color="#383a3e"/><stop offset="1" stop-color="#16181c"/></radialGradient>
     <clipPath id="${id}c">${SHAPES[b.shape](1)}</clipPath>
     <linearGradient id="${id}s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`;
   const ws = { m: 1, l: 1.14, xl: 1.3 }[b.wings];
@@ -1463,8 +1463,8 @@ function rankUp(tierIdx, level) {
 async function shareRank(tierIdx, level, earned) {
   const t = E.RANKS[tierIdx], W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
-  try { await document.fonts.load('800 100px "Big Shoulders"'); await document.fonts.load('700 40px Figtree'); } catch {}
-  const bg = g.createRadialGradient(W / 2, 520, 50, W / 2, 520, 900); bg.addColorStop(0, t.col + '88'); bg.addColorStop(0.45, '#0f1d31'); bg.addColorStop(1, '#070d16');
+  try { await document.fonts.load('800 100px Archivo'); } catch {}
+  const bg = g.createRadialGradient(W / 2, 520, 50, W / 2, 520, 900); bg.addColorStop(0, t.col + '88'); bg.addColorStop(0.45, '#202226'); bg.addColorStop(1, '#111317');
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
   g.save(); g.translate(W / 2, 520); g.globalAlpha = 0.16; g.fillStyle = t.col;
   for (let i = 0; i < 18; i++) { g.rotate(Math.PI / 9); g.beginPath(); g.moveTo(0, 0); g.lineTo(900, -60); g.lineTo(900, 60); g.closePath(); g.fill(); }
@@ -1473,12 +1473,12 @@ async function shareRank(tierIdx, level, earned) {
   const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   await img.decode().catch(() => {}); g.drawImage(img, W / 2 - 310, 210, 620, 620);
   g.textAlign = 'center'; g.fillStyle = '#fff';
-  g.font = '700 44px Figtree, sans-serif'; g.fillStyle = t.col; g.fillText(`RANK UP · ${t.metal.toUpperCase()}`, W / 2, 150);
-  g.fillStyle = '#fff'; g.font = '800 200px "Big Shoulders", "Arial Narrow", sans-serif'; g.fillText(t.name, W / 2, 1030);
-  g.font = '600 46px Figtree, sans-serif'; g.fillStyle = '#c3ccd8';
+  g.font = '700 44px Archivo, system-ui, sans-serif'; g.fillStyle = t.col; g.fillText(`RANK UP · ${t.metal.toUpperCase()}`, W / 2, 150);
+  g.fillStyle = '#fff'; g.font = '800 200px Archivo, system-ui, sans-serif'; g.fillText(t.name, W / 2, 1030);
+  g.font = '600 46px Archivo, system-ui, sans-serif'; g.fillStyle = '#c3ccd8';
   g.fillText(`${S.profile.name} · Level ${level} · ${earned.sessions} sessions · ${earned.reps.toLocaleString()} reps`, W / 2, 1110);
-  g.font = '800 64px "Big Shoulders", sans-serif'; g.fillStyle = '#fff'; g.fillText('LEVER', W / 2, 1260);
-  g.font = '600 32px Figtree, sans-serif'; g.fillStyle = '#8e9bab'; g.fillText(location.host, W / 2, 1305);
+  g.font = '800 64px Archivo, system-ui, sans-serif'; g.fillStyle = '#fff'; g.fillText('LEVER', W / 2, 1260);
+  g.font = '600 32px Archivo, system-ui, sans-serif'; g.fillStyle = '#8e9bab'; g.fillText(location.host, W / 2, 1305);
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
   const file = new File([blob], `lever-${t.name.toLowerCase().replace(/\s+/g, '-')}.png`, { type: 'image/png' });
   try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: `${t.name} rank`, text: `Just ranked up to ${t.name} on Lever.` }); return; } } catch (e) { if (e.name === 'AbortError') return; }
