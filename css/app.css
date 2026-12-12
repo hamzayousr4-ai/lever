@@ -1632,3 +1632,173 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--act);outline-off
 .in-ic svg{width:20px;height:20px;stroke:var(--act);fill:none;stroke-width:2}
 .in-ex{padding:0;border:0;background:none;width:44px}
 .in-ex .demo{width:44px;height:44px;border-radius:12px;background:var(--slab2)}
+
+/* ==========================================================================================================
+   LEVER 2.1 — content on the floor
+   Cards only where they do a job: selection controls, notices, the personal-best highlight, the current-rank
+   marker, the parent code, the sheet, toasts and camera overlays. Everything else sits on one flat charcoal
+   floor, separated by space and hairlines. No gradients, glows or shadows.
+   ========================================================================================================== */
+:root{
+  --floor:light-dark(#f8f7f4,#131416);
+  --slab:light-dark(#ffffff,#1d1f22);
+  --slab2:light-dark(#eeece7,#25282c);
+  --rule:light-dark(#e4e1da,#2b2e33);
+  --dust:light-dark(#6a6862,#9d9a93);
+}
+#player{background:var(--floor)}
+#splash{background:#131416}
+
+/* sub-headers in the accent: the small labels that name a section */
+.eyebrow,.kicker,.session .kicker,.pgrp h4,.ppath,.pbody .ppath,.sub-h,.ws-label{color:var(--act)!important}
+.pgrp h4{margin:0 0 4px!important;font-size:14px;font-weight:700}
+
+/* 1. unnecessary containers: transparent, no border, no radius, no shadow */
+.panel,.card,.report,.wkcard,.rhero,.rnext,.rstage,.rankchip,.kpi,.cat,.pathcard,.mlist,.plist,.miles,.plan,.pweek,.pgrp>div,
+.tpl,.empty,.fast,.insights,.ck-panel,.ck-gauge,.ck-row:not(.ck-pain),.wkstrip,.shelf,.startrank,.qstat>div,.pv-kpis div,.scoreboard,
+.scoreboard>div,.lr>div,.hrow,.phase,.phlist li,.mrow,.prow,.tabbody .rnotes,.session-art,.pv-nudge,.pt-card,.rstep:not(.cur),.ibanner{
+  background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;border-radius:0!important}
+.mlist .mrow{background:transparent!important;box-shadow:none!important;border-radius:0!important}
+.panel,.report,.wkcard,.rhero,.rnext,.insights,.shelf,.tpl,.pt-card,.callout{padding-left:0!important;padding-right:0!important}
+.rstage,.rankchip,.startrank,.wkstrip,.kpi,.qstat>div,.pv-kpis div{padding-left:0!important;padding-right:0!important}
+.pv-kpis div,.qstat>div{padding-top:0!important}
+.ck-panel .ck-gauge,.ck-panel .ck-row{padding-left:0!important;padding-right:0!important}
+
+/* sections flow down the page, divided by space and one hairline */
+.tabbody>.panel+.panel,.wrap>.panel+.panel,.tabbody>section+section,.tabbody>.panel+section,.tabbody>section+.panel{margin-top:8px;padding-top:28px!important;border-top:1px solid var(--rule)!important}
+.panel{padding-top:8px!important;padding-bottom:8px!important}
+.panel h3{margin-bottom:10px}
+
+/* rows are rows: hairlines between them, never boxes */
+.cat,.pathcard,.hrow,.phlist li,.tpl{padding:14px 0!important}
+.cat+.cat,.pathcard+.pathcard,.hrow+.hrow,.phlist li+li,.mrow+.mrow,.prow+.prow,.wrow+.wrow,.pcard+.pcard,.mile+.mile,.tpl+.tpl{border-top:1px solid var(--rule)!important}
+.cats,.paths,.hlist,.phlist,.tpls{gap:0!important}
+.cat .demo,.pathcard .demo,.pcard .demo{border-radius:14px;background:var(--slab)!important}
+.mrow,.prow,.wrow{padding-left:0!important;padding-right:0!important}
+.prow .pico{background:var(--slab)!important}
+.pgrp{margin-top:30px}
+.pcard{padding-left:0!important;padding-right:0!important}
+.pcard:hover{background:transparent!important}
+@media(min-width:1000px){.plan{gap:0 32px!important}.pcard:nth-child(2n){border-left:0!important}.pcard:nth-child(2){border-top:1px solid var(--rule)!important}.plan .pcard:nth-child(-n+2){border-top:0!important}}
+@media(min-width:1000px){.mlist{gap:0 32px!important}.mlist .mrow:nth-child(2){border-top:0!important}}
+
+/* exercise tiles: the picture is the object, the name sits under it */
+.tile{background:transparent!important;border-radius:0!important;box-shadow:none!important;overflow:visible}
+.tile .demo{border-radius:16px!important;background:var(--slab)!important;overflow:hidden}
+.tile .tbody,.tile>div:not(.demo){padding-left:2px!important;padding-right:2px!important}
+
+/* numbers stand on the floor; the label is the only decoration */
+.kpis{gap:22px 18px!important}
+.kpi{padding-top:0!important;padding-bottom:0!important}
+.scoreboard{gap:18px 14px!important;overflow:visible}
+.scoreboard>div{padding:0!important}
+
+/* the empty state is a sentence, not a dashed box */
+.empty{padding:6px 0!important;color:var(--dust)}
+
+/* progress: rank hero, stage and chips on the floor, the medal does the talking */
+.rhero{padding-top:6px!important;padding-bottom:6px!important;color:var(--chalk)!important}
+.rhero *{text-shadow:none!important}
+.rhero::before,.rhero::after,.rstage::before,.rstage::after,.rankchip::before,.rankchip::after,.startrank::before,.startrank::after,.wkcard::before,.wkcard::after{display:none!important}
+.rankchip,.rstage,.startrank{color:var(--chalk)!important}
+.rankchip .small,.rstage .small,.startrank .small,.startrank h2{color:inherit}
+.rankchip .small,.rstage .small,.startrank .small{color:var(--dust)!important}
+.rnext{margin-top:20px;padding-top:24px!important;border-top:1px solid var(--rule)!important}
+.dark-ui .rbar,.rankchip .rbar,.rhero .rbar,.rstage .rbar,.rnext .rbar,.rbar{background:var(--slab2)!important;box-shadow:none!important}
+.rstep.cur{background:var(--slab)!important;border-radius:var(--r-md)!important}
+
+/* week: a line on the floor */
+.wkstrip{margin-top:28px!important;padding-top:20px!important;padding-bottom:4px!important;border-top:1px solid var(--rule)!important}
+.flame,.flame *{filter:none!important}
+.wkcard{gap:14px}
+
+/* check-in: verdict and inputs flow; the pain warning keeps its box */
+.ck-panel .ck-row{border-top:1px solid var(--rule)!important}
+.ck-ring,.ck-ring *{filter:none!important}
+.ck-pain{background:var(--slab)!important;border-radius:var(--r-lg)!important;padding:16px 18px!important}
+.ck-mode{background:var(--slab)!important;border-radius:var(--r-md)!important}
+
+/* selection controls keep a container, flat */
+.qopt,.tplpick{background:var(--slab)!important;border:0!important;box-shadow:none!important}
+.qopt[aria-pressed=true],.qopt[aria-checked=true],.tplpick[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--act)!important}
+.callout{background:transparent!important;box-shadow:none!important;border-radius:0!important;border-left:3px solid var(--act)!important;padding:4px 0 4px 16px!important}
+.dec{background:transparent!important;border-radius:0!important;padding:10px 0 10px 14px!important;border-left:3px solid var(--rule)}
+.codebox{background:var(--slab)!important}
+.pbt{background:var(--slab)!important;box-shadow:inset 0 0 0 1.5px var(--act)!important}
+
+/* the figure stands on the floor itself */
+.session-art,.pl .demo,.wu-card .demo{background:transparent!important;background-image:none!important}
+.search{background:var(--slab)!important;border:0!important;box-shadow:none!important}
+.search input{background:transparent!important}
+.pweek{color:var(--chalk)!important;padding:18px 0 0!important;border-top:1px solid var(--rule)!important}
+.pweek .small{color:var(--dust)!important}.pweek .pill{background:var(--slab2)!important;color:var(--chalk)!important}
+
+/* insights flow as a list */
+.insights{padding-top:0!important;padding-bottom:0!important;margin-bottom:12px}
+.in-ic,.in-ex .demo{background:var(--slab)!important}
+
+/* no decorative effects anywhere */
+#splash .burst,.burst{display:none!important}
+.btn,.chip,.seg,.pill,.tag,.bdg{box-shadow:none}
+.btn.ghost{box-shadow:inset 0 0 0 1.5px var(--rule)!important}
+.sheet,#sheet .box{box-shadow:none!important}
+/* rank: no glows or sheen; text follows the theme */
+.rh-glow,.bdg .bhalo,.rfill::after{display:none!important}
+.rh-name,.rh-lv b,.rh-row b,.rc-foot b{color:var(--chalk)!important}
+.rh-lv,.rh-row,.rc-foot,.reqs li.met .rq-top span{color:var(--dust)!important}
+.rh-k{color:var(--act)!important}
+.vbars[hidden]{display:none!important}
+/* exercise sheet facts: numbers on the sheet, not in boxes */
+.stats{gap:16px 12px!important}
+.stats div{background:transparent!important;padding:0!important;border-radius:0!important}
+.stats span{color:var(--dust)}
+/* mint is for section labels, not every line of a list */
+.pbody .ppath,.ppath{color:var(--dust)!important}
+.subh,.wk-chh,.sechead .kicker{color:var(--act)!important}
+.rnotes{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;padding:22px 0 0!important;border-top:1px solid var(--rule)!important}
+.rnotes-h b{color:var(--chalk)}.rnotes .small,.rnotes .tiny{color:var(--dust)}
+/* streak flame and challenge medals: flat mint, no gradients or glows */
+.flame .fo{fill:var(--act)!important}.flame .fi{fill:light-dark(#bff2da,#9ff0c9)!important;opacity:1!important}
+.flame b{color:var(--act-ink)!important;text-shadow:none!important}
+.flame.out .fo{fill:var(--slab2)!important}.flame.out .fi{fill:var(--slab)!important}.flame.out b{color:var(--dust)!important}
+.chal.done .cring{background:var(--act)!important;box-shadow:none!important}
+.chal.done .ci{stroke:var(--act-ink)!important}
+.chal.done .cnum{color:var(--act)!important}
+/* warm-up meter */
+.wu-heat{text-shadow:none!important}.wu-heat b{color:#fff!important}.wu[data-ph=done] .wu-heat b{color:var(--act)!important}
+/* toasts in the workout sit above the controls, never over the exercise name */
+#player:not([hidden]) ~ #toast{top:auto!important;bottom:calc(150px + env(safe-area-inset-bottom))!important;transform:translate(-50%,16px)}
+#player:not([hidden]) ~ #toast.on{transform:translate(-50%,0)}
+#toast{box-shadow:none!important}
+.wkmed i.on{background:var(--act)!important}.wkmed i.on svg{stroke:var(--act-ink)!important}
+.wu-stage{background:var(--slab)!important;box-shadow:none!important}
+.wu-fill{background:var(--act)!important}
+.pips i.cur{background:var(--tc)!important}
+.pl-foot{background:var(--floor)!important}
+:root{--bad:light-dark(#c2412d,#ff7a66)}
+.pathcard{text-align:left!important;justify-items:start}
+.pathcard .pbody{justify-items:start;text-align:left!important;width:100%}
+/* theme-aware controls (older rules hard-coded dark values) */
+.pl-prog{background:var(--slab2)!important}
+.stepper button,.stepper.sm button,.scale button{background:var(--slab)!important;border:0!important;color:var(--chalk)!important}
+.scale button[aria-pressed=true]{background:var(--act)!important;color:var(--act-ink)!important}
+.setdots i{background:var(--slab2)!important}.setdots i.on{background:var(--chalk)!important}.setdots i.cur{background:var(--act)!important}
+.sides span{background:var(--slab)!important;color:var(--dust)!important}
+.sides span.on{background:var(--act)!important;color:var(--act-ink)!important}.sides span.done{background:var(--chalk)!important;color:var(--floor)!important}
+.rn-lock{background:var(--floor)!important}.rn-lock svg{stroke:var(--chalk)!important}
+.ck-area{background:transparent!important}
+.ck-mins .chip{background:var(--slab)!important;color:var(--chalk)!important}
+.ck-pain.hurt{box-shadow:inset 0 0 0 1.5px var(--act)!important}
+/* rank text follows the theme */
+.rnext,.rnext h3,.rn-when b,.rstep,.rs-lvtag b,.rs-pct,.startrank,.startrank h2,.rankchip,.rstage,.pt-sum li.ok .pt-ic,.reqs b,.rq-top b{color:var(--chalk)!important}
+.rq-top span,.rn-when,.rs-lvtag{color:var(--dust)!important}
+.pathcard{grid-template-columns:76px minmax(0,1fr)!important;justify-items:stretch!important}
+.pathcard>.demo{grid-column:1;grid-row:1;width:76px;aspect-ratio:1}
+.pathcard>.pbody{grid-column:2;grid-row:1;justify-items:start}
+.wu-stage .eyebrow{color:#fff!important}
+#player .btn.pri:disabled,.btn.pri:disabled{background:var(--slab2)!important;border-color:transparent!important;color:var(--dust)!important}
+#player{--bg:var(--floor);--bg2:var(--slab);--card:var(--slab);--card2:var(--slab2);--ink:var(--chalk);--mut:var(--dust);--line:var(--rule);color:var(--chalk)}
+.pt-sum{gap:0!important}
+.pt-sum li{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:14px 0!important}
+.pt-sum li+li{border-top:1px solid var(--rule)!important}
+.ru-name{row-gap:.1em;letter-spacing:0;font-stretch:112%;text-shadow:none}.ru-name span{letter-spacing:0}

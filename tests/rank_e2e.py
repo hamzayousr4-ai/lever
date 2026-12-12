@@ -14,7 +14,7 @@ async def main():
         await pg.wait_for_timeout(500)
         r = await pg.evaluate("(()=>{const r=window.__lever.E.rank(window.__lever.state);return [r.level,Math.round(r.frac*100),r.tier.name,r.maxLevel]})()"); print('start rank:', r)
         await pg.screenshot(path='/tmp/shots/r1-train.png')
-        await pg.click('.rankchip'); await pg.wait_for_timeout(600)
+        await pg.click('.rkemb'); await pg.wait_for_timeout(600)
         print('rank tab hash:', await pg.evaluate('location.hash'), '| movements listed:', await pg.locator('.mrow').count(), '| ranks:', await pg.locator('.rstep').count())
         await pg.screenshot(path='/tmp/shots/r2-ranktab.png', full_page=True)
         await pg.evaluate("""(()=>{const S=window.__lever.state;

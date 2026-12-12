@@ -19,6 +19,7 @@ async def run(b, tag, vp):
         if not await pg.locator('#o-next').count(): break
         await pg.click('#o-next'); await shoot(pg, f'{tag}-ob{i}')
     await pg.wait_for_timeout(500)
+    if os.environ.get('THEME'): await pg.evaluate(f"document.documentElement.dataset.theme = '{os.environ['THEME']}'")
     for h in ['train', 'train/week', 'train/notes', 'progress', 'progress/overview', 'progress/compare', 'progress/reports', 'progress/milestones', 'progress/history',
               'explore', 'explore/push', 'explore/all', 'program', 'program/plan', 'program/paths', 'program/week', 'program/training', 'program/voice', 'program/alerts', 'program/parent', 'program/data', 'program/safety', 'diag']:
         await pg.evaluate(f"location.hash = '#{h}'"); await shoot(pg, f"{tag}-{h.replace('/', '_')}")
