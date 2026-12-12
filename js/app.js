@@ -409,6 +409,16 @@ function paintVC() {
     if (t != null && t !== '') showCap(t, st === 'listening' || st === 'confirm' ? 9000 : 3000); else if (st === 'dormant' && !vcCapT) cap.textContent = '';
   }
 }
+// What to say right now, built only from sentences in the recorded coach pack (so the answer stays in one voice).
+let vcMissAt = 0;
+function vcHint(ph, paused, full = false) {
+  const ASK = 'Ask me to explain this exercise, or what muscles it works.';
+  if (paused) return 'Say Lever, resume, when you’re ready.';
+  if (ph === 'set') return full ? `Say log, then how many you did. ${ASK}` : 'Say log, then how many you did.';
+  if (ph === 'rest') return full ? 'You can ask: what’s next, how much rest is left, how many sets are left, or how long is left. Say: add thirty seconds, log twelve, pause, resume, skip rest, or end workout.' : 'You can ask: what’s next, how much rest is left, how many sets are left, or how long is left.';
+  if (ph === 'intro') return full ? `Say Lever, start. ${ASK}` : 'Say Lever, start.';
+  return 'You can ask: what’s next, how much rest is left, how many sets are left, or how long is left. Say: add thirty seconds, log twelve, pause, resume, skip rest, or end workout. Ask me to explain this exercise, or what muscles it works.';
+}
 function showCap(t, ms) {
   const cap = player.querySelector('#pl-vcap'); if (!cap) return;
   cap.textContent = t; cap.classList.add('on'); clearTimeout(vcCapT);
@@ -424,7 +434,8 @@ async function voiceCommand(cmd) {
   const tick = () => voice.beep(990, 40, 0.05);
   switch (cmd.intent) {
     case 'none': case 'yes': case 'no': return null;
-    case 'unknown': return { say: 'Sorry, I didn’t catch that.', show: `Didn’t catch that${cmd.text ? `: “${cmd.text}”` : ''}` };
+    case 'unknown': { const again = Date.now() - (vcMissAt || 0) < 25000; vcMissAt = Date.now();
+      return { say: again ? `Sorry, I didn’t catch that. ${vcHint(ph, paused)}` : 'Sorry, I didn’t catch that.', show: `Didn’t catch that${cmd.text ? `: “${cmd.text}”` : ''}` }; }
     case 'whatsNext': {
       if (['check', 'warm'].includes(ph)) { const f = (a.sess || E.buildSession(S, a.mode || trainMode, { minutes: a.minutes || trainMinutes, template: tplOf(a.tpl) })).items[0]; return { say: `First up. ${L.plan(f.id, f.sets, f.target)}` }; }
       if (ph === 'intro' && it) return { say: L.plan(it.id, it.sets, it.target) };
@@ -520,7 +531,7 @@ async function voiceCommand(cmd) {
     case 'camOff': if (cam && click('.cam [data-act="cancel"]')) return { say: 'Camera off.' }; return { say: 'The camera isn’t on.' };
     // conversation, help and safety
     case 'thanks': return { say: Math.random() < 0.5 ? 'You’re welcome.' : 'Let’s keep going.' };
-    case 'help': return { say: 'You can ask: what’s next, how much rest is left, how many sets are left, or how long is left. Say: add thirty seconds, log twelve, pause, resume, skip rest, or end workout. Ask me to explain this exercise, or what muscles it works.' };
+    case 'help': return { say: vcHint(ph, paused, true) };
     case 'pain': if (!paused && ph !== 'warm') exitPrompt(); else if (ph === 'warm' && !player.querySelector('.wu.paused')) click('#wu-pp');
       return { say: 'Paused. If it’s a sharp pain, or in a joint, stop this exercise. Say Lever, skip exercise, to move on. Or say Lever, resume, if it settles.' };
     case 'breather': if (!paused && ph !== 'warm') exitPrompt(); else if (ph === 'warm' && !player.querySelector('.wu.paused')) click('#wu-pp');
