@@ -285,7 +285,8 @@ const ICON = {
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   list: '<svg viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></svg>',
   bolt: '<svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6l1-7z"/></svg>',
-  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></svg>'
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></svg>',
+  heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>'
 };
 // the bottom tab bar's real height (safe area included), so the pinned Start bar sits exactly on top of it
 { const t = document.getElementById('tabs'); if (t && 'ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--tabbar', t.getBoundingClientRect().height + 'px')).observe(t); }
@@ -680,7 +681,7 @@ function pCheck() {
     ${meter('energy', CK_ENERGY, 'energy')}</section>
     <div class="ck-row ck-pain"><div class="ck-figure" id="painc" role="group" aria-label="Where it hurts">${body}<canvas class="ck-3d" hidden></canvas><div class="ck-hot"></div></div>
       <div class="ck-ptext"><span>Anything hurting?</span><p class="small">Tap where. Sharp pain, or in a joint.</p>
-        <div class="ck-areas">${CK_PAIN.map(([k, l]) => `<button class="ck-area" data-a="${k}" aria-pressed="false">${l}</button>`).join('')}</div></div></div>
+        <div class="ck-areas">${CK_PAIN.map(([k, l]) => `<button class="ck-area" data-a="${k}" aria-pressed="false">${l}</button>`).join('')}</div>${(() => { const k = recurringArea(); return k ? `<p class="ck-recur">${CK_PAIN.find(p => p[0] === k)[1]} came up in ${recurringArea.n} of your last 3 check-ins. Tap it if it still hurts.</p>` : ''; })()}</div></div>
     <div class="ck-modes" role="radiogroup" aria-label="Session">${[['full', 'Full', 'Everything planned'], ['time', 'Short on time', 'The essentials'], ['recovery', 'Recovery-aware', 'Lighter, joint-friendly']].map(([m, l, d]) => `<button class="ck-mode" role="radio" data-mode="${m}"><b>${l}</b><span>${d}</span><em>Suggested</em></button>`).join('')}</div>
     <div class="ck-mins" id="ck-mins">${[20, 30, 40].map(m => `<button class="chip" data-min="${m}">${m} min</button>`).join('')}</div>`,
     `<button class="btn pri wide" id="go" style="min-height:56px">Start warm-up</button>`);
@@ -733,7 +734,7 @@ function pCheck() {
     const a = A();
     a.readiness = { ...E.readiness(r), ...r };
     a.sess = E.buildSession(S, a.mode, { minutes: a.minutes, template: tplOf(a.tpl), painAreas: Object.keys(r.areas).filter(k => r.areas[k]) });
-    a.sess.readiness = { score: a.readiness.score, level: a.readiness.level };
+    a.sess.readiness = { score: a.readiness.score, level: a.readiness.level, sleep: r.sleep, soreness: r.soreness, energy: r.energy, areas: Object.keys(r.areas).filter(k => r.areas[k]) };
     a.i = 0; a.set = 0; a.phase = 'warm'; a.wuT0 = Date.now(); save();
     voice.preload(sessionLines(a.sess));
     voice.say(`${L.hey(S.profile.name)} Move smoothly and wake up those wrists.`);
@@ -1272,7 +1273,7 @@ function viewProgress(sub = progTab) {
       <div class="plist mlist">${r.parts.slice().sort((a, b) => (b.top ? -1 : b.frac) - (a.top ? -1 : a.frac)).map(p => p.top ? `<div class="mrow done"><span class="mthumb">${demo(p.id)}</span><span class="mbody"><span class="mtop"><b>${PATHS[p.path].name}</b><span class="pill good">Top step</span></span><span class="tiny mut">${esc(EX[p.id].name)}</span></span></div>` : `<button class="mrow" data-ex="${p.id}"><span class="mthumb">${demo(p.id)}</span><span class="mbody"><span class="mtop"><b>${PATHS[p.path].name}</b><span class="num mpct">${Math.round(p.frac * 100)}%</span></span>${rankBar(p.frac, r.tier.col)}<span class="tiny mut">Step ${p.step} of ${p.of} · next: ${esc(EX[p.next].name)}</span></span></button>`).join('')}</div>
       <div class="sechead" style="margin-top:28px"><h2>Level history</h2></div><div class="panel">${spark}</div>`;
   }
-  if (progTab === 'overview') body = `${(() => { const ins = insights(); return ins.length ? `<section class="insights"><h3>What your training says</h3><ul>${ins.map(x => `<li class="in-${x.k}">${x.ex ? `<button class="in-ex" data-ex="${x.ex}">${demo(x.ex)}</button>` : `<span class="in-ic">${ICON[{ up: 'bolt', form: 'list', days: 'clock' }[x.k]] || ''}</span>`}<p>${x.t}</p></li>`).join('')}</ul></section>` : ''; })()}<div class="kpis">${[[S.sessions.length, `sessions of ${planned} planned so far`], [ups, 'level-ups earned'], [weekReps.reduce((a, b) => a + b, 0), 'quality reps logged'], [techAll.length ? (techAll.reduce((a, b) => a + b) / techAll.length).toFixed(1) : '–', 'average form, out of 5']].map(([v, l]) => `<div class="kpi"><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div>
+  if (progTab === 'overview') body = `${(() => { const ins = insights(); return ins.length ? `<section class="insights"><h3>What your training says</h3><ul>${ins.map(x => `<li class="in-${x.k}">${x.ex ? `<button class="in-ex" data-ex="${x.ex}">${demo(x.ex)}</button>` : `<span class="in-ic">${ICON[{ up: 'bolt', form: 'list', days: 'clock', rec: 'heart' }[x.k]] || ''}</span>`}<div><p>${x.t}</p>${x.act ? `<button class="chip in-act" data-protect="${x.act}">Protect ${CK_PAIN.find(p => p[0] === x.act)[1].toLowerCase()}</button>` : ''}</div></li>`).join('')}</ul></section>` : ''; })()}<div class="kpis">${[[S.sessions.length, `sessions of ${planned} planned so far`], [ups, 'level-ups earned'], [weekReps.reduce((a, b) => a + b, 0), 'quality reps logged'], [techAll.length ? (techAll.reduce((a, b) => a + b) / techAll.length).toFixed(1) : '–', 'average form, out of 5']].map(([v, l]) => `<div class="kpi"><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div>
     <div class="split even">
       <section class="panel"><h3>Quality reps per week</h3>${!weekReps.some(Boolean) ? '<p class="small mut" style="margin-top:6px">Builds up from your first session.</p>' : ''}<div class="vbars"${!weekReps.some(Boolean) ? ' hidden' : ''}>${reports.map((r, k) => `<div><span class="num">${weekReps[k] || ''}</span><i style="height:${Math.max(3, weekReps[k] / maxReps * 100)}%"></i><em>W${r.week}</em></div>`).join('')}</div></section>
       <section class="panel"><h3>Technique confidence</h3>${techAll.length < 2 ? '<p class="mut small" style="margin-top:6px">The trend appears after two sessions.</p>' : '<div class="fig" id="techfig"></div>'}</section>
@@ -1295,6 +1296,7 @@ function viewProgress(sub = progTab) {
     <div class="tabbody">${body}</div></div>`;
   app.querySelectorAll('[data-s]').forEach(r => r.onclick = () => openSessionDetail(S.sessions[+r.dataset.s]));
   app.querySelectorAll('.pb[data-ex], .mrow[data-ex], .fast[data-ex], .in-ex[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
+  app.querySelectorAll('[data-protect]').forEach(b => b.onclick = () => { const k = b.dataset.protect; S.profile.limits = { ...(S.profile.limits || {}), [k]: true }; save(); toast(`${CK_PAIN.find(p => p[0] === k)[1]} protected. Change it any time in Training setup.`); viewProgress(); });
   const fig = $('#techfig'); const pts = sessTech.map((v, i) => [i, v]).filter(p => p[1] != null);
   if (fig && pts.length >= 2) {
     const draw = () => { const W = fig.clientWidth, H = fig.clientHeight, pad = 24; const x = i => pad + (W - pad * 2) * (i / (sessTech.length - 1 || 1)), y = v => H - pad - (H - pad * 2) * ((v - 1) / 4);
@@ -1398,6 +1400,14 @@ function rankChip(r) {
 // The unmet standards for the next rank, closest first, with exactly what to do next on each.
 // what to do next for one rank requirement, in plain words
 // What the numbers mean: a few specific, true observations from the training history (none when the data is thin)
+// An area flagged in at least 2 of the last 3 check-ins (the check-in answers are kept with each session).
+function recurringArea() {
+  const last = S.sessions.slice(-3).map(s => s.readiness?.areas || []), n = {};
+  last.forEach(a => a.forEach(k => n[k] = (n[k] || 0) + 1));
+  const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  if (!top || top[1] < 2) return null;
+  recurringArea.k = top[0]; recurringArea.n = top[1]; return top[0];
+}
 function insights() {
   const out = [], ss = S.sessions; if (!ss.length) return out;
   const unit = id => EX[id].type === 'hold' ? ' s' : EX[id].uni ? ' each side' : ' reps';
@@ -1418,6 +1428,11 @@ function insights() {
   const day = E.programDay(S), planned = (() => { let n = 0; for (let d = Math.max(0, day - 13); d <= day; d++) { const dt = new Date(E.parseIso(S.startDate).getTime() + d * 864e5); if (S.profile.days.includes(dt.getDay())) n++; } return n; })();
   const did = new Set(ss.filter(s => s.pday != null && s.pday > day - 14).map(s => s.pday)).size;
   if (planned >= 2) out.push({ k: 'days', t: did >= planned ? `Every planned session done in the last two weeks.` : `${did} of ${planned} planned sessions done in the last two weeks.` });
+  // recovery: short sleep across recent check-ins, or an area that keeps hurting
+  const sl = ss.slice(-4).map(s => s.readiness?.sleep).filter(v => v != null);
+  const ra = recurringArea();
+  if (ra && !S.profile.limits?.[ra]) out.push({ k: 'rec', act: ra, t: `${CK_PAIN.find(p => p[0] === ra)[1]} came up in ${recurringArea.n} of your last 3 check-ins. Protecting it means Lever picks gentler options for it in every session.` });
+  else if (sl.length >= 3) { const av = sl.reduce((x, y) => x + y, 0) / sl.length; if (av < 8) out.push({ k: 'rec', t: `You've averaged ${av % 1 ? av.toFixed(1) : av} hours of sleep before your last ${sl.length} sessions. Eight to ten is what recovery needs at your age, and it's where strength gains come from.` }); }
   return out.slice(0, 4);
 }
 function nextStepText(r, q) {

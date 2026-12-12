@@ -1870,3 +1870,5 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--act);outline-off
 .cam .cam-count .d{width:.64em}.cam .cam-count b{letter-spacing:0}
 .cam .cam-cue.good{color:var(--act)}
 .cam-zoom[hidden],.cam-x[hidden],.cam-rot[hidden],.cam-flip[hidden]{display:none!important}
+.ck-recur{margin:10px 0 0;font-size:13.5px;line-height:1.4;color:var(--act)}
+.in-act{margin-top:10px}
