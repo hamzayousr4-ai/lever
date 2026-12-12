@@ -1620,3 +1620,15 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--act);outline-off
 .cam-depth{top:auto;bottom:150px;transform:none}
 .cam-depth i{height:min(30vh,220px)}
 .cam-depth b{top:calc(var(--th,.7) * min(30vh,220px))}
+
+/* ---- Progress insights: what the numbers mean -------------------------------------------------------- */
+.insights{background:var(--slab);border-radius:var(--r-lg);padding:18px 18px 8px;margin-bottom:20px}
+.insights h3{margin:0 0 6px}
+.insights ul{list-style:none;margin:0;padding:0}
+.insights li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:center;padding:12px 0}
+.insights li+li{border-top:1px solid var(--rule)}
+.insights p{margin:0;font-size:15px;line-height:1.45}
+.in-ic{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--slab2)}
+.in-ic svg{width:20px;height:20px;stroke:var(--act);fill:none;stroke-width:2}
+.in-ex{padding:0;border:0;background:none;width:44px}
+.in-ex .demo{width:44px;height:44px;border-radius:12px;background:var(--slab2)}

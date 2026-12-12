@@ -1261,7 +1261,7 @@ function viewProgress(sub = progTab) {
       <div class="plist mlist">${r.parts.slice().sort((a, b) => (b.top ? -1 : b.frac) - (a.top ? -1 : a.frac)).map(p => p.top ? `<div class="mrow done"><span class="mthumb">${demo(p.id)}</span><span class="mbody"><span class="mtop"><b>${PATHS[p.path].name}</b><span class="pill good">Top step</span></span><span class="tiny mut">${esc(EX[p.id].name)}</span></span></div>` : `<button class="mrow" data-ex="${p.id}"><span class="mthumb">${demo(p.id)}</span><span class="mbody"><span class="mtop"><b>${PATHS[p.path].name}</b><span class="num mpct">${Math.round(p.frac * 100)}%</span></span>${rankBar(p.frac, r.tier.col)}<span class="tiny mut">Step ${p.step} of ${p.of} · next: ${esc(EX[p.next].name)}</span></span></button>`).join('')}</div>
       <div class="sechead" style="margin-top:28px"><h2>Level history</h2></div><div class="panel">${spark}</div>`;
   }
-  if (progTab === 'overview') body = `<div class="kpis">${[[S.sessions.length, `sessions of ${planned} planned so far`], [ups, 'level-ups earned'], [weekReps.reduce((a, b) => a + b, 0), 'quality reps logged'], [techAll.length ? (techAll.reduce((a, b) => a + b) / techAll.length).toFixed(1) : '–', 'average form, out of 5']].map(([v, l]) => `<div class="kpi"><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div>
+  if (progTab === 'overview') body = `${(() => { const ins = insights(); return ins.length ? `<section class="insights"><h3>What your training says</h3><ul>${ins.map(x => `<li class="in-${x.k}">${x.ex ? `<button class="in-ex" data-ex="${x.ex}">${demo(x.ex)}</button>` : `<span class="in-ic">${ICON[{ up: 'bolt', form: 'list', days: 'clock' }[x.k]] || ''}</span>`}<p>${x.t}</p></li>`).join('')}</ul></section>` : ''; })()}<div class="kpis">${[[S.sessions.length, `sessions of ${planned} planned so far`], [ups, 'level-ups earned'], [weekReps.reduce((a, b) => a + b, 0), 'quality reps logged'], [techAll.length ? (techAll.reduce((a, b) => a + b) / techAll.length).toFixed(1) : '–', 'average form, out of 5']].map(([v, l]) => `<div class="kpi"><b class="num">${v}</b><span>${l}</span></div>`).join('')}</div>
     <div class="split even">
       <section class="panel"><h3>Quality reps per week</h3>${!weekReps.some(Boolean) ? '<p class="small mut" style="margin-top:6px">Your weekly total of clean reps builds up here from your first session.</p>' : ''}<div class="vbars"${!weekReps.some(Boolean) ? ' hidden' : ''}>${reports.map((r, k) => `<div><span class="num">${weekReps[k] || ''}</span><i style="height:${Math.max(3, weekReps[k] / maxReps * 100)}%"></i><em>W${r.week}</em></div>`).join('')}</div></section>
       <section class="panel"><h3>Technique confidence</h3><p class="small mut">Average form rating per session</p>${techAll.length < 2 ? '<p class="mut small" style="margin-top:6px">The trend appears after two sessions.</p>' : '<div class="fig" id="techfig"></div>'}</section>
@@ -1283,7 +1283,7 @@ function viewProgress(sub = progTab) {
     ${subnav('progress', [['rank', 'Rank'], ['overview', 'Overview'], ['compare', 'Then vs now'], ['reports', 'Reports', reports.length], ['milestones', 'Awards', `${got + H.medalCount(S).total}`], ['history', 'History', S.sessions.length || '']], progTab)}
     <div class="tabbody">${body}</div></div>`;
   app.querySelectorAll('[data-s]').forEach(r => r.onclick = () => openSessionDetail(S.sessions[+r.dataset.s]));
-  app.querySelectorAll('.pb[data-ex], .mrow[data-ex], .fast[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
+  app.querySelectorAll('.pb[data-ex], .mrow[data-ex], .fast[data-ex], .in-ex[data-ex]').forEach(r => r.onclick = () => openExercise(r.dataset.ex));
   const fig = $('#techfig'); const pts = sessTech.map((v, i) => [i, v]).filter(p => p[1] != null);
   if (fig && pts.length >= 2) {
     const draw = () => { const W = fig.clientWidth, H = fig.clientHeight, pad = 24; const x = i => pad + (W - pad * 2) * (i / (sessTech.length - 1 || 1)), y = v => H - pad - (H - pad * 2) * ((v - 1) / 4);
@@ -1386,6 +1386,29 @@ function rankChip(r) {
 }
 // The unmet standards for the next rank, closest first, with exactly what to do next on each.
 // what to do next for one rank requirement, in plain words
+// What the numbers mean: a few specific, true observations from the training history (none when the data is thin)
+function insights() {
+  const out = [], ss = S.sessions; if (!ss.length) return out;
+  const unit = id => EX[id].type === 'hold' ? ' s' : EX[id].uni ? ' each side' : ' reps';
+  // biggest improvement on one exercise: best set in the first session it appeared vs best set lately
+  let best = null;
+  const byEx = {}; ss.forEach((s, k) => (s.items || []).forEach(i => { const v = Math.max(0, ...(i.log || []).map(l => l.v || 0)); if (v) (byEx[i.id] = byEx[i.id] || []).push({ k, v }); }));
+  for (const [id, arr] of Object.entries(byEx)) { if (arr.length < 2 || !EX[id]) continue; const first = arr[0].v, now = Math.max(...arr.slice(-2).map(x => x.v)), g = (now - first) / first; if (now > first && (!best || g > best.g)) best = { id, first, now, g }; }
+  if (best) out.push({ k: 'up', t: `${esc(EX[best.id].name)}: ${best.first} → ${best.now}${unit(best.id)} since you started.` });
+  // the area holding the rank back
+  const r = E.rank(S), open = r.reqs.filter(q => !q.met).sort((a, b) => b.left - a.left);
+  if (open.length && r.nextTier) { const q = open[0], p = r.parts.find(x => x.path === q.path); out.push({ k: 'focus', t: `${q.area} is furthest from ${r.nextTier.name}. ${esc(EX[p.id].name)} is the move to push.`, ex: p.id }); }
+  // form trend over the last three sessions against the three before
+  const tech = s => { const t = (s.items || []).map(i => i.tech).filter(Boolean); return t.length ? t.reduce((x, y) => x + y, 0) / t.length : null; };
+  const recent = ss.slice(-3).map(tech).filter(v => v != null), before = ss.slice(-6, -3).map(tech).filter(v => v != null);
+  if (recent.length >= 2) { const a = recent.reduce((x, y) => x + y, 0) / recent.length, b = before.length >= 2 ? before.reduce((x, y) => x + y, 0) / before.length : null;
+    out.push({ k: 'form', t: b != null && Math.abs(a - b) >= 0.2 ? `Form averaged ${a.toFixed(1)} over your last ${recent.length} sessions, ${a > b ? 'up' : 'down'} from ${b.toFixed(1)}.` : `Form has averaged ${a.toFixed(1)} out of 5 over your last ${recent.length} sessions.` }); }
+  // consistency over the last 14 days
+  const day = E.programDay(S), planned = (() => { let n = 0; for (let d = Math.max(0, day - 13); d <= day; d++) { const dt = new Date(E.parseIso(S.startDate).getTime() + d * 864e5); if (S.profile.days.includes(dt.getDay())) n++; } return n; })();
+  const did = new Set(ss.filter(s => s.pday != null && s.pday > day - 14).map(s => s.pday)).size;
+  if (planned >= 2) out.push({ k: 'days', t: did >= planned ? `Every planned session done in the last two weeks.` : `${did} of ${planned} planned sessions done in the last two weeks.` });
+  return out.slice(0, 4);
+}
 function nextStepText(r, q) {
   const p = r.parts.find(x => x.path === q.path), e = EX[p.id], u = e.type === 'hold' ? ' s' : e.uni ? ' each side' : ' reps', steps = q.need - q.step;
   const now = p.target < p.hi ? `get to ${p.hi}${u} on every set, then 3 sessions there` : `${3 - p.ready} more session${3 - p.ready === 1 ? '' : 's'} with every set at ${p.hi}${u}`;
