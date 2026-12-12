@@ -108,15 +108,15 @@ export class Poser {
 
 // ---------- shaders ----------
 const COMMON = `
-const vec3 NAVY = vec3(0.039, 0.067, 0.11);
+const vec3 NAVY = vec3(0.07, 0.074, 0.084);   // graphite (name kept for the shader code that uses it)
 const vec3 ACC = vec3(0.949, 0.333, 0.173);
 const vec3 SKY = vec3(0.55, 0.83, 1.0);
 const vec3 LDIR = normalize(vec3(-0.45, 0.85, 0.55));
 uniform vec3 uEye; uniform vec2 uRes; uniform float uTime;
 vec3 backdrop(vec3 rd){
   float y = rd.y;
-  vec3 c = mix(vec3(0.05, 0.075, 0.115), vec3(0.018, 0.03, 0.05), smoothstep(-0.05, 0.55, y));
-  return c + vec3(0.05, 0.08, 0.12) * exp(-abs(y) * 9.0) * 0.6;
+  vec3 c = mix(vec3(0.118, 0.124, 0.137), vec3(0.068, 0.072, 0.082), smoothstep(-0.05, 0.55, y));   // graphite floor fading up into the dark
+  return c + vec3(0.07, 0.072, 0.078) * exp(-abs(y) * 9.0) * 0.6;
 }
 vec4 grade(vec3 col, float a){
   col = col * (2.51 * col + 0.03) / (col * (2.43 * col + 0.59) + 0.14);
@@ -224,8 +224,8 @@ void main(){
   float line = 1.0 - min(min(gl.x, gl.y), 1.0);
   vec2 mw = fwidth(vW.xz), ml = abs(fract(vW.xz - 0.5) - 0.5) / max(mw, 1e-4);
   float mline = 1.0 - min(min(ml.x, ml.y), 1.0), fade = exp(-r * r * 0.32);
-  vec3 c = mix(vec3(0.035, 0.055, 0.085), vec3(0.085, 0.125, 0.18), exp(-r * r * 0.9));
-  c += vec3(0.3, 0.5, 0.7) * (line * 0.06 + mline * 0.1) * fade;
+  vec3 c = mix(vec3(0.07, 0.074, 0.084), vec3(0.15, 0.156, 0.17), exp(-r * r * 0.9));   // graphite floor, lit under the figure
+  c += vec3(0.55, 0.57, 0.6) * (line * 0.05 + mline * 0.08) * fade;
   // key-light shadow, soft
   vec4 lq = uLVP * vec4(vW, 1.0); vec3 ls = lq.xyz / lq.w * 0.5 + 0.5; float sh = 1.0;
   if (ls.x > 0.0 && ls.x < 1.0 && ls.y > 0.0 && ls.y < 1.0) {
@@ -367,7 +367,7 @@ export class ReplayRenderer {
       if (this.vis > 0.01) { gl.uniformMatrix4fv(D.u.uVP, false, VPd); this.drawBody(D, this.M); }
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
-    gl.clearColor(0.02, 0.03, 0.05, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clearColor(0.07, 0.074, 0.084, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const VP = mm(perspective(this.fov * Math.PI / 180, W / H, 0.05, 80), lookAt(this.eye, this.tgt, [0, 1, 0]));
     const common = pr => { gl.uniform3fv(pr.u.uEye, this.eye); gl.uniform2f(pr.u.uRes, W, H); gl.uniform1f(pr.u.uTime, time); };
     // 2. backdrop

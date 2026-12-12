@@ -1599,3 +1599,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--act);outline-off
 .pcard .pill{background:none!important;border:0!important;padding:0!important;min-height:0!important;font-size:13px!important;color:var(--dust)!important;font-weight:600}
 .pcard .pill.ink{color:var(--chalk)!important;font-weight:750;font-stretch:110%}
 .pcard .pill.acc{color:var(--act)!important}
+.fin-clock{font-size:clamp(34px,6dvh,56px);line-height:1;margin-top:4px}
+.pl.fit .pl-main>div[style*="text-align:center"] .big{font-size:clamp(56px,min(17vw,8dvh),104px)}
+@media(max-width:999px){.pl:not(.fit) .pl-main>.demo{width:min(100%,460px);max-width:none}}
+.ob-h{margin:4px 0 14px;font-size:clamp(34px,9vw,52px)}
+.ob-lede{margin:0 0 4px;max-width:46ch}

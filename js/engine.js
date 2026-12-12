@@ -3,7 +3,7 @@
 import { EX, PATHS, ladderFor, activePaths, alternatives, LIMIT_STRESS, LADDERS_V1, LADDERS_V2 } from './exercises.js';
 
 export const PHASES = [
-  { w: 1, name: 'Assessment & calibration', short: 'Calibrate', note: 'First set of each main exercise is a calibration set — stop with two good reps left. Targets are set from what you actually do.' },
+  { w: 1, name: 'Assessment & calibration', short: 'Calibrate', note: 'First set of each main exercise is a calibration set. Stop with two good reps left. Targets are set from what you actually do.' },
   { w: 2, name: 'Foundation', short: 'Foundation', note: 'Own the positions. Every rep clean, two reps left in the tank.' },
   { w: 3, name: 'Progressive development', short: 'Develop', note: 'Main lifts go to four sets. Finish sets with one or two hard reps left.' },
   { w: 4, name: 'Movement progression', short: 'Progress', note: 'Trial sets unlock: when you are close, you can earn the next level in a single set.' },
@@ -112,7 +112,7 @@ export const PLACEMENT = [
   { area: 'push', qs: [{ q: 'Can you do 20 diamond push-ups in a row?', ex: 'diamond_pu', n: 20, step: 3 }, { q: 'Can you do 20 push-ups in a row, chest to the floor?', ex: 'pushup', n: 20, step: 2 }] },
   { area: 'legs', qs: [{ q: 'Can you do 12 split squats on each leg, back knee almost touching the floor?', ex: 'split_squat', n: 12, uni: true, step: 3 }, { q: 'Can you do 30 squats in a row, thighs to parallel?', ex: 'squat', n: 30, step: 2 }] },
   { area: 'core', qs: [{ q: 'Can you hold a hollow body hold for 30 seconds?', ex: 'hollow', hold: 30, step: 3 }, { q: 'Can you hold a boat hold for 30 seconds?', ex: 'boat', hold: 30, step: 2 }] },
-  { area: 'back', qs: [{ q: 'Can you hold a reverse tabletop for 30 seconds?', ex: 'rev_tabletop', hold: 30, step: 3 }, { q: 'Can you hold a superman for 30 seconds — chest and legs off the floor?', ex: 'superman', hold: 30, step: 2 }] },
+  { area: 'back', qs: [{ q: 'Can you hold a reverse tabletop for 30 seconds?', ex: 'rev_tabletop', hold: 30, step: 3 }, { q: 'Can you hold a superman for 30 seconds, chest and legs off the floor?', ex: 'superman', hold: 30, step: 2 }] },
   { area: 'overhead', qs: [{ q: 'Can you do 8 pike push-ups, 3 seconds on the way down?', ex: 'tempo_pike', n: 8, step: 2 }] }
 ];
 // Steps proven in the test, capped (and never below 1).
@@ -238,8 +238,8 @@ export function readiness(r) {
   const level = r.pain ? 'low' : score >= 4 ? 'good' : score >= 2 ? 'moderate' : 'low';
   const msg = {
     good: 'You are ready. Full session.',
-    moderate: 'Decent. A full session is fine — if anything feels off mid-way, switch to recovery-aware.',
-    low: r.pain ? 'You flagged pain. Recovery-aware mode keeps you moving without loading what hurts. If pain is sharp or lasts, tell a parent and see a physio.' : 'Low sleep or energy. Recovery-aware mode is recommended today — you still train, just smarter.'
+    moderate: 'Decent. A full session is fine. If anything feels off mid-way, switch to recovery-aware.',
+    low: r.pain ? 'You flagged pain. Recovery-aware mode keeps you moving without loading what hurts. If pain is sharp or lasts, tell a parent and see a physio.' : 'Low sleep or energy. Recovery-aware mode is recommended today. You still train, just smarter.'
   }[level];
   if (r.sleep < 8 && level !== 'low') return { score, level, msg: msg + ' At 14 you need 8–10 hours of sleep to recover well from hard training.' };
   return { score, level, msg };
@@ -271,8 +271,8 @@ export function buildSession(state, mode = 'full', opts = {}) {
       const load = x => Object.values(EX[x].stress).reduce((a, b) => a + b, 0);
       const safe = x => avoid.every(s => !(EX[x].stress[s] >= 1));
       const alt = alternatives(id, state.profile, avoid).filter(a => EX[a.id].lv <= EX[id].lv && load(a.id) <= load(id) && (!conflict || safe(a.id))).sort((a, b) => load(a.id) - load(b.id) || b.score - a.score)[0];
-      if (alt) { swapNote = `Swapped from ${EX[id].name} because ${painful ? 'you reported pain last time' : 'of today\'s check-in'} — ${alt.why}.`; id = alt.id; ensureEx(state, id); }
-      else if (conflict) { skipped.push(`${PATHS[path].name} skipped today — every option loads the area you flagged.`); continue; }
+      if (alt) { swapNote = `Swapped from ${EX[id].name} because ${painful ? 'you reported pain last time' : 'of today\'s check-in'}: ${alt.why}.`; id = alt.id; ensureEx(state, id); }
+      else if (conflict) { skipped.push(`${PATHS[path].name} skipped today: every option loads the area you flagged.`); continue; }
     }
     let sets = role === 'pow' ? (week === 6 ? 2 : 3) : role === 'main' ? sm : role === 'sec' ? ss : sa;
     if (adj.volume) sets += adj.volume;
@@ -345,7 +345,7 @@ function fitToTime(items, finisher, budget) {
     const ordered = [];
     for (const i of its) { if (ordered.includes(i)) continue; ordered.push(i); if (i.pair) { const p = its.find(x => x.path === i.pair && x.pair === i.path); if (p && !ordered.includes(p)) ordered.push(p); } }
     its = ordered;
-    notes.push('Supersets: opposing exercises alternate set for set with 60 s rest after each pair — same work, much less waiting.');
+    notes.push('Supersets: opposing exercises alternate set for set with 60 s rest after each pair. Same work, much less waiting.');
   }
   if (estimate(its, fin) > budget) { for (const i of its) if (i.role === 'acc') i.sets = Math.min(i.sets, 2); }
   if (estimate(its, fin) > budget && fin) { fin = null; notes.push('Finisher dropped.'); }
@@ -355,7 +355,7 @@ function fitToTime(items, finisher, budget) {
       const drop = [...its].reverse().find(i => i.role === role);
       if (!drop) break;
       its = its.filter(i => i !== drop);
-      notes.push(`Dropped ${EX[drop.id].name} (${role === 'acc' ? 'accessory' : role === 'pow' ? 'power' : 'secondary'}) — main lifts are protected so the program keeps its purpose.`);
+      notes.push(`Dropped ${EX[drop.id].name} (${role === 'acc' ? 'accessory' : role === 'pow' ? 'power' : 'secondary'}). Main lifts are protected so the program keeps its purpose.`);
     }
   }
   while (estimate(its, fin) > budget && its.some(i => i.sets > 2)) { const m = its.find(i => i.sets > 2); m.sets--; }
@@ -381,7 +381,7 @@ const unit = id => EX[id].type === 'hold' ? 's' : ' reps';
 export function decide(state, item, recovery = false) {
   const e = EX[item.id], ps = state.paths[item.path], xs = ensureEx(state, item.id);
   const reps = item.log.map(s => s.v).filter(v => v != null);
-  if (!reps.length) return { kind: 'skip', text: 'No sets logged — nothing changes.' };
+  if (!reps.length) return { kind: 'skip', text: 'No sets logged. Nothing changes.' };
   const [lo, hi] = range(state, item.id), T = item.target, best = Math.max(...reps);
   xs.best = Math.max(xs.best || 0, best);
   const ladder = ladderFor(item.path, state.profile.equipment);
@@ -391,7 +391,7 @@ export function decide(state, item, recovery = false) {
 
   if (item.pain) {
     xs.painUntil = pday + 7;
-    return rec('swap', `You reported pain, so ${e.name} is paused for a week and swapped for a gentler option. Pain is a stop sign, not a challenge — if it is sharp, in a joint, or still there in a few days, tell a parent and get it checked.`);
+    return rec('swap', `You reported pain, so ${e.name} is paused for a week and swapped for a gentler option. Pain is a stop sign, not a challenge. If it is sharp, in a joint, or still there in a few days, tell a parent and get it checked.`);
   }
   // calibration / review sets set targets directly from performance
   if (item.calib && item.log[0]?.calib) {
@@ -411,8 +411,8 @@ export function decide(state, item, recovery = false) {
     xs.target = clamp(c >= T ? Math.max(T, Math.round(c * 0.8)) : Math.round(c * 0.8), lo, hi);
     if (c >= hi && (item.tech ?? 3) >= 4 && onLadder >= 0 && ladder[onLadder + 1]) {
       ps.ready = (ps.ready || 0) + 1;
-      if (ps.ready >= 3) { ps.idx = onLadder + 1; ps.ready = 0; const n = ladder[ps.idx]; ensureEx(state, n).target = EX[n].r[0]; return rec('levelup', `${item.calibKind === 'review' ? 'Review' : 'Calibration'} set: ${c}${unit(item.id)}${ui(item.id)} at the top of the range with solid form — that completes your mastery. Next session you move up to ${EX[n].name}.`); }
-      return rec('ready', `${item.calibKind === 'review' ? 'Review' : 'Calibration'} set: ${c}${unit(item.id)}${ui(item.id)}, at the top of the range with solid form — that counts toward the next level (${ps.ready} of 3). Working target ${xs.target}${unit(item.id)}.`);
+      if (ps.ready >= 3) { ps.idx = onLadder + 1; ps.ready = 0; const n = ladder[ps.idx]; ensureEx(state, n).target = EX[n].r[0]; return rec('levelup', `${item.calibKind === 'review' ? 'Review' : 'Calibration'} set: ${c}${unit(item.id)}${ui(item.id)} at the top of the range with solid form. That completes your mastery. Next session you move up to ${EX[n].name}.`); }
+      return rec('ready', `${item.calibKind === 'review' ? 'Review' : 'Calibration'} set: ${c}${unit(item.id)}${ui(item.id)}, at the top of the range with solid form. That counts toward the next level (${ps.ready} of 3). Working target ${xs.target}${unit(item.id)}.`);
     }
     return rec('calibrated', `${item.calibKind === 'review' ? 'Review' : 'Calibration'} set: ${c}${unit(item.id)}${ui(item.id)}. Working target ${xs.target === T ? 'stays at' : 'set to'} ${xs.target}${unit(item.id)}, so sets finish hard but clean.`);
   }
@@ -428,7 +428,7 @@ export function decide(state, item, recovery = false) {
   const effort = item.effort ?? 2, tech = item.tech ?? 3;
 
   if (recovery) {
-    if (shortfall === 0 && tech >= 4) return rec('maintain', 'Recovery session: all targets hit. Targets stay where they are — no change from a lighter day.');
+    if (shortfall === 0 && tech >= 4) return rec('maintain', 'Recovery session: all targets hit. Targets stay where they are. No change from a lighter day.');
     return rec('maintain', 'Recovery session: performance from a lighter day never lowers your targets.');
   }
   if (tech <= 2) {
@@ -449,7 +449,7 @@ export function decide(state, item, recovery = false) {
       ps.idx = onLadder - 1; ps.easeStrikes = 0;
       return rec('regress', `Missed the minimum twice, so you move back to ${EX[ladder[ps.idx]].name} for now. Build volume there and you will be back.`);
     }
-    return rec('ease', effort === 0 ? `You went to failure — at 14 that is not the goal. Target eased to ${xs.target}${unit(item.id)}; stop with one or two reps in reserve.` : `Target missed by ${shortfall}${unit(item.id)} in total, so it eases to ${xs.target}${unit(item.id)}. Hit it cleanly, then it climbs again.`);
+    return rec('ease', effort === 0 ? `You went to failure, which isn't the goal at 14. Target eased to ${xs.target}${unit(item.id)}; stop with one or two reps in reserve.` : `Target missed by ${shortfall}${unit(item.id)} in total, so it eases to ${xs.target}${unit(item.id)}. Hit it cleanly, then it climbs again.`);
   }
   ps.easeStrikes = 0;
   if (shortfall === 0 && tech >= 4 && effort >= 1) {
@@ -462,20 +462,20 @@ export function decide(state, item, recovery = false) {
         return rec('levelup', `Mastered: ${sets}×${T}${ui(item.id)} with solid form, ${need} sessions running. Next session you move up to ${EX[n].name}, starting at the bottom of its range.`);
       }
       const left = need - ps.ready;
-      return rec('ready', `Top of the range with good form. ${ladder[onLadder + 1] ? `${left} more session${left > 1 ? 's' : ''} like that unlock${left > 1 ? '' : 's'} ${EX[ladder[onLadder + 1]].name}. A miss or shaky form resets the count.` : 'This is the top of the ladder — keep owning it.'}`);
+      return rec('ready', `Top of the range with good form. ${ladder[onLadder + 1] ? `${left} more session${left > 1 ? 's' : ''} like that unlock${left > 1 ? '' : 's'} ${EX[ladder[onLadder + 1]].name}. A miss or shaky form resets the count.` : 'This is the top of the ladder. Keep owning it.'}`);
     }
     xs.target = Math.min(hi, T + step(item.id, T));
-    return rec('progress', `All sets hit with good form. Target goes ${T} → ${xs.target}${unit(item.id)}${ui(item.id)} — one notch at a time.`);
+    return rec('progress', `All sets hit with good form. Target goes ${T} → ${xs.target}${unit(item.id)}${ui(item.id)}, one notch at a time.`);
   }
-  if (shortfall === 0 && tech === 3) return rec('maintain', 'Targets hit but form was only okay. Same target next time — own it before adding more.');
+  if (shortfall === 0 && tech === 3) return rec('maintain', 'Targets hit but form was only okay. Same target next time. Own it before adding more.');
   return rec('maintain', 'Close to target. Same target next session.');
 }
 
 export function decideFinisher(state, fin) {
   const f = state.finisher || (state.finisher = { level: 0 });
   const done = fin.log.filter(Boolean).length;
-  if (done >= fin.rounds && (fin.effort ?? 2) >= 1) { f.level = Math.min(10, f.level + 1); return 'All rounds completed — finisher reps go up next time.'; }
-  if (done < fin.rounds - 1) { f.level = Math.max(0, f.level - 1); return 'Finisher was too much today — reps drop slightly next time.'; }
+  if (done >= fin.rounds && (fin.effort ?? 2) >= 1) { f.level = Math.min(10, f.level + 1); return 'All rounds completed. Finisher reps go up next time.'; }
+  if (done < fin.rounds - 1) { f.level = Math.max(0, f.level - 1); return 'Finisher was too much today. Reps drop slightly next time.'; }
   return 'Finisher held where it is.';
 }
 
@@ -525,13 +525,13 @@ export function weekReport(state, w) {
   const recoveryCount = ss.filter(s => s.mode === 'recovery').length;
   const consistency = Math.min(1, ss.length / planned);
   const prios = [], adj = { volume: 0, techFocus: [], stall: [], notes: [] };
-  if (ss.length === 0) return { week: w, sessions: 0, planned, paths: [], consistency: 0, readinessAvg: null, priorities: ['No sessions logged this week. Next week starts fresh at the same targets.'], adjust: { volume: 0, techFocus: [], stall: [], note: 'Last week had no sessions, so targets are unchanged — just get the first session done.' } };
-  if (consistency < 0.67) { prios.push(`Consistency: ${ss.length} of ${planned} sessions. Next week keeps the same volume so you can rebuild the routine — pick fixed days and times.`); }
+  if (ss.length === 0) return { week: w, sessions: 0, planned, paths: [], consistency: 0, readinessAvg: null, priorities: ['No sessions logged this week. Next week starts fresh at the same targets.'], adjust: { volume: 0, techFocus: [], stall: [], note: 'Last week had no sessions, so targets are unchanged. Just get the first session done.' } };
+  if (consistency < 0.67) { prios.push(`Consistency: ${ss.length} of ${planned} sessions. Next week keeps the same volume so you can rebuild the routine. Pick fixed days and times.`); }
   if ((readinessAvg != null && readinessAvg <= 2) || recoveryCount >= 2) { adj.volume = -1; prios.push('Recovery was low most of the week, so next week runs one set lighter across the board. Prioritise sleep (8–10 hours) and eating enough.'); }
   const shaky = paths.filter(p => p.tech != null && p.tech < 3.5).sort((a, b) => a.tech - b.tech).slice(0, 2);
-  for (const p of shaky) { adj.techFocus.push(p.path); prios.push(`Technique focus — ${PATHS[p.path].name}: average form ${p.tech.toFixed(1)}/5. Next week adds a slow primer set and holds progression until form is 4+.`); }
+  for (const p of shaky) { adj.techFocus.push(p.path); prios.push(`Technique focus in ${PATHS[p.path].name}: average form ${p.tech.toFixed(1)}/5. Next week adds a slow primer set and holds progression until form is 4+.`); }
   const stalled = paths.filter(p => p.sessions >= 2 && p.progress === 0 && !shaky.includes(p) && (p.tech ?? 5) >= 3.5);
-  if (adj.volume === 0) for (const p of stalled.slice(0, 2)) { adj.stall.push(p.path); prios.push(`Stalled — ${PATHS[p.path].name}: no progress in ${p.sessions} sessions with good form. Next week adds one extra set there for more stimulus.`); }
+  if (adj.volume === 0) for (const p of stalled.slice(0, 2)) { adj.stall.push(p.path); prios.push(`Stalled in ${PATHS[p.path].name}: no progress in ${p.sessions} sessions with good form. Next week adds one extra set there for more stimulus.`); }
   const lr = {};
   for (const s of ss) for (const it of s.items) for (const l of it.log) if (l.l != null && l.r != null && Math.max(l.l, l.r) > 0) {
     const o = lr[it.path] || (lr[it.path] = { gap: 0, n: 0, weak: { l: 0, r: 0 }, id: it.id });
@@ -539,11 +539,11 @@ export function weekReport(state, w) {
   }
   for (const [path, o] of Object.entries(lr)) {
     const g = o.gap / o.n;
-    if (g >= 0.15 && o.n >= 3) prios.push(`Left/right gap — ${PATHS[path].name}: your ${o.weak.l >= o.weak.r ? 'left' : 'right'} side averages ${Math.round(g * 100)}% less. Start every set with that side and match its reps on the other; targets already follow your weaker side.`);
+    if (g >= 0.15 && o.n >= 3) prios.push(`Left/right gap in ${PATHS[path].name}: your ${o.weak.l >= o.weak.r ? 'left' : 'right'} side averages ${Math.round(g * 100)}% less. Start every set with that side and match its reps on the other; targets already follow your weaker side.`);
   }
   const climbing = paths.filter(p => p.ups > 0);
   if (climbing.length) prios.push(`Level-ups: ${climbing.map(p => EX[p.last].name).join(', ')}. Own the new levels before chasing more.`);
-  if (!prios.length) prios.push('Solid week. Keep the same plan — targets are already climbing on their own.');
+  if (!prios.length) prios.push('Solid week. Keep the same plan. Targets are already climbing on their own.');
   adj.note = prios[0];
   return { week: w, sessions: ss.length, planned, paths, consistency, readinessAvg, recoveryCount, priorities: prios, adjust: adj, lr };
 }
@@ -588,7 +588,7 @@ export const MILESTONES = [
   ['levelup', 'First level-up', 'Earned the next progression on performance and form.'],
   ['fullweek', 'Full week', 'Every planned session in a week completed.'],
   ['clean5', 'Clean five', 'Five sessions in a row with average form of 4/5 or better.'],
-  ['archer', 'Archer unlocked', 'Reached archer push-ups — one-arm strength is coming.'],
+  ['archer', 'Archer unlocked', 'Reached archer push-ups. One-arm strength is next.'],
   ['pistol', 'Pistol unlocked', 'Reached the pistol squat progression.'],
   ['crow10', 'Crow, 10 seconds', 'Held crow pose for 10 seconds.'],
   ['hs30', 'Handstand, 30 seconds', 'Held a wall handstand for 30 seconds.'],

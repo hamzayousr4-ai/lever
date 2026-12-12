@@ -209,11 +209,10 @@ function chipGroup(name, opts, val, multi = false) {
 function onboarding(step) {
   lastHash = null;
   const steps = [
-    () => `<p class="eyebrow">Lever · six weeks of bodyweight training</p>
-      <h1 style="margin:10px 0 14px">Hamza, train like you have a coach in your pocket.</h1>
-      <p class="mut">No equipment — just the floor, a wall and a sturdy chair. Lever places you at the right level, coaches every set out loud, and moves you up only when your numbers and your form say you're ready.</p>
+    () => `<h1 class="ob-h">Bodyweight training that levels up with you.</h1>
+      <p class="mut ob-lede">The floor, a wall and a chair. Lever finds your level, coaches every set out loud, and moves you up when your reps and form are ready.</p>
       <div class="grid" style="margin:24px 0;grid-template-columns:repeat(3,minmax(0,1fr))">${['archer-push-ups', 'pistol-squat', 'crow-pose'].map(i => demo(i)).join('')}</div>
-      <div class="stack small"><p><b>The brain</b> — progression rules driven by your reps, effort, form and recovery.</p><p><b>The coach</b> — demos, timers, rest, spoken cues, smart session modes.</p><p><b>The record</b> — weekly reports, Then vs Now, milestones you actually earn.</p></div>`,
+`,
     () => `<p class="eyebrow">Step 1 of 5</p><h2 style="margin:8px 0 18px">About you</h2>
       <div class="stack"><label class="field">First name <input type="text" id="o-name" value="${esc(ob.name)}" autocomplete="given-name" maxlength="30"></label>
       <label class="field">Age <input type="number" id="o-age" value="${ob.age}" min="10" max="80" inputmode="numeric"></label>
@@ -226,7 +225,7 @@ function onboarding(step) {
       <p class="small mut">Short on time one day? Every session can switch to a time-constrained version.</p></div>`,
     () => `<p class="eyebrow">Step 4 of 5</p><h2 style="margin:8px 0 6px">Anything to be careful with?</h2><p class="mut small" style="margin-bottom:18px">Lever avoids exercises that load these areas heavily and offers gentler swaps. Leave blank if nothing bothers you.</p>
       ${chipGroup('limits', [['wrists', 'Wrists'], ['shoulders', 'Shoulders'], ['knees', 'Knees'], ['back', 'Lower back']], ob.limits, true)}
-      <div class="card soft small" style="margin-top:20px"><b>Space check:</b> room to lie down, a clear wall, and a sturdy chair that can't roll — always pushed against a wall before you put weight on it.</div>`,
+      <div class="card soft small" style="margin-top:20px"><b>Space check:</b> room to lie down, a clear wall, and a sturdy chair that can't roll, pushed against a wall first, before you put weight on it.</div>`,
     () => {
       const prof = profileFromOb();
       const st = E.initialState(prof);
@@ -236,7 +235,7 @@ function onboarding(step) {
       <p class="mut small" style="margin:4px 0 14px">${ob.place ? 'From what you proved on camera.' : 'Nothing proven yet, so you start at the beginning.'} Starting ranks top out at Intermediate I; the rest is earned in training. Week 1 calibration sets fine-tune every target.</p>
       <h3 style="margin:6px 0 10px">Your starting levels</h3>
       ${Object.keys(st.paths).map(p => { const id = E.currentEx(st, p), lad = ladderFor(p); return `<div class="exrow">${demo(id)}<div><b>${esc(EX[id].name)}</b><span class="small mut">${PATHS[p].name} · level ${lad.indexOf(id) + 1} of ${lad.length}</span></div><span class="pill">${tgt(id, st.ex[id].target)}</span></div>`; }).join('')}
-      ${prof.age < 18 ? `<div class="card soft small" style="margin-top:18px"><b>Built for ${prof.age}.</b> Hard sets, real progressions — but never to failure, no max tests, rest days between sessions, and pain always means stop. Sleep 8–10 hours and eat enough; that is when the strength actually gets built.</div>` : ''}`;
+      ${prof.age < 18 ? `<div class="card soft small" style="margin-top:18px"><b>Built for ${prof.age}.</b> Hard sets and real progressions, but never to failure, no max tests, rest days between sessions, and pain always means stop. Sleep 8–10 hours and eat enough; that is when the strength actually gets built.</div>` : ''}`;
     }
   ];
   const last = steps.length - 1;
@@ -261,7 +260,7 @@ function onboarding(step) {
   const nm = $('#o-name'); if (nm) nm.oninput = () => ob.name = nm.value.trim();
   const ag = $('#o-age'); if (ag) ag.oninput = () => ob.age = +ag.value || 14;
   const dm = $('#o-days-msg');
-  if (dm) { const s = [...ob.days].sort(); const consec = s.some((d, i) => s.includes((d + 1) % 7)); dm.textContent = ob.days.length < 2 || ob.days.length > 4 ? 'Choose between 2 and 4 days.' : consec ? 'Heads-up: back-to-back days. Lever alternates session types, but a rest day between hard sessions recovers best.' : `${ob.days.length} sessions a week with rest days between — ideal.`; }
+  if (dm) { const s = [...ob.days].sort(); const consec = s.some((d, i) => s.includes((d + 1) % 7)); dm.textContent = ob.days.length < 2 || ob.days.length > 4 ? 'Choose between 2 and 4 days.' : consec ? 'Heads-up: back-to-back days. Lever alternates session types, but a rest day between hard sessions recovers best.' : `${ob.days.length} sessions a week, with rest days between.`; }
   if (step === 2) {
     const nx = $('#o-next');
     if (!ob.place) { nx.disabled = true; nx.textContent = 'Finish the test to continue'; }
@@ -328,13 +327,13 @@ function viewTrain(sub = trainSub) {
     const tpls = E.templates(S.profile);
     const rows = [0, 1, 2, 3, 4, 5, 6].map(k => { const pd = weekStart + k; const dt = new Date(E.parseIso(S.startDate).getTime() + pd * 864e5); const d = dt.getDay(); const did = S.sessions.find(s => s.pday === pd); const ix = S.profile.days.indexOf(d); return { pd, d, dt, did, plan: ix >= 0, name: did ? did.templateName : ix >= 0 ? tpls[ix % tpls.length]?.name : 'Rest' }; });
     body = `<div class="panel"><div class="days">${rows.map(r => `<div class="day ${r.plan ? 'sched' : ''} ${r.did ? 'did' : ''} ${r.pd === progDay ? 'today' : ''}"><span>${DOW[r.d][0]}</span><i></i></div>`).join('')}</div>
-      <p class="small mut">${doneWeek} of ${S.profile.days.length} sessions done · week ${week} · ${phase.name}</p></div>
+      <p class="small mut">${doneWeek} of ${S.profile.days.length} sessions done this week</p></div>
       <div class="plist wlist">${rows.map(r => `<div class="wrow ${r.pd === progDay ? 'today' : ''}"><span class="num hd">${r.dt.getDate()}<small>${DOW[r.d]}</small></span><span class="grow"><b>${esc(r.name)}</b><span class="small mut">${r.did ? `Done · ${r.did.minutes || '–'} min` : r.plan ? (r.pd < progDay ? 'Missed' : r.pd === progDay ? 'Today' : 'Planned') : 'Recovery day'}</span></span>${r.did ? '<span class="pill good">Done</span>' : r.pd === progDay && r.plan ? '<span class="pill acc">Today</span>' : ''}</div>`).join('')}</div>`;
   }
   if (trainSub === 'notes') body = (lastS?.rankNotes?.length ? rankNotesHtml(lastS.rankNotes) : '') + (notes.length ? `<p class="small mut tabnote">From your last session, ${fmtD(lastS.date, true)}. Every change Lever makes to your plan is explained here.</p><div class="panel">${notes.map(i => `<div class="cnote k-${i.decision.kind}"><b>${esc(EX[i.id].name)}</b><p>${esc(i.decision.text)}</p></div>`).join('')}</div>` : '<div class="empty">After each session, this is where Lever explains every change it makes to your plan.</div>');
   app.innerHTML = `<div class="wrap wide"><div id="ib"></div>
-    ${E.blockDone(S) && !S.active ? `<section class="blockdone"><div><span class="kicker">Six weeks complete</span><h2>Block ${S.block} done. Ready for the next one?</h2><p>The next block starts from the levels you've earned — not from scratch. Week 1 re-calibrates, then the targets climb again. Check Then vs Now in My Progress first.</p></div><div class="row"><button class="btn pri lg" id="nextblock">Start block ${S.block + 1}</button><a class="btn" href="#progress/compare">See my progress</a></div></section>` : ''}
-    <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block} · ` : ''}Week ${week} · ${phase.name}${E.focusOf(S) !== 'balanced' ? ` · ${E.FOCI[E.focusOf(S)].name} focus` : ''}</p><h1>${S.active ? 'In progress' : doneToday ? 'Done today' : isDay || !S.sessions.length ? 'Today' : 'Rest day'}</h1></div><div class="hdmarks">${rankEmblem(E.rank(S))}${weekRing(week)}</div></header>
+    ${E.blockDone(S) && !S.active ? `<section class="blockdone"><div><span class="kicker">Six weeks complete</span><h2>Block ${S.block} done. Ready for the next one?</h2><p>The next block starts from the levels you've earned, not from scratch. Week 1 re-calibrates, then the targets climb again. Check Then vs Now in My Progress first.</p></div><div class="row"><button class="btn pri lg" id="nextblock">Start block ${S.block + 1}</button><a class="btn" href="#progress/compare">See my progress</a></div></section>` : ''}
+    <header class="pagehead"><div><p class="eyebrow">${S.block > 1 ? `Block ${S.block}, week ${week}` : `Week ${week}`}: ${phase.name}${E.focusOf(S) !== 'balanced' ? `, ${E.FOCI[E.focusOf(S)].name.toLowerCase()} focus` : ''}</p><h1>${S.active ? 'In progress' : doneToday ? 'Done today' : isDay || !S.sessions.length ? 'Today' : 'Rest day'}</h1></div><div class="hdmarks">${rankEmblem(E.rank(S))}${weekRing(week)}</div></header>
     <section class="session">
       <div class="session-txt">
         <div class="row" style="justify-content:space-between;gap:10px"><span class="kicker">${kicker}</span>${S.active ? '' : `<button class="chgbtn" id="chg">${trainTpl ? 'Your pick · change' : 'Change session'}</button>`}</div>
@@ -344,7 +343,7 @@ function viewTrain(sub = trainSub) {
         ${trainMode === 'time' ? `<div class="seg sm" role="group" aria-label="Minutes available">${[20, 30, 40].map(m => `<button data-min="${m}" aria-pressed="${trainMinutes === m}">${m} min</button>`).join('')}</div>` : ''}
         ${sess.notes.length ? `<p class="session-note">${esc(sess.notes[0])}${sess.notes.length > 1 ? ` <span>+${sess.notes.length - 1} more change${sess.notes.length > 2 ? 's' : ''}</span>` : ''}</p>` : ''}
         <div class="cta-dock" aria-hidden="true"></div><button class="btn pri lg" id="start">${ICON.play}${S.active ? 'Resume session' : doneToday ? 'Train again' : 'Start session'}</button>
-        ${!isDay && trainedYesterday && S.profile.age < 18 && !S.active && S.sessions.length ? `<p class="session-warn">You trained yesterday — a rest day today makes the next session better.</p>` : ''}
+        ${!isDay && trainedYesterday && S.profile.age < 18 && !S.active && S.sessions.length ? `<p class="session-warn">You trained yesterday. Resting today makes the next session better.</p>` : ''}
       </div>
       ${first ? `<div class="session-art">${demo(first.id)}<div class="art-cap"><span>First up</span><b>${esc(EX[first.id].name)}</b>${EX[first.id].cues?.[0] ? `<em>${esc(EX[first.id].cues[0])}</em>` : ''}</div></div>` : ''}
     </section>
@@ -359,7 +358,7 @@ function viewTrain(sub = trainSub) {
   pwa.installBanner($('#ib'), { toast, openSheet });
   $('#chg')?.addEventListener('click', () => {
     const up = E.nextTemplate(S).key, tpls = E.templates(S.profile);
-    openSheet(`<p class="eyebrow">Today's session</p><h2 class="xtitle">Pick a session</h2><p class="mut" style="margin-bottom:14px">Lever rotates these so every movement gets trained each week. Picking a different one is fine — the rotation carries on from the one you do.</p>
+    openSheet(`<p class="eyebrow">Today's session</p><h2 class="xtitle">Pick a session</h2><p class="mut" style="margin-bottom:14px">Lever rotates these so every movement gets trained each week. Picking a different one is fine; the rotation carries on from it.</p>
       <div class="stack">${tpls.map(t => `<button class="tplpick" data-t="${t.key}" aria-pressed="${(trainTpl || up) === t.key}"><span class="grow"><b>${esc(t.name)}</b><span class="small mut">${t.slots.map(([p]) => PATHS[p].name).join(' · ')}</span></span>${t.key === up ? '<span class="pill acc">Up next</span>' : ''}</button>`).join('')}</div>`);
     sheet.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { trainTpl = b.dataset.t === up ? null : b.dataset.t; closeSheet(); viewTrain(); });
   });
@@ -367,7 +366,7 @@ function viewTrain(sub = trainSub) {
     const sug = E.suggestFocus(S), cur = sug ? sug.focus : E.focusOf(S);
     openSheet(`<p class="eyebrow">Block ${S.block + 1}</p><h2 class="xtitle">Pick a focus</h2><p class="mut" style="margin-bottom:14px">Focus movements get an extra set every session and can earn trial sets sooner. Everything else keeps its level. The bar to level up rises a notch this block.</p>
       <div class="stack">${Object.entries(E.FOCI).map(([k, f]) => `<button class="tplpick" data-f="${k}" aria-pressed="${k === cur}"><span class="grow"><b>${f.name}</b><span class="small mut">${f.note}</span></span>${sug && k === sug.focus ? `<span class="pill acc">Suggested</span>` : k === E.focusOf(S) ? '<span class="pill">Last block</span>' : ''}</button>`).join('')}</div>${sug ? `<p class="small mut" style="margin-top:12px">Suggested because ${sug.areas.join(' and ').toLowerCase()} ${sug.areas.length > 1 ? 'are' : 'is'} what's missing for ${esc(sug.next)}.</p>` : ''}`);
-    sheet.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { E.nextBlock(S, b.dataset.f); save(); closeSheet(); toast(`Block ${S.block} started — ${E.FOCI[b.dataset.f].name} focus`); route(); });
+    sheet.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { E.nextBlock(S, b.dataset.f); save(); closeSheet(); toast(`Block ${S.block} started: ${E.FOCI[b.dataset.f].name} focus`); route(); });
   });
 }
 
@@ -402,7 +401,7 @@ function paintVC() {
   b.onclick = () => {
     const c = voiceControl();
     if (['off', 'paused', 'error'].includes(c.state)) { voice.unlock(); c.start(); }
-    else if (c.state === 'dormant') showCap('Say “Lever”, then a command — “what’s next?”, “add thirty seconds”, “log twelve”.', 4500);
+    else if (c.state === 'dormant') showCap('Say “Lever”, then a command, like “what’s next?”, “add thirty seconds” or “log twelve”.', 4500);
     else if (c.detail) showCap(c.detail, 4500);
   };
   if (cap) {
@@ -628,7 +627,7 @@ function exitPrompt() {
 }
 
 // end the workout now, keeping the sets done so far (the pause screen's "Finish here", and voice control)
-function finishHere() { const a = A(); pausedAt = null; a.sess.items = a.sess.items.filter(i => i.log.length); if (!a.sess.items.length) { S.active = null; save(); toast('No sets logged — nothing saved'); return closePlayer(); } finishSession(); }
+function finishHere() { const a = A(); pausedAt = null; a.sess.items = a.sess.items.filter(i => i.log.length); if (!a.sess.items.length) { S.active = null; save(); toast('No sets logged, so nothing was saved'); return closePlayer(); } finishSession(); }
 function renderPlayer() {
   unpause();
   const a = A(); if (!a) return closePlayer();
@@ -837,7 +836,7 @@ function announce() {
 }
 function pIntro() {
   const it = curItem(), e = EX[it.id], a = A();
-  shell(`<p class="eyebrow">Exercise ${a.i + 1} of ${a.sess.items.length} · ${PATHS[it.path].name}${it.pair ? ' · superset with ' + PATHS[it.pair].name.toLowerCase() : ''}</p>
+  shell(`<p class="eyebrow">Exercise ${a.i + 1} of ${a.sess.items.length}${it.pair ? ', superset with ' + PATHS[it.pair].name.toLowerCase() : ''}</p>
     <h2>${esc(e.name)}</h2>${demo(it.id)}
     <div class="row"><span class="pill acc">${E.describeTarget(it)}</span>${e.tempo ? `<span class="pill">Tempo ${e.tempo}</span>` : ''}<span class="pill">Rest ${it.rest}s</span><span class="pill">Stop with ${it.rir} left</span></div>
     ${it.calib ? `<div class="dec"><b>${it.calibKind === 'review' ? 'Review set' : 'Calibration set'}</b><span class="small">Set 1: do as many clean ${e.type === 'hold' ? 'seconds' : 'reps'} as you can while keeping about two in reserve. Lever sets your targets from it. Not a max test.</span></div>` : ''}
@@ -876,7 +875,7 @@ function partner(it) { const P = it.pair && A().sess.items.find(x => x.path === 
 function curSetInfo() {
   const it = curItem(), a = A();
   if (a.trialMode) return { id: it.trial.id, target: it.trial.target, label: 'Trial set', kind: 'trial' };
-  if (it.primer && !it.primerDone) return { id: it.id, target: Math.max(1, Math.round(it.target * 0.6)), label: 'Primer set — slow and perfect', kind: 'primer' };
+  if (it.primer && !it.primerDone) return { id: it.id, target: Math.max(1, Math.round(it.target * 0.6)), label: 'Primer set: slow and perfect', kind: 'primer' };
   const isCal = it.calib && it.log.length === 0;
   return { id: it.id, target: it.target, label: isCal ? (it.calibKind === 'review' ? 'Review set' : 'Calibration set') : `Set ${it.log.length + 1} of ${it.sets}${it.log.length + 1 === it.sets ? ' · last set' : ''}`, kind: isCal ? 'calib' : 'work' };
 }
@@ -976,13 +975,13 @@ function logSet(v, l, r) {
 }
 function pTrialRate() {
   const it = curItem(), a = A();
-  shell(`<p class="eyebrow">Trial set · ${esc(EX[it.trialResult.id].name)}</p><h2>${it.trialResult.v}${unitOf(it.trialResult.id) || ' reps'} — how was your form?</h2>
+  shell(`<p class="eyebrow">Trial set · ${esc(EX[it.trialResult.id].name)}</p><h2>${it.trialResult.v}${unitOf(it.trialResult.id) || ' reps'}. How was your form?</h2>
     <div class="scale" id="tq">${['Fell apart', 'Shaky', 'Mostly', 'Solid', 'Perfect'].map((l, k) => `<button data-v="${k + 1}">${l}</button>`).join('')}</div>`, '');
   $('#tq').onclick = ev => {
     const b = ev.target.closest('button'); if (!b) return;
     it.trialResult.tech = +b.dataset.v;
     const pass = it.trialResult.v >= E.trialNeed(it.trialResult.id) && it.trialResult.tech >= 4;
-    toast(pass ? 'Trial passed — level-up confirmed at the end of the session' : 'Not yet — stay at this level and keep building'); voice.say(pass ? 'Trial passed. Level-up confirmed at the end of the session.' : 'Not yet. Stay at this level and keep building.');
+    toast(pass ? 'Trial passed. The level-up is confirmed when you finish.' : 'Not yet. Stay here and keep building.'); voice.say(pass ? 'Trial passed. Level-up confirmed at the end of the session.' : 'Not yet. Stay at this level and keep building.');
     voice.say(L.line(pass ? 'trialPass' : 'trialFail'));
     it.trial = null; a.phase = 'set'; save(); renderPlayer();
   };
@@ -998,7 +997,7 @@ function pRest() {
     <p class="small mut" style="text-align:center">Last set: ${it.log[it.log.length - 1].v}${EX[it.id].type === 'hold' ? ' s' : ' reps'} · target ${it.target}</p>${replaySlot(it.log[it.log.length - 1].cam?.bio?.rid ?? it.log[it.log.length - 1].cam?.rid, 'Watch your last set in 3D')}`,
     `<div class="row"><button class="btn grow" id="plus">+15 s</button><button class="btn pri grow" id="skip">Start next set</button></div><button class="btn ghost wide" id="undo">Fix last set (${it.log[it.log.length - 1].v}${EX[it.id].type === 'hold' ? ' s' : ' reps'})</button>`);
   $('#plus').onclick = () => { a.restEnd += 15000; save(); };
-  $('#undo').onclick = () => { const l = it.log.pop(); a.val = l.v; a.vl = l.l ?? l.v; a.vr = l.r ?? l.v; a.side1 = null; if (l.calib) it.target = l.target0 ?? it.target; a.phase = 'set'; a.holdStart = null; save(); voice.stop(); renderPlayer(); toast('Last set removed — log it again'); voice.say('Last set removed. Log it again.'); };
+  $('#undo').onclick = () => { const l = it.log.pop(); a.val = l.v; a.vl = l.l ?? l.v; a.vr = l.r ?? l.v; a.side1 = null; if (l.calib) it.target = l.target0 ?? it.target; a.phase = 'set'; a.holdStart = null; save(); voice.stop(); renderPlayer(); toast('Last set removed. Log it again.'); voice.say('Last set removed. Log it again.'); };
   $('#skip').onclick = endRest;
   mountReplay(EX[it.id].name);
 }
@@ -1012,7 +1011,7 @@ function pRate() {
   const camTech = cams.length ? Math.min(...cams.map(c => c.tech ?? 5)) : null;
   if (it.tech == null && camTech != null) it.tech = camTech;
   const effort = it.effort, tech = it.tech;
-  const camNote = cams.length ? (cams[0].hold ? `Camera timed ${cams.length} set${cams.length > 1 ? 's' : ''}: the shape broke ${cams.reduce((t, c) => t + (c.breaks || 0), 0)} time${cams.reduce((t, c) => t + (c.breaks || 0), 0) === 1 ? '' : 's'}.` : `Camera checked ${cams.length} set${cams.length > 1 ? 's' : ''}: ${cams.reduce((t, c) => t + c.shallow, 0)} shallow, ${cams.reduce((t, c) => t + c.line, 0)} hips out of line, ${cams.reduce((t, c) => t + c.partials, 0)} half reps${cams.some(c => c.wrong) ? `, ${cams.reduce((t, c) => t + (c.wrong || 0), 0)} wrong variation` : ''}.`) + ` Suggested rating is selected — change it if it's wrong.` : '';
+  const camNote = cams.length ? (cams[0].hold ? `Camera timed ${cams.length} set${cams.length > 1 ? 's' : ''}: the shape broke ${cams.reduce((t, c) => t + (c.breaks || 0), 0)} time${cams.reduce((t, c) => t + (c.breaks || 0), 0) === 1 ? '' : 's'}.` : `Camera checked ${cams.length} set${cams.length > 1 ? 's' : ''}: ${cams.reduce((t, c) => t + c.shallow, 0)} shallow, ${cams.reduce((t, c) => t + c.line, 0)} hips out of line, ${cams.reduce((t, c) => t + c.partials, 0)} half reps${cams.some(c => c.wrong) ? `, ${cams.reduce((t, c) => t + (c.wrong || 0), 0)} wrong variation` : ''}.`) + ` Suggested rating selected. Change it if it's wrong.` : '';
   shell(`<p class="eyebrow">${esc(EX[it.id].name)} · ${it.log.map(l => l.v).join(' / ')}${EX[it.id].type === 'hold' ? ' s' : ''}</p><h2>How did that go?</h2>
     <div class="field">On your last set, how many more good reps could you have done?<div class="scale" id="ef">${[['0', '0<small class="sc-sub">failed</small>'], ['1', '1'], ['2', '2'], ['3', '3–4'], ['4', '5+']].map(([v, l]) => `<button data-v="${v}" aria-pressed="${effort === +v}">${l}</button>`).join('')}</div></div>
     <div class="field">Technique check-in: did your form hold on every rep?<div class="scale" id="tq">${['Fell apart', 'Shaky', 'Mostly', 'Solid', 'Perfect'].map((l, k) => `<button data-v="${k + 1}" aria-pressed="${tech === k + 1}">${l}</button>`).join('')}</div><span class="tiny mut">${camNote ? esc(camNote) : cameraSupported() ? 'Your honest rating. Use the camera counter on rep exercises and Lever measures depth and body line for you.' : 'Your honest self-rating. In the installed app, the camera can measure depth and body line for you.'}</span></div>
@@ -1046,12 +1045,12 @@ function pFin() {
   const mv = f.moves[(round - 1) % 2];
   const done = running && el >= f.rounds * 60;
   shell(`<p class="eyebrow">Finisher · EMOM ${f.minutes} min</p><h2>${running ? `Round ${round} of ${f.rounds}` : 'Every minute on the minute'}</h2>
-    ${demo(mv.id)}
-    <div style="text-align:center"><div class="big num">${tgt(mv.id, mv.n).replace(' reps', '')}</div><p class="mut">${esc(EX[mv.id].name)}${EX[mv.id].type === 'reps' ? ' reps' : ''} · then rest until the minute is up</p>
-    <div class="num" id="ft" style="font-size:56px">${running ? Math.max(0, 60 - Math.floor(el % 60)) : 60}s</div></div>
+    <div class="fitbox">${demo(mv.id)}</div>
+    <div style="text-align:center"><div class="big num">${tgt(mv.id, mv.n).replace(' reps', '')}</div><p class="mut">${esc(EX[mv.id].name)}${EX[mv.id].type === 'reps' ? ' reps' : ''}, then rest until the minute is up</p>
+    <div class="num fin-clock" id="ft">${running ? Math.max(0, 60 - Math.floor(el % 60)) : 60}s</div></div>
     ${done ? `<div class="field">Effort on the finisher?<div class="scale" id="fe">${[['0', 'Couldn’t finish'], ['1', 'Very hard'], ['2', 'Hard'], ['3', 'Moderate'], ['4', 'Easy']].map(([v, l]) => `<button data-v="${v}" aria-pressed="${f.effort === +v}">${l}</button>`).join('')}</div></div>` : ''}`,
     done ? `<button class="btn pri wide" id="fdone" style="min-height:56px" ${f.effort == null ? 'disabled' : ''}>Cool-down</button>`
-      : running ? `<button class="btn wide" id="miss">I missed this round</button>` : `<button class="btn pri wide" id="fgo" style="min-height:56px">Start the clock</button><button class="btn ghost wide" id="fskip">Skip finisher</button>`);
+      : running ? `<button class="btn wide" id="miss">I missed this round</button>` : `<button class="btn pri wide" id="fgo" style="min-height:56px">Start the clock</button><button class="btn ghost wide" id="fskip">Skip finisher</button>`, { fit: !done });
   $('#fgo')?.addEventListener('click', () => { a.finStart = Date.now(); f.log = Array(f.rounds).fill(true); a.spoke = {}; save(); voice.say(`${L.line('go')} ${L.target(f.moves[0].id, f.moves[0].n)} ${L.name(f.moves[0].id)}`); renderPlayer(); });
   $('#fskip')?.addEventListener('click', () => { a.sess.finisher = null; a.phase = 'cool'; save(); renderPlayer(); });
   $('#miss')?.addEventListener('click', () => { f.log[round - 1] = false; save(); toast(`Round ${round} marked missed`); voice.say('Round marked missed.'); });
@@ -1208,7 +1207,7 @@ function openExercise(id) {
       <h3>Common mistakes</h3><ul class="clean x">${e.mistakes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
     </div><div>
       ${muscles.length ? `<h3>Muscles worked</h3><div class="muscles">${muscles.map((m, k) => `<figure><img src="assets/muscles/${m}.webp" alt=""><figcaption>${m.replace(/_/g, ' ')}${k < e.primary.length ? '' : ' · support'}</figcaption></figure>`).join('')}</div>` : ''}
-      ${lad.length ? `<h3>Mastery pathway</h3><p class="small mut">Move up only after every set hits the top of the range with form rated 4+/5 — three sessions running (two if form was perfect with plenty left). A miss or shaky form resets the count, and each new block raises the bar.</p>
+      ${lad.length ? `<h3>Mastery pathway</h3><p class="small mut">Move up only after every set hits the top of the range with form rated 4+/5, three sessions running (two if form was perfect with plenty left). A miss or shaky form resets the count, and each new block raises the bar.</p>
         <div class="ladder">${lad.map((l, k) => `<button class="${l === cur ? 'cur' : ''} ${l === base && l !== cur ? 'base' : ''} ${l === id ? 'this' : ''}" data-alt="${l}"><span class="num">${k + 1}</span><span class="grow">${esc(EX[l].name)}</span>${l === cur ? '<em>You</em>' : l === base ? '<em>Start</em>' : ''}</button>`).join('')}</div>` : ''}
       ${alts.length ? `<h3>Alternatives</h3>${alts.map(o => `<button class="altrow" data-alt="${o.id}">${demo(o.id)}<div><b>${esc(EX[o.id].name)}</b><span>${esc(o.why[0].toUpperCase() + o.why.slice(1))}</span></div></button>`).join('')}` : ''}
     </div></div>
@@ -1279,7 +1278,7 @@ function viewProgress(sub = progTab) {
     ${S.blocks.length ? `<div class="sechead" style="margin-top:28px"><h2>Earlier blocks</h2></div><div class="reports">${S.blocks.map(b => `<details class="report"><summary><span class="num rw">B${b.n}</span><span class="grow"><b>Block ${b.n}</b><span class="small mut">${b.start} to ${b.end} · ${b.sessions} sessions</span></span></summary><div class="rtable">${b.thenNow.map(r => `<div><span>${PATHS[r.path]?.name || r.path}</span><span class="mut">${esc(EX[r.then.id]?.name || '')} → ${esc(EX[r.now.id]?.name || '')}</span><span class="num">${r.now.best}</span><span class="mut">${r.then.best} before</span></div>`).join('')}</div></details>`).join('')}</div>` : ''}`;
   if (progTab === 'reports') body = `<p class="small mut tabnote">Each report shapes the following week. Tap one to open it.</p><div class="reports">${[...reports].reverse().map(r => report(r, r.week === week)).join('')}</div>`;
   if (progTab === 'milestones') body = `${weekCard()}${medalShelf()}<h3 class="subh">Milestones</h3><p class="small mut tabnote">${got} of ${E.MILESTONES.length} earned. Earned by doing the work, never handed out.</p><div class="miles">${E.MILESTONES.map(([k, n, d]) => `<div class="mile ${S.milestones[k] ? 'got' : ''}"><i>${S.milestones[k] ? '✓' : ''}</i><b>${n}</b><span>${d}</span>${S.milestones[k] ? `<em>${fmtD(S.milestones[k])}</em>` : ''}</div>`).join('')}</div>`;
-  if (progTab === 'history') body = S.sessions.length ? `<p class="small mut tabnote">Tap a session to see every set.</p><div class="history">${[...S.sessions].reverse().map((s, k) => `<button class="hrow" data-s="${S.sessions.length - 1 - k}"><span class="num hd">${s.date.slice(8)}<small>${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+s.date.slice(5, 7) - 1]}</small></span><span class="grow"><b>${esc(s.templateName)}</b><span class="small mut">Week ${s.week} · ${s.mode === 'full' ? 'full' : s.mode === 'time' ? 'short on time' : 'recovery-aware'}${s.minutes ? ` · ${s.minutes} min` : ''}</span></span>${s.items.some(i => i.decision?.kind === 'levelup') ? '<span class="pill acc">Level up</span>' : `<span class="pill">${s.items.length} exercises</span>`}</button>`).join('')}</div>` : '<div class="empty">No sessions yet.</div>';
+  if (progTab === 'history') body = S.sessions.length ? `<p class="small mut tabnote">Tap a session to see every set.</p><div class="history">${[...S.sessions].reverse().map((s, k) => `<button class="hrow" data-s="${S.sessions.length - 1 - k}"><span class="num hd">${s.date.slice(8)}<small>${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+s.date.slice(5, 7) - 1]}</small></span><span class="grow"><b>${esc(s.templateName)}</b><span class="small mut">Week ${s.week}, ${s.mode === 'full' ? 'full session' : s.mode === 'time' ? 'short on time' : 'recovery-aware'}${s.minutes ? `, ${s.minutes} min` : ''}</span></span>${s.items.some(i => i.decision?.kind === 'levelup') ? '<span class="pill acc">Level up</span>' : `<span class="pill">${s.items.length} exercises</span>`}</button>`).join('')}</div>` : '<div class="empty">No sessions yet.</div>';
   app.innerHTML = `<div class="wrap wide"><header class="pagehead"><div><p class="eyebrow">My progress · week ${week} of 6</p><h1>${S.sessions.length ? 'What’s changed.' : 'Session one starts it.'}</h1></div></header>
     ${subnav('progress', [['rank', 'Rank'], ['overview', 'Overview'], ['compare', 'Then vs now'], ['reports', 'Reports', reports.length], ['milestones', 'Awards', `${got + H.medalCount(S).total}`], ['history', 'History', S.sessions.length || '']], progTab)}
     <div class="tabbody">${body}</div></div>`;
@@ -1294,8 +1293,8 @@ function viewProgress(sub = progTab) {
   }
 }
 function openSessionDetail(s) {
-  openSheet(`<p class="eyebrow">${fmtD(s.date, true)} · week ${s.week} · ${{ full: 'full session', time: 'short on time', recovery: 'recovery' }[s.mode] || s.mode}</p><h2 class="xtitle">${esc(s.templateName)}</h2>
-    <div class="history" style="margin-top:14px">${s.items.map(i => `<div class="altrow static">${demo(i.id)}<div><b>${esc(EX[i.id].name)}</b><span>${i.log.map(l => l.v).join(' / ')}${EX[i.id].type === 'hold' ? ' s' : ' reps'} · target ${i.target} · form ${i.tech || '–'}/5</span><span class="dtext">${esc(i.decision?.text || '')}</span></div></div>`).join('')}</div>`);
+  openSheet(`<p class="eyebrow">${fmtD(s.date, true)}, week ${s.week}, ${{ full: 'full session', time: 'short on time', recovery: 'recovery' }[s.mode] || s.mode}</p><h2 class="xtitle">${esc(s.templateName)}</h2>
+    <div class="history" style="margin-top:14px">${s.items.map(i => `<div class="altrow static">${demo(i.id)}<div><b>${esc(EX[i.id].name)}</b><span>${i.log.map(l => l.v).join(' / ')}${EX[i.id].type === 'hold' ? ' s' : ' reps'}, target ${i.target}, form ${i.tech || '–'}/5</span><span class="dtext">${esc(i.decision?.text || '')}</span></div></div>`).join('')}</div>`);
 }
 
 // ---------------- Calendar reminders (.ics) ----------------
@@ -1318,10 +1317,10 @@ async function downloadIcs() {
   const filename = `lever-block-${S.block}.ics`;
   try {
     const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
-    if (dl) { await dl.save({ filename, data: new Blob([ics], { type: 'text/calendar' }) }); toast(`Saved ${ev.length} sessions — open the file to add them to your calendar`); return; }
+    if (dl) { await dl.save({ filename, data: new Blob([ics], { type: 'text/calendar' }) }); toast(`Saved ${ev.length} sessions. Open the file to add them to your calendar.`); return; }
   } catch (err) { /* fall through */ }
-  try { const u = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); const l = document.createElement('a'); l.href = u; l.download = filename; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); toast(`Downloaded ${ev.length} sessions — open the file to add them`); }
-  catch { toast('Downloads are blocked here — try the app in your phone browser'); }
+  try { const u = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); const l = document.createElement('a'); l.href = u; l.download = filename; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); toast(`Downloaded ${ev.length} sessions. Open the file to add them`); }
+  catch { toast('Downloads are blocked here. Try Lever in your phone’s browser.'); }
 }
 
 // ---------------- rank UI ----------------
@@ -1397,7 +1396,7 @@ function fastest(r) {
     const p = r.parts.find(x => x.path === q.path), e = EX[p.id], u = e.type === 'hold' ? 's' : e.uni ? ' each side' : ' reps', steps = q.need - q.step;
     const now = p.target < p.hi ? `${p.target} → ${p.hi}${u} on every set, then 3 sessions there` : `${3 - p.ready} more session${3 - p.ready === 1 ? '' : 's'} with every set at ${p.hi}${u}`;
     return `<button class="fast" data-ex="${q.needId}" style="--tc:${r.nextTier.col}"><span class="fthumb">${demo(q.needId)}</span><span class="fbody"><span class="ftop"><b>${q.area}</b><span class="tiny mut">${steps} step${steps > 1 ? 's' : ''} away</span></span>
-      <span class="small">Needs <b>${esc(EX[q.needId].name)}</b>. Now: ${esc(e.name)} — ${now}.</span>${rankBar(Math.min(1, (q.step - 1 + q.frac) / Math.max(1, q.need - 1)), r.nextTier.col)}</span></button>`;
+      <span class="small">Needs <b>${esc(EX[q.needId].name)}</b>. Now: ${esc(e.name)}, ${now}.</span>${rankBar(Math.min(1, (q.step - 1 + q.frac) / Math.max(1, q.need - 1)), r.nextTier.col)}</span></button>`;
   }).join('');
 }
 // particles in the rank's colours
@@ -1462,7 +1461,7 @@ function rankUp(tierIdx, level) {
       <p class="ru-metal">${t.metal} crest · rank ${tierIdx + 1} of ${E.RANKS.length}</p>
       <div class="ru-earned"><span><b class="num">${earned.sessions}</b> sessions</span><span><b class="num">${earned.reps.toLocaleString()}</b> quality reps</span><span><b class="num">${level}</b> level</span></div>
       <div class="ru-path">${E.RANKS.map((r, k) => `<span class="${k < tierIdx ? 'got' : k === tierIdx ? 'now' : ''}">${badge(k, k + 1, 34, { locked: k > tierIdx })}</span>`).join('')}</div>
-      ${nx ? `<p class="ru-next">Next: <b>${nx.name}</b> — ${(() => { const rr = E.rank(S); const todo = rr.reqs.filter(q => !q.met).map(q => esc(EX[q.needId].name)); return todo.length ? 'needs ' + todo.join(', ') : 'all standards met'; })()}</p>` : '<p class="ru-next">The top rank. Every standard met.</p>'}
+      ${nx ? `<p class="ru-next">Next: <b>${nx.name}</b>. ${(() => { const rr = E.rank(S); const todo = rr.reqs.filter(q => !q.met).map(q => esc(EX[q.needId].name)); return todo.length ? 'needs ' + todo.join(', ') : 'all standards met'; })()}</p>` : '<p class="ru-next">The top rank. Every standard met.</p>'}
       <div class="ru-actions"><button class="btn lg" id="ru-share">Share</button><button class="btn pri lg" id="ru-ok">Keep climbing</button></div>
     </div>`;
   document.body.appendChild(o);
@@ -1549,7 +1548,7 @@ function placementTest(el, onDone, { intro = true } = {}) {
       <div class="pt-card"><span class="pt-demo">${demo(qq.ex)}</span><div class="pt-q"><span class="pt-k">${AREA_NAME[ar.area]} · question ${T.q + 1} of ${ar.qs.length}</span><h3>${esc(qq.q)}</h3>
         <p class="small mut">${esc(EX[qq.ex].cues?.[0] || '')}</p></div></div>
       ${T.msg ? `<p class="pt-msg">${T.msg}</p>` : ''}
-      <div class="pt-btns"><button class="btn" id="pt-no">No</button><button class="btn pri" id="pt-yes" ${camOk ? '' : 'disabled'}>Yes — prove it</button></div>
+      <div class="pt-btns"><button class="btn" id="pt-no">No</button><button class="btn pri" id="pt-yes" ${camOk ? '' : 'disabled'}>Yes, I'll show it</button></div>
       ${camOk ? '<p class="tiny mut">The camera checks it on this phone. Nothing is recorded or uploaded.</p>' : '<p class="tiny mut">Proofs need a camera. Answer No for now and retake the test from My Program on your phone.</p>'}</div>`;
     el.querySelector('#pt-no').onclick = () => next(false);
     el.querySelector('#pt-yes').onclick = () => prove(qq);
@@ -1575,8 +1574,8 @@ function placementTest(el, onDone, { intro = true } = {}) {
 function cloudLine() {
   const c = store.cloud, t = c.last || S?.cloudAt;
   if (c.status === 'saving') return 'Backing up…';
-  if (c.status === 'offline') return 'Offline — will back up when you reconnect';
-  if (c.status === 'error') return 'Last backup failed — retrying automatically';
+  if (c.status === 'offline') return 'Offline. Backs up when you reconnect.';
+  if (c.status === 'error') return 'Last backup failed. Retrying.';
   if (!t) return 'Backs up automatically after every change';
   const m = Math.round((Date.now() - t) / 60000);
   return `Backed up ${m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(t).toLocaleDateString()} · saves automatically`;
@@ -1586,7 +1585,7 @@ function restoreFlow(code, el) {
   if (!c) return toast('Type your backup code first');
   const go = async () => {
     el.innerHTML = '<p class="small mut">Restoring…</p>';
-    try { S = E.migrate(await store.cloudRestore(c)); voice.configure(S.settings); toast(`Welcome back, ${S.profile.name} — progress restored`); location.hash = '#train'; route(); }
+    try { S = E.migrate(await store.cloudRestore(c)); voice.configure(S.settings); toast(`Welcome back, ${S.profile.name}. Progress restored.`); location.hash = '#train'; route(); }
     catch (e) { el.innerHTML = `<p class="small" style="color:var(--warn)">${e.message === 'not-found' ? 'No backup found for that code. Check it and try again.' : e.message === 'bad-code' ? 'That doesn’t look like a backup code (it’s 10 letters and numbers, like ABCDE-12345).' : 'Couldn’t reach the backup service. Check your connection.'}</p>`; }
   };
   if (S && S.sessions?.length) { el.innerHTML = `<div class="callout"><b>Replace this device's progress?</b><p>${S.sessions.length} session${S.sessions.length > 1 ? 's' : ''} on this device will be replaced by the backup.</p><div class="row" style="margin-top:10px"><button class="btn sm pri" id="rs-yes">Replace</button><button class="btn ghost sm" id="rs-no">Cancel</button></div></div>`; $('#rs-yes').onclick = go; $('#rs-no').onclick = () => el.innerHTML = ''; }
@@ -1762,7 +1761,7 @@ function progScreen(k, { week, adj }) {
       ${S.settings.coach === 'device' && voice.voices().length ? `<label class="field">Device voice <select id="s-vn"><option value="">Best available</option>${voice.voices().map(v => `<option ${S.settings.voiceName === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : ''}
       <label class="field">Speaking speed <input type="range" id="s-rate" min="0.8" max="1.3" step="0.05" value="${S.settings.rate}"></label>
       <button class="btn sm pri" id="s-test" style="justify-self:start">Test voice</button>
-      <p class="small mut">Using ${voice.engineName()}. The coach speaks at the start of each exercise, between sets, in the last 10 seconds of rest, at hold checkpoints and at the end — never constantly.</p></div>`;
+      <p class="small mut">Using ${voice.engineName()}. The coach speaks at the start of each exercise, between sets, in the last 10 seconds of rest, at hold checkpoints and at the end, never constantly.</p></div>`;
   if (k === 'alerts') return `<div class="panel stack"><label class="field">Usual training time <input type="time" id="s-time" value="${esc(S.settings.time || '16:30')}"></label><span class="tiny mut">Used by notifications and calendar alerts.</span></div>
     <h3 class="subh">Notifications &amp; app</h3><div class="panel stack" id="pwa-panel"></div>
     <h3 class="subh">Calendar</h3><div class="panel stack"><p class="small mut">Adds your training days to your phone's calendar for the rest of this block, with an alert 15 minutes before.</p><button class="btn sm pri" id="s-ics" style="justify-self:start">Add to my calendar</button></div>`;
@@ -1841,12 +1840,12 @@ function progBind(k) {
       $('#pt2-ok').onclick = () => { closeSheet(); re(); if (after.tierIdx > before.tierIdx) rankUp(after.tierIdx, after.level); };
     });
   });
-  on('#s-copy', 'onclick', async () => { try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup copied — paste it somewhere safe'); } catch { $('#imp').hidden = false; $('#imp-t').value = JSON.stringify(S); $('#imp-t').select(); toast('Select all and copy the text below'); } });
+  on('#s-copy', 'onclick', async () => { try { await navigator.clipboard.writeText(JSON.stringify(S)); toast('Backup code copied. Keep it somewhere safe.'); } catch { $('#imp').hidden = false; $('#imp-t').value = JSON.stringify(S); $('#imp-t').select(); toast('Select all and copy the text below'); } });
   on('#s-imp', 'onclick', () => { $('#imp').hidden = !$('#imp').hidden; });
   on('#imp-go', 'onclick', () => { try { const n = JSON.parse($('#imp-t').value); if (!n.v || !n.profile) throw 0; S = n; save(); toast('Backup restored'); route(); } catch { toast('That does not look like a Lever backup'); } });
-  on('#c-on', 'onclick', async e => { e.target.disabled = true; e.target.textContent = 'Turning on…'; try { await store.cloudEnable(); toast('Cloud backup on — save your code'); } catch { toast('Couldn’t reach the backup service — check your connection'); } re(); });
-  on('#c-copy', 'onclick', async () => { try { await navigator.clipboard.writeText(S.cloudCode); toast('Code copied'); } catch { toast('Copy failed — write the code down instead'); } });
-  on('#c-now', 'onclick', async () => { await store.cloudPush(true); toast(store.cloud.status === 'on' ? 'Backed up' : 'Backup failed — will retry when online'); });
+  on('#c-on', 'onclick', async e => { e.target.disabled = true; e.target.textContent = 'Turning on…'; try { await store.cloudEnable(); toast('Cloud backup is on. Save your code.'); } catch { toast('Couldn’t reach the backup service. Check your connection.'); } re(); });
+  on('#c-copy', 'onclick', async () => { try { await navigator.clipboard.writeText(S.cloudCode); toast('Code copied'); } catch { toast('Couldn’t copy. Write the code down instead.'); } });
+  on('#c-now', 'onclick', async () => { await store.cloudPush(true); toast(store.cloud.status === 'on' ? 'Backed up' : 'Backup failed. Retries when you’re online.'); });
   on('#c-off', 'onclick', () => { $('#c-offc').innerHTML = `<div class="callout"><b>Turn off cloud backup?</b><p>This device keeps everything. You can keep the online copy (restore later with the code) or delete it.</p><div class="row" style="margin-top:10px"><button class="btn sm" id="co-keep">Turn off, keep copy</button><button class="btn sm" id="co-del" style="color:var(--warn)">Turn off and delete copy</button><button class="btn ghost sm" id="co-no">Cancel</button></div></div>`;
     $('#co-no').onclick = () => $('#c-offc').innerHTML = ''; $('#co-keep').onclick = async () => { await store.cloudDisable(false); toast('Cloud backup off'); re(); }; $('#co-del').onclick = async () => { await store.cloudDisable(true); toast('Cloud backup off and online copy deleted'); re(); }; });
   on('#pl-on', 'onclick', async e => { e.target.disabled = true; e.target.textContent = 'Creating…'; try { if (!S.cloudCode) await store.cloudEnable(); else await store.cloudPush(true); await store.watchCreate(); toast('Parent link ready'); } catch { toast('Couldn’t reach the server. Check your connection and try again.'); } re(); });

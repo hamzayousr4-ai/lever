@@ -34,7 +34,9 @@ async def run(b, tag, vp):
     seen = set()
     for _ in range(300):
         ph = await pg.evaluate('window.__lever.state.active && window.__lever.state.active.phase')
-        if ph not in seen: seen.add(ph); await shoot(pg, f'{tag}-p-{ph}', False)
+        if ph not in seen:
+            seen.add(ph); await shoot(pg, f'{tag}-p-{ph}', False)
+            if ph == 'sum': await pg.evaluate("document.querySelector('#player').scrollTop = 0"); await shoot(pg, f'{tag}-p-sum-top', False)
         if ph == 'intro': await pg.click('#go')
         elif ph == 'set':
             if await pg.locator('#manual').count(): await pg.click('#manual')
