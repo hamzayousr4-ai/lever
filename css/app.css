@@ -1872,3 +1872,29 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--act);outline-off
 .cam-zoom[hidden],.cam-x[hidden],.cam-rot[hidden],.cam-flip[hidden]{display:none!important}
 .ck-recur{margin:10px 0 0;font-size:13.5px;line-height:1.4;color:var(--act)}
 .in-act{margin-top:10px}
+/* ---- accessibility pass: AA contrast in both themes, theme-aware leftovers, comfortable targets ---- */
+:root{--act:light-dark(#0b7349,#3ddc97);--acc2:light-dark(#0b7349,#7ce8b8)}
+.rn-k,.sr-k{color:var(--act)!important}
+.pico{color:var(--chalk)!important}
+.pgrp:nth-of-type(2) .pico,.pgrp:nth-of-type(3) .pico{color:var(--act)!important}
+.phlist li.cur{background:transparent!important;color:var(--chalk)!important}.phlist li.cur p{color:var(--dust)!important}.phlist li.cur .num{color:var(--act)!important}
+.rstep.lock b{color:var(--dust)!important}
+.rs-std{color:var(--dust)!important}
+.ck-ptext p,.ck-ptext .small{color:var(--dust)!important}
+.rstep.lock,.rstep.lock .tiny{opacity:1!important}.rstep.lock .tiny{color:var(--dust)!important}
+.pill.acc{background:color-mix(in srgb,var(--act) 14%,transparent)!important;color:var(--act)!important}
+.pill.good{color:light-dark(#0b6b44,#7ce8b8)!important}
+.wu-stage{background:#1d1f22!important}
+.wu-heat span{color:#d8d5ce!important}
+/* targets: segmented level filter and switches get a 40 px hit area */
+.seg button,.levels button,.lvseg button{min-height:40px}
+.tog{position:relative}.tog::after{content:"";position:absolute;inset:-6px -4px}
+.seg.sm button{min-height:40px!important}
+:root{--bad:light-dark(#a8361f,#ff7a66)}
+.pill.acc{color:light-dark(#075c39,#3ddc97)!important}
+.pill.good{color:light-dark(#075c39,#7ce8b8)!important}
+.rs-std i{color:var(--chalk)!important}
+.rstep .tiny{color:var(--dust)!important}
+#tabs a:not([aria-current]){color:var(--dust)!important}
+.ck-area{min-height:44px}
+.linky{display:inline-block;padding:6px 0;margin:-6px 0}
