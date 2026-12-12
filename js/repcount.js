@@ -215,6 +215,7 @@ export class RepCounter {
     this.aspect = opts.aspect || 1;
     this.reps = 0; this.partials = 0; this.shallow = 0; this.lineFaults = 0;
     this.lineBad = false; this.events = []; this.visible = false; this.lens = [];
+    this.live = { depth: null, deep: false, line: null, lineCue: '' };
     const p = this.p, flex = p?.dir === 'flex';
     // candidate signals: each side in 2D (only when clearly seen) and in 3D, plus the 3D average of both sides
     this.C = p?.signal === 'height' ? { ht: new Osc(p.amin, true, p.decay) }
@@ -346,6 +347,11 @@ export class RepCounter {
     else if (t - (this.C[this.cur].fedT ?? t) > 500) {
       if (dom) { const o = this.C[this.cur]; o.state = 'rest'; o.started = false; o.hi = o.lo = null; o.x = null; o.buf = []; o.win = []; o.A = 0; o.fedT = null; this.cur = dom; }
     }
+    // live form, for the on-screen coach: how deep the current rep is (0 at your top, 1 at your bottom, "deep" past
+    // the point that counts), and whether the body line holds (push-ups)
+    { const o = this.C[this.cur], A = o && o.hi != null ? o.hi - o.lo : 0;
+      if (o && A >= o.amin && o.x != null) { const xs = o.flex ? o.x : -o.x, d = Math.max(0, Math.min(1, (o.hi - xs) / A)); this.live.depth = d; this.live.deep = d >= 1 - TUNE.dn; }
+      else { this.live.depth = null; this.live.deep = false; } }
     const o = this.C[this.cur], e = ev[this.cur];
     const out = { visible: true, angle: o.x };
     // body position during the current rep (reset at the top of each rep)
@@ -369,11 +375,13 @@ export class RepCounter {
     if (p.line) {
       const sh = lm[L.shoulder[s]], hp = lm[L.hip[s]], an = lm[L.ankle[s]];
       const line = angle(sh, hp, an, this.aspect);
+      this.live.line = line >= 155 ? 'ok' : 'off';
       if (line < 155) {
         const yOnLine = sh.y + (an.y - sh.y) * ((hp.x - sh.x) / ((an.x - sh.x) || 1e-6));
         this.lineCue = hp.y > yOnLine ? 'Hips are sagging — squeeze your glutes' : 'Hips too high — flatten out';
         if (o.state === 'work') this.lineBad = true;
       }
+      this.live.lineCue = line < 155 ? (this.lineCue.startsWith('Hips are sagging') ? 'Hips sagging' : 'Hips high') : 'Body line';
     }
     // sample the variation metric while a rep is in progress
     if (this.rule && (o.started || o.state === 'work')) {

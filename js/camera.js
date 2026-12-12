@@ -1,6 +1,6 @@
 // Camera rep counter. Runs Google MediaPipe Pose Landmarker entirely on the device:
 // video never leaves the phone and nothing is recorded.
-import { RepCounter, profileFor, VARIANTS, uprightPose, PersonLock } from './repcount.js';
+import { TUNE, RepCounter, profileFor, VARIANTS, uprightPose, PersonLock } from './repcount.js';
 import { SetAnalyzer, compareSides } from './biomech.js';
 import { framing, SetupWatch, SETUP_LINES, AngleWatch, viewFor, holdView } from './framing.js';
 import { ReplayRecorder, setLastReplay } from './replay-data.js';
@@ -113,6 +113,8 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     wrap.innerHTML = `<div class="cam-stage"><video playsinline muted></video><canvas></canvas>
       <div class="cam-top"><span class="cam-name"></span><span class="cam-btns">${ROT_BTN}${ZOOM_BTN}<button class="cam-flip" aria-label="Switch camera">Flip</button></span></div>
       <div class="cam-count"><b class="num">0</b><span class="cam-of"></span></div>
+      <div class="cam-depth" hidden aria-hidden="true"><i></i><b></b><span>Depth</span></div>
+      <span class="cam-line" hidden></span>
       <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div></div>
       <div class="cam-bar"><p class="cam-tip">${VARIANTS[exId]?.metric === 'gap' ? 'Prop your phone on the floor 2–3 m away, angled toward your front (halfway between front and side) so it can see your hands.' : 'Prop your phone on the floor 2–3 m away, side-on, with your whole body in frame.'} If the picture is sideways, tap ↻. The video never leaves your phone.</p>
       <p class="cam-nc" hidden></p>
@@ -146,6 +148,17 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
     video.addEventListener('resize', () => { onResize(); const a = video.videoWidth / video.videoHeight; if (!a) return; if (counter) { counter.aspect = a; counter.baseAspect = null; } if (an) an.aspect = a; });
 
+    // live form coach: a depth gauge that fills as you go down and turns green once the rep is deep enough to count,
+    // and (push-ups) whether the body line holds. Updated every frame, nothing spoken.
+    const depthEl = wrap.querySelector('.cam-depth'), lineEl = wrap.querySelector('.cam-line');
+    depthEl.style.setProperty('--th', String(1 - TUNE.dn));
+    function showLive(l) {
+      const on = l && l.depth != null;
+      depthEl.hidden = !on;
+      if (on) { depthEl.style.setProperty('--d', l.depth.toFixed(3)); depthEl.classList.toggle('deep', l.deep); }
+      const ln = l && l.line; lineEl.hidden = !ln;
+      if (ln) { lineEl.textContent = l.lineCue; lineEl.classList.toggle('off', ln === 'off'); }
+    }
     recover = recoverer((t, f) => cue(t, f), () => start());
     async function start() {
       stop(true);
@@ -188,6 +201,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       else if (out.event === 'partial' || out.event === 'wrong') replay.mark(ts, out.event, { cue: out.cue || '', side: sideName });
       if (out.visible && !seenAt) seenAt = ts;
       if (seenAt && counter.reps + counter.wrong + counter.partials === 0 && ts - seenAt > 15000 && ts - seenAt < 15100) cue('Not counting? If the picture is sideways, tap the rotate button.', true);
+      showLive(out.visible ? counter.live : null);
       if (!out.visible) { cue(out.cue); return; }
       if (out.event === 'rep') {
         countEl.innerHTML = String(counter.reps).replace(/\d/g, d => `<i class="d">${d}</i>`); countEl.parentElement.classList.remove('pop'); void countEl.offsetWidth; countEl.parentElement.classList.add('pop');
