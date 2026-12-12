@@ -1898,3 +1898,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--act);outline-off
 #tabs a:not([aria-current]){color:var(--dust)!important}
 .ck-area{min-height:44px}
 .linky{display:inline-block;padding:6px 0;margin:-6px 0}
+/* desktop player: screens without a figure (check-in, summary) use one centred column, no empty half */
+@media(min-width:900px){
+  .pl-main:not(:has(>.demo,>.fitbox>.demo,>.wu)){grid-template-columns:minmax(0,640px);justify-content:center}
+  .pl-main:not(:has(>.demo,>.fitbox>.demo,>.wu))>*{grid-column:1}
+}
+@media(min-width:900px){.pl:not(:has(>.pl-main>.demo,>.pl-main>.fitbox>.demo,>.pl-main>.wu))>.pl-foot{justify-self:center;max-width:640px;width:100%}}
