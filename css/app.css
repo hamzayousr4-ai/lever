@@ -1802,3 +1802,71 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--act);outline-off
 .pt-sum li{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:14px 0!important}
 .pt-sum li+li{border-top:1px solid var(--rule)!important}
 .ru-name{row-gap:.1em;letter-spacing:0;font-stretch:112%;text-shadow:none}.ru-name span{letter-spacing:0}
+
+/* ==========================================================================================================
+   Rep counter: the picture stays clear; the score lives on a deck underneath (a side panel on wide screens)
+   ========================================================================================================== */
+.cam{background:#0d0e10;grid-template-rows:minmax(0,1fr) auto;font-family:var(--ft)}
+.cam-stage{background:#000}
+/* top bar: close, exercise, camera controls, all one size */
+.cam-top{top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center}
+.cam-x,.cam-rot,.cam-flip,.cam-zoom{width:44px;height:44px;min-height:44px;min-width:44px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:#0d0e10b8;color:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}
+.cam-x svg,.cam-flip svg,.cam-rot svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.cam-zoom{font:800 13px var(--ft);width:auto;padding:0 12px;border-radius:22px}
+.cam-zoom[aria-pressed=true]{color:var(--act)}
+.cam-name{justify-self:center;background:none;padding:0;font:750 15px/1.2 var(--ft);font-stretch:104%;color:#fff;text-shadow:0 1px 6px #000c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cam-btns{gap:8px}
+/* the deck */
+.cam-bar{background:#0d0e10;padding:14px 18px max(16px,env(safe-area-inset-bottom));gap:10px;border-top:0}
+.cam-score{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;gap:16px}
+.cam .cam-count{position:static;background:none;border-radius:0;padding:0;min-width:0;text-align:left;line-height:.8}
+.cam .cam-count b{font-size:clamp(88px,15vh,132px);color:#f3f1ec;letter-spacing:-.04em;display:block}
+.cam .cam-count.pop b{animation:pop .28s cubic-bezier(.2,1.5,.4,1)}
+.cam-goal{display:grid;gap:10px;padding-bottom:8px;min-width:0}
+.cam-of{font:700 15px var(--ft);color:#9d9a93}
+.cam-tally{display:flex;flex-wrap:wrap;gap:4px}
+.cam-tally i{flex:1 1 0;min-width:5px;max-width:22px;height:18px;border-radius:3px;background:#24262a;transition:background-color .15s}
+.cam-tally i.on{background:var(--act)}
+.cam-tally i.over{background:#f3f1ec}
+.cam-tally.bar{display:block;height:8px;border-radius:4px;background:#24262a;overflow:hidden}
+.cam-tally.bar i{display:block;height:100%;max-width:none;border-radius:4px;background:var(--act);transition:width .2s}
+/* coaching line under the score: plain text, not a box */
+.cam .cam-cue{position:static;background:none;border-radius:0;padding:0;text-align:left;font:750 19px/1.25 var(--ft);color:#f3f1ec;min-height:24px}
+.cam-tip{text-align:left;font-size:13.5px;line-height:1.45;color:#9d9a93;margin:0}
+.cam.live .cam-tip{display:none}
+.cam-nc{margin:0}
+.cam-main{gap:10px}
+.cam-main .btn{min-height:54px}
+.cam-bar .btn{background:#1d1f22;border:0;color:#fff}
+.cam-bar .btn.pri{background:var(--act);color:var(--act-ink)}
+.cam-wrong{margin:0;justify-self:start;padding:4px 0;color:#9d9a93;font-size:14px}
+/* on the picture: guidance and the live form readouts */
+.cam-setup{left:50%;transform:translateX(-50%);top:calc(max(12px,env(safe-area-inset-top)) + 58px);max-width:calc(100% - 32px);border-radius:12px;box-shadow:none;background:#f0a646}
+.cam-setup.ok{background:var(--act)}
+.cam-line{top:auto;bottom:14px;left:14px;background:#0d0e10b8}
+.cam-setup:not([hidden])~.cam-line{bottom:14px}
+.cam-depth{right:12px;top:calc(max(12px,env(safe-area-inset-top)) + 64px);bottom:16px;transform:none;display:flex;flex-direction:column;align-items:center;gap:6px}
+.cam-depth i{flex:1;height:auto;width:8px;background:#0d0e10b8;box-shadow:none}
+.cam-depth b{display:none}
+.cam-depth i::before{content:"";position:absolute;left:0;right:0;top:calc(var(--th,.7) * 100%);height:2px;background:#fff;z-index:1}
+.cam-depth span{font-size:11px;text-shadow:0 1px 4px #000}
+/* report panel sits in the deck too */
+.cam-report{text-align:left}
+.cam-step{justify-content:flex-start}
+/* wide screens: picture on the left, deck as a side panel */
+@media (min-width:900px) and (min-aspect-ratio:4/3){
+  .cam{grid-template-rows:1fr;grid-template-columns:minmax(0,1fr) 380px}
+  .cam-bar{align-content:end;padding:32px 28px;gap:16px}
+  .cam .cam-count b{font-size:168px}
+  .cam-score{grid-template-columns:1fr;gap:14px}
+}
+/* short phones (iPhone SE): a little tighter */
+@media (max-height:700px){
+  .cam-bar{padding-top:10px;gap:8px}
+  .cam .cam-count b{font-size:92px}
+  .cam .cam-cue{font-size:17px}
+  .cam-main .btn{min-height:50px}
+}
+.cam .cam-count .d{width:.64em}.cam .cam-count b{letter-spacing:0}
+.cam .cam-cue.good{color:var(--act)}
+.cam-zoom[hidden],.cam-x[hidden],.cam-rot[hidden],.cam-flip[hidden]{display:none!important}

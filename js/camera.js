@@ -42,6 +42,8 @@ export const CAM_LINES = ['Get into position — counting starts when you move',
   'The pose tracker could not load. Check your connection once, then it works offline.', 'Thanks. Sent to the coach.', "Couldn't send right now. Your number is still saved.",
   'Camera paused. Reconnecting…', 'The camera keeps stopping. Close other apps using it, then tap Flip to try again.'];
 const ROT_BTN = '<button class="cam-rot" aria-label="Rotate picture" title="Rotate picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>';
+const X_BTN = '<button class="cam-x" data-act="cancel" aria-label="Close camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+const FLIP_BTN = '<button class="cam-flip" aria-label="Switch camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h11l-3-3M20 15H9l3 3"/></svg></button>';
 const ZOOM_BTN = '<button class="cam-zoom" hidden aria-label="Wide lens">1×</button>';
 const showZoom = (wrap, cam) => { const b = wrap.querySelector('.cam-zoom'); if (!b) return; b.hidden = !cam.canWide; b.textContent = cam.wide ? '0.5×' : '1×'; b.setAttribute('aria-pressed', String(cam.wide)); b.title = cam.wide ? 'Wide lens on (0.5×). Tap for 1×' : 'Tap for the wide lens (0.5×)'; };
 import { HOLDS, geom } from './holds.js';
@@ -111,15 +113,15 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     const wrap = document.createElement('div');
     wrap.className = 'cam';
     wrap.innerHTML = `<div class="cam-stage"><video playsinline muted></video><canvas></canvas>
-      <div class="cam-top"><span class="cam-name"></span><span class="cam-btns">${ROT_BTN}${ZOOM_BTN}<button class="cam-flip" aria-label="Switch camera">Flip</button></span></div>
-      <div class="cam-count"><b class="num">0</b><span class="cam-of"></span></div>
+      <div class="cam-top">${X_BTN}<span class="cam-name"></span><span class="cam-btns">${ROT_BTN}${ZOOM_BTN}${FLIP_BTN}</span></div>
       <div class="cam-depth" hidden aria-hidden="true"><i></i><b></b><span>Depth</span></div>
-      <span class="cam-line" hidden></span>
-      <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div></div>
-      <div class="cam-bar"><p class="cam-tip">${VARIANTS[exId]?.metric === 'gap' ? 'Prop your phone on the floor 2–3 m away, angled toward your front (halfway between front and side) so it can see your hands.' : 'Prop your phone on the floor 2–3 m away, side-on, with your whole body in frame.'} If the picture is sideways, tap ↻. The video never leaves your phone.</p>
+      <span class="cam-line" hidden></span></div>
+      <div class="cam-bar"><div class="cam-score"><div class="cam-count"><b class="num">0</b></div><div class="cam-goal"><span class="cam-of"></span><span class="cam-tally" aria-hidden="true"></span></div></div>
+      <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div>
+      <p class="cam-tip">${VARIANTS[exId]?.metric === 'gap' ? 'Prop your phone on the floor 2–3 m away, angled toward your front (halfway between front and side) so it can see your hands.' : 'Prop your phone on the floor 2–3 m away, side-on, with your whole body in frame.'} If the picture is sideways, tap ↻. The video never leaves your phone.</p>
       <p class="cam-nc" hidden></p>
       ${report ? '<button class="cam-wrong" data-act="report">Wrong count?</button>' : ''}
-      <div class="row cam-main"><button class="btn" data-act="cancel">Cancel</button>${uni ? '<button class="btn" data-act="side">Switch to right side</button>' : ''}<button class="btn pri grow" data-act="done">Use this count</button></div>
+      <div class="row cam-main">${uni ? '<button class="btn" data-act="side">Right side</button>' : ''}<button class="btn pri grow" data-act="done">Use this count</button></div>
       <div class="cam-report" hidden><p class="cam-rq">How many did you really do?</p>
         <div class="cam-step"><button class="btn" data-act="rminus" aria-label="One less">−</button><b class="num" id="cam-rn">0</b><button class="btn" data-act="rplus" aria-label="One more">+</button></div>
         <p class="cam-rnote">Sends this set's movement data (joint positions only, never video) so counting can be tuned to you.</p>
@@ -131,8 +133,16 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
     let facing = 'user', stream = null, raf = 0, counter = null, sideName = uni ? 'left' : '', first = null, lastCue = 0, stopped = false, lastTs = -1;
     const setLabels = () => { nameEl.textContent = name + (uni ? ` · ${sideName} side` : ''); ofEl.textContent = `of ${target}`; };
     setLabels();
+    // the target as a tally: one tick per rep (a plain bar for long sets); reps past the target add ticks
+    const tallyEl = wrap.querySelector('.cam-tally');
+    const tally = n => {
+      if (!target || target > 30) { tallyEl.classList.add('bar'); tallyEl.innerHTML = `<i style="width:${target ? Math.min(100, n / target * 100) : 0}%"></i>`; return; }
+      tallyEl.innerHTML = Array.from({ length: Math.max(target, n) }, (_, k) => `<i class="${k < n ? (k >= target ? 'on over' : 'on') : ''}"></i>`).join('');
+      tallyEl.classList.toggle('done', n >= target);
+    };
+    tally(0);
     const speak = speaker(say);
-    const cue = (t, force) => { const n = performance.now(); if (!t) return; if (force || n - lastCue > 2500) { if (cueEl.textContent !== t || force) speak(t, force); cueEl.textContent = t; lastCue = n; } };
+    const cue = (t, force) => { const n = performance.now(); if (!t) return; if (force || n - lastCue > 2500) { if (cueEl.textContent !== t || force) speak(t, force); cueEl.textContent = t; cueEl.classList.toggle('good', /^(Good rep|Target reached|Right side)/.test(t)); lastCue = n; } };
     let rot = getRot(), seenAt = 0, actual = 0, frozen = null; // frozen: the count when the report panel opened (counting pauses)
     const lock = new PersonLock(), setup = setupCheck(wrap.querySelector('.cam-stage'), speak, exId);
     // 3D replay: the set's pose in memory (never saved or sent), shown after the set from any angle
@@ -199,12 +209,12 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       const out = counter.update(lm.map(p => ({ ...p, visibility: p.visibility ?? 1 })), ts, wl);
       if (out.event === 'rep') { an?.rep(ts, { depth: out.depth ?? null }); replay.mark(ts, 'rep', { cue: out.cue || '', n: counter.reps, side: sideName }); }
       else if (out.event === 'partial' || out.event === 'wrong') replay.mark(ts, out.event, { cue: out.cue || '', side: sideName });
-      if (out.visible && !seenAt) seenAt = ts;
+      if (out.visible && !seenAt) { seenAt = ts; wrap.classList.add('live'); }
       if (seenAt && counter.reps + counter.wrong + counter.partials === 0 && ts - seenAt > 15000 && ts - seenAt < 15100) cue('Not counting? If the picture is sideways, tap the rotate button.', true);
       showLive(out.visible ? counter.live : null);
       if (!out.visible) { cue(out.cue); return; }
       if (out.event === 'rep') {
-        countEl.innerHTML = String(counter.reps).replace(/\d/g, d => `<i class="d">${d}</i>`); countEl.parentElement.classList.remove('pop'); void countEl.offsetWidth; countEl.parentElement.classList.add('pop');
+        countEl.innerHTML = String(counter.reps).replace(/\d/g, d => `<i class="d">${d}</i>`); tally(counter.reps); countEl.parentElement.classList.remove('pop'); void countEl.offsetWidth; countEl.parentElement.classList.add('pop');
         beep && beep(out.cue ? 520 : 880, 90);
         if (counter.reps === target) cue('Target reached!', true);
         else if (out.cue) cue(out.cue, true); else cue('Good rep', true);
@@ -259,7 +269,7 @@ export function openCounter({ exId, name, target, uni, beep, say, strict = false
       if (e.target.closest('.cam-rot')) { rotate(90); cue('Picture turned. Tap again until you\'re upright.', true); return; }
       if (act === 'cancel') { stop(); resolve(null); }
       if (act === 'side') {
-        first = { counter }; firstAn = an; an = new SetAnalyzer(exId); an.aspect = firstAn?.aspect || 4 / 3; an.rot = rot; counter = new RepCounter(key, { aspect: counter?.baseAspect || counter?.aspect || 4 / 3, exId, strict }); counter.rot = rot; ncEl.hidden = true; sideName = 'right'; setLabels(); countEl.textContent = '0';
+        first = { counter }; firstAn = an; an = new SetAnalyzer(exId); an.aspect = firstAn?.aspect || 4 / 3; an.rot = rot; counter = new RepCounter(key, { aspect: counter?.baseAspect || counter?.aspect || 4 / 3, exId, strict }); counter.rot = rot; ncEl.hidden = true; sideName = 'right'; setLabels(); countEl.textContent = '0'; tally(0);
         e.target.closest('[data-act]').remove(); cue('Right side — counting', true); replay.mark(performance.now(), 'side', { side: 'right' });
       }
       const main = wrap.querySelector('.cam-main'), rep = wrap.querySelector('.cam-report'), wrongBtn = wrap.querySelector('.cam-wrong'), rn = wrap.querySelector('#cam-rn');
@@ -301,11 +311,11 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     const H = HOLDS[exId];
     const wrap = document.createElement('div'); wrap.className = 'cam';
     wrap.innerHTML = `<div class="cam-stage"><video playsinline muted></video><canvas></canvas>
-      <div class="cam-top"><span class="cam-name"></span><span class="cam-btns">${ROT_BTN}${ZOOM_BTN}<button class="cam-flip" aria-label="Switch camera">Flip</button></span></div>
-      <div class="cam-count"><b class="num">0</b><span class="cam-of">${train && calib ? 'seconds' : `of ${seconds} s`}</span></div>
-      <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div></div>
-      <div class="cam-bar"><p class="cam-tip">${H.tip} Prop your phone 2–3 m away with your whole body in frame. The video never leaves your phone.</p>
-      <div class="row"><button class="btn" data-act="cancel">Cancel</button><button class="btn grow" data-act="fail">${train ? 'Stop here' : 'I couldn\'t hold it'}</button></div></div>`;
+      <div class="cam-top">${X_BTN}<span class="cam-name"></span><span class="cam-btns">${ROT_BTN}${ZOOM_BTN}${FLIP_BTN}</span></div></div>
+      <div class="cam-bar"><div class="cam-score"><div class="cam-count"><b class="num">0</b></div><div class="cam-goal"><span class="cam-of">${train && calib ? 'seconds' : `of ${seconds} s`}</span><span class="cam-tally bar" aria-hidden="true"><i></i></span></div></div>
+      <div class="cam-cue" aria-live="polite">Loading the pose tracker…</div>
+      <p class="cam-tip">${H.tip} Prop your phone 2–3 m away with your whole body in frame. The video never leaves your phone.</p>
+      <div class="row"><button class="btn grow" data-act="fail">${train ? 'Stop here' : 'I couldn\'t hold it'}</button></div></div>`;
     document.body.append(wrap);
     const video = wrap.querySelector('video'), canvas = wrap.querySelector('canvas'), cx = canvas.getContext('2d');
     const countEl = wrap.querySelector('.cam-count b'), cueEl = wrap.querySelector('.cam-cue');
@@ -322,7 +332,8 @@ export function openHold({ exId, name, seconds, beep, say, train = false, calib 
     let rot = getRot(); const stage = wrap.querySelector('.cam-stage');
     const lock = new PersonLock(); let setup = null;
     const onResize = () => placeRotated(stage, [video, canvas], rot, facing === 'user'); addEventListener('resize', onResize);
-    const show = s => { countEl.innerHTML = String(s).replace(/\d/g, d => `<i class="d">${d}</i>`); };
+    const barEl = wrap.querySelector('.cam-tally i');
+    const show = s => { countEl.innerHTML = String(s).replace(/\d/g, d => `<i class="d">${d}</i>`); if (barEl && seconds) barEl.style.width = `${Math.min(100, s / seconds * 100)}%`; };
     const speak = speaker(say);
     const cue = (t, force) => { if (cueEl.textContent !== t || force) speak(t, force); cueEl.textContent = t; };
     setup = setupCheck(stage, speak, exId, holdView(H));
